@@ -36,6 +36,14 @@ After family login, select your member profile as the default graph target and r
 
 Local accounts live in **SQLite** (`accounts.sqlite`); family records live in `family.json`. Hosted accounts live in the private Supabase `family_users` table, alongside the versioned `family_data` table. Native data is in `.data`; Compose uses `/var/lib/silsilah` in its named volume.
 
+## Profile edit requests
+
+Family users can open their own selected profile and choose **Ajukan perubahan profil**. Changes stay pending until an admin reviews **Kelola keluarga → Permintaan perubahan profil** and approves or rejects them. The review displays the original and proposed values, including photos. Users can see the request status on their profile; only one request may be pending per profile.
+
+Approval applies only changed fields and increments the profile version. If the profile was edited, archived, or replaced after submission, the admin must reject the request and ask for a new one. Replacing the tree through JSON import rejects pending requests. Requests and review history live in the existing private family snapshot, so no additional Supabase migration is needed.
+
+“Own profile” means the identity selected at login. This is family-selected identity, not verified identity; shared credentials and the identity picker do not prove ownership. Admin review remains required for every requested change.
+
 ## Using the graph
 
 - **Everyone is included by default**, including disconnected branches. The initial viewport is a close-up centered on your target member, not a full-tree overview.

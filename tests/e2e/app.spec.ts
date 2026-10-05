@@ -495,3 +495,59 @@ test('database accounts use family/admin roles, role changes revoke sessions, en
     await family.close();
   }
 });
+
+test('family requests profile edits and admin reviews without premature changes', async ({
+  browser,
+}) => {
+  const user = await browser.newContext(),
+    manager = await browser.newContext();
+  const page = await user.newPage(),
+    admin = await manager.newPage();
+  await login(page);
+  await login(admin, true);
+  await find(page, 'Siti Nurhaliza');
+  const original = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
+  await page.getByRole('button', { name: 'Ajukan perubahan profil', exact: true }).click();
+  await page.getByLabel('Pekerjaan', { exact: true }).fill('Pekerjaan usulan');
+  await page.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
+  await expect(page.getByText('Permintaan dikirim untuk ditinjau.', { exact: true })).toBeVisible();
+  const pending = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
+  expect(pending.person.occupation).toBe(original.person.occupation);
+  const requests = await (await page.request.get('/api/profile-requests')).json();
+  const request = requests.requests.find((r: { status: string }) => r.status === 'pending');
+  const denied = await page.request.post('/api/profile-requests', {
+    headers: { Origin: 'http://127.0.0.1:3100' },
+    data: { action: 'approve', id: request.id },
+  });
+  expect(denied.status()).toBe(403);
+  const other = await page.request.post('/api/profile-requests', {
+    headers: { Origin: 'http://127.0.0.1:3100' },
+    data: { action: 'submit', id: 'budi', person: original.person },
+  });
+  expect(other.status()).toBe(403);
+  await admin.getByRole('button', { name: 'Kelola keluarga', exact: true }).click();
+  await expect(
+    admin.locator('.profile-request').getByText('Pekerjaan usulan', { exact: true }),
+  ).toBeVisible();
+  await admin.getByRole('button', { name: 'Setujui', exact: true }).click();
+  await expect(admin.locator('.profile-request')).toHaveCount(0);
+  const updated = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
+  expect(updated.person.occupation).toBe('Pekerjaan usulan');
+  await page.reload();
+  await find(page, 'Siti Nurhaliza');
+  await expect(
+    page.locator('.profile-requests').getByText('Disetujui', { exact: false }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Ajukan perubahan profil', exact: true }).click();
+  await page.getByLabel('Pekerjaan', { exact: true }).fill('Ditolak usulan');
+  await page.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
+  await expect(page.getByText('Permintaan dikirim untuk ditinjau.', { exact: true })).toBeVisible();
+  await admin.reload();
+  await admin.getByRole('button', { name: 'Kelola keluarga', exact: true }).click();
+  await admin.getByRole('button', { name: 'Tolak', exact: true }).click();
+  await expect(admin.locator('.profile-request')).toHaveCount(0);
+  const unchanged = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
+  expect(unchanged.person.occupation).toBe('Pekerjaan usulan');
+  await user.close();
+  await manager.close();
+});

@@ -3795,3 +3795,33 @@ textarea {
   outline-offset: 3px;
   border-radius: 8px;
 }
+
+.profile-request {
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.profile-request dl > div {
+  margin: 14px 0;
+}
+.profile-request dt {
+  font-weight: 600;
+}
+.profile-request dd {
+  margin: 6px 0 0;
+}
+.profile-request dd small {
+  display: block;
+  margin-top: 8px;
+}
+.request-photo {
+  width: 100px;
+  height: 100px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.request-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}

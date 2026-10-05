@@ -1,4 +1,33 @@
 export const english: Record<string, string> = {
+  'Ajukan perubahan profil': 'Request profile changes',
+  'Permintaan perubahan profil': 'Profile edit requests',
+  'Kirim permintaan': 'Submit request',
+  'Permintaan dikirim untuk ditinjau.': 'Request submitted for review.',
+  'Belum ada permintaan.': 'No requests yet.',
+  'Menunggu tinjauan': 'Pending review',
+  Disetujui: 'Approved',
+  Ditolak: 'Rejected',
+  'Saat diajukan': 'At submission',
+  Usulan: 'Proposed',
+  Setujui: 'Approve',
+  Tolak: 'Reject',
+  Ya: 'Yes',
+  Tidak: 'No',
+  'Anda hanya dapat mengajukan perubahan profil sendiri.':
+    'You can only request changes to your own profile.',
+  'Profil berubah. Muat ulang sebelum mengajukan perubahan.':
+    'The profile changed. Reload before submitting.',
+  'Profil ini sudah memiliki permintaan yang menunggu tinjauan.':
+    'This profile already has a pending request.',
+  'Belum ada perubahan profil.': 'No profile changes yet.',
+  'Hanya pengelola yang dapat meninjau permintaan.': 'Only admins can review requests.',
+  'Permintaan tidak ditemukan.': 'Request not found.',
+  'Permintaan sudah ditinjau.': 'This request has already been reviewed.',
+  'Profil tidak lagi tersedia. Tolak permintaan ini.':
+    'This profile is no longer available. Reject this request.',
+  'Profil berubah sejak permintaan dibuat. Tolak permintaan dan minta pengajuan baru.':
+    'The profile changed after submission. Reject this request and ask for a new one.',
+
   'Kata sandi terlalu panjang. Gunakan lebih sedikit karakter.':
     'Password is too long. Use fewer characters.',
   'Kata sandi berubah. Silakan masuk kembali.': 'Password changed. Please sign in again.',

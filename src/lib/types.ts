@@ -44,6 +44,7 @@ export interface Audit {
 }
 export interface Family {
   revision: number;
+  profileRequests?: import('./profile-requests').ProfileRequest[];
   people: Person[];
   parents: ParentLink[];
   partners: Partnership[];

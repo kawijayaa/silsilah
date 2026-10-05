@@ -52,6 +52,7 @@ import { summary } from '@/lib/types';
 import { generationLabel } from '@/lib/kinship';
 import ImportPanel from './ImportPanel';
 import AccountManager from './AccountManager';
+import ProfileRequests from './ProfileRequests';
 import { api, Avatar, Field, Loading, Modal, PersonPicker, ProfileDialog } from './shared';
 const FamilyGraph = dynamic(() => import('./FamilyGraph'), {
   ssr: false,
@@ -103,11 +104,13 @@ function dateLabel(date: string, locale: string) {
   });
 }
 export default function FamilyApp({
+  ownPersonId,
   role,
   username,
   demo,
   defaultPerson,
 }: {
+  ownPersonId?: string;
   role: Role;
   username: string;
   demo: boolean;
@@ -716,6 +719,17 @@ export default function FamilyApp({
                       ))}
                     </section>
                   </div>
+                  {role === 'family' && profile.person.id === ownPersonId && meta?.writable && (
+                    <>
+                      <button
+                        className="button secondary full"
+                        onClick={() => setEdit(profile.person)}
+                      >
+                        {t('Ajukan perubahan profil')}
+                      </button>
+                      <ProfileRequests admin={false} revision={meta?.revision} />
+                    </>
+                  )}
                   {role === 'admin' && meta?.writable && (
                     <div className="admin-profile-actions">
                       <button className="button secondary" onClick={() => setEdit(profile.person)}>
@@ -814,12 +828,19 @@ export default function FamilyApp({
       {edit !== undefined && (
         <Editor
           person={edit}
+          requestMode={role === 'family'}
           onClose={() => setEdit(undefined)}
           onSaved={(id) => {
             setEdit(undefined);
             refresh();
             setSelected(id);
-            notify(edit ? t('Profil diperbarui.') : t('Anggota baru ditambahkan.'));
+            notify(
+              role === 'family'
+                ? t('Permintaan dikirim untuk ditinjau.')
+                : edit
+                  ? t('Profil diperbarui.')
+                  : t('Anggota baru ditambahkan.'),
+            );
           }}
         />
       )}
@@ -1206,10 +1227,12 @@ function Relations({
   );
 }
 function Editor({
+  requestMode = false,
   person,
   onClose,
   onSaved,
 }: {
+  requestMode?: boolean;
   person: Person | null;
   onClose: () => void;
   onSaved: (id: string) => void;
@@ -1272,10 +1295,10 @@ function Editor({
             .filter(Boolean),
         ),
       ];
-      const r = await api<{ id: string }>('/api/people', {
+      const r = await api<{ id: string }>(requestMode ? '/api/profile-requests' : '/api/people', {
         method: 'POST',
         body: JSON.stringify({
-          action: 'save',
+          action: requestMode ? 'submit' : 'save',
           id: person?.id,
           person: {
             ...values,
@@ -1298,7 +1321,13 @@ function Editor({
     );
   return (
     <Modal
-      title={person ? t('Edit profil anggota') : t('Tambah anggota keluarga')}
+      title={
+        requestMode
+          ? t('Ajukan perubahan profil')
+          : person
+            ? t('Edit profil anggota')
+            : t('Tambah anggota keluarga')
+      }
       onClose={onClose}
       wide
     >
@@ -1480,7 +1509,7 @@ function Editor({
             {t('Batal')}
           </button>
           <button type="submit" className="button primary" disabled={busy || photoBusy}>
-            {busy ? t('Menyimpan…') : t('Simpan profil')}
+            {busy ? t('Menyimpan…') : requestMode ? t('Kirim permintaan') : t('Simpan profil')}
             <Check size={18} />
           </button>
         </div>
@@ -1706,6 +1735,7 @@ function Management({
           )}
         </p>
       )}
+      <ProfileRequests admin revision={meta?.revision} onRefresh={onRefresh} />
       <AccountManager writable={!!meta?.writable} notify={notify} />
       <ImportPanel writable={!!meta?.writable} onRefresh={onRefresh} notify={notify} />
       <div className="management-grid">

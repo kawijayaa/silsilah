@@ -31,6 +31,14 @@ export async function POST(req: NextRequest) {
       if (!sessionValid(session, f)) throw new HttpError(401, 'Silakan masuk kembali.');
       if (f.revision !== input.revision || f.revision !== family.revision)
         throw new HttpError(409, 'Data berubah setelah pratinjau. Periksa impor kembali.');
+      if (input.mode === 'replace')
+        for (const request of f.profileRequests || []) {
+          if (request.status === 'pending') {
+            request.status = 'rejected';
+            request.reviewedBy = session.username;
+            request.reviewedAt = new Date().toISOString();
+          }
+        }
       f.people = candidate.people;
       f.parents = candidate.parents;
       f.partners = candidate.partners;

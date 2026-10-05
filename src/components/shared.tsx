@@ -110,6 +110,8 @@ export function PersonPicker({
 }) {
   const { t, locale } = usePreferences();
 
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [query, setQuery] = useState(''),
     [results, setResults] = useState<Summary[]>([]),
     [open, setOpen] = useState(false),
@@ -168,6 +170,7 @@ export function PersonPicker({
       <div className="search-field">
         <Search size={20} />
         <input
+          disabled={!ready}
           type="search"
           autoFocus={autoFocus}
           placeholder={t(placeholder)}

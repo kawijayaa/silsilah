@@ -12,6 +12,7 @@ export default async function Home() {
   if (session.role === 'family' && !person) redirect('/masuk/siapa');
   return (
     <FamilyApp
+      ownPersonId={session.personId}
       role={session.role}
       username={session.username}
       demo={isDemo()}
