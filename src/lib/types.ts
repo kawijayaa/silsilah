@@ -1,0 +1,110 @@
+export type Gender = 'male' | 'female' | 'unknown';
+export type LinkType = 'biological' | 'adoptive' | 'unspecified' | 'guardian';
+export type Role = 'family' | 'admin';
+export interface Education {
+  institution: string;
+  qualification: string;
+  years: string;
+}
+export interface Person {
+  id: string;
+  name: string;
+  nickname: string;
+  gender: Gender;
+  dob: string;
+  residence: string;
+  education: Education[];
+  occupation: string;
+  expertise: string[];
+  interests: string[];
+  photo: string;
+  biography: string;
+  deceased: boolean;
+  version: number;
+  archived: boolean;
+}
+export interface ParentLink {
+  id: string;
+  parent: string;
+  child: string;
+  type: LinkType;
+}
+export interface Partnership {
+  id: string;
+  a: string;
+  b: string;
+  former: boolean;
+}
+export interface Audit {
+  id: string;
+  at: string;
+  actor: string;
+  action: string;
+  person: string;
+}
+export interface Family {
+  revision: number;
+  people: Person[];
+  parents: ParentLink[];
+  partners: Partnership[];
+  audit: Audit[];
+  viewerEpoch: number;
+  viewerPasswordHash?: string;
+  revokedSessions: { id: string; expires: number }[];
+}
+export interface Session {
+  personId?: string;
+  userId?: string;
+  remember?: boolean;
+  id: string;
+  role: Role;
+  username: string;
+  exp: number;
+  epoch: number;
+  credentialVersion: string;
+}
+export interface Relation {
+  label: string;
+  level: number | null;
+  levels: number[];
+  path: string[];
+  steps: string[];
+  basis: string;
+  incomplete: boolean;
+}
+export interface Summary {
+  id: string;
+  name: string;
+  nickname: string;
+  dob: string;
+  residence: string;
+  gender: Gender;
+  deceased: boolean;
+  hasPhoto: boolean;
+  version: number;
+}
+export interface GraphPerson extends Summary {
+  generation: string;
+  level: number | null;
+  levels: number[];
+}
+export interface GraphResult {
+  people: GraphPerson[];
+  parents: ParentLink[];
+  partners: Partnership[];
+  count: number;
+  shown: number;
+  truncated: boolean;
+  revision: number;
+}
+export const summary = (p: Person): Summary => ({
+  id: p.id,
+  name: p.name,
+  nickname: p.nickname,
+  dob: p.dob,
+  residence: p.residence,
+  gender: p.gender,
+  deceased: p.deceased,
+  hasPhoto: !!p.photo,
+  version: p.version,
+});

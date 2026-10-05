@@ -1,0 +1,10 @@
+node_modules
+.next
+.data
+public/elk-worker.min.js
+package-lock.json
+playwright-report
+test-results
+PLAN.md
+
+next-env.d.ts

@@ -1,0 +1,43 @@
+services:
+  app:
+    build:
+      context: .
+      target: development
+    ports:
+      - '127.0.0.1:${PORT:-3000}:3000'
+    environment:
+      NODE_ENV: development
+      NEXT_TELEMETRY_DISABLED: '1'
+      WATCHPACK_POLLING: 'true'
+      DEMO_MODE: '${DEMO_MODE:-true}'
+      SESSION_SECRET: '${SESSION_SECRET:-}'
+      FAMILY_USERNAME: '${FAMILY_USERNAME:-}'
+      FAMILY_PASSWORD: '${FAMILY_PASSWORD:-}'
+      ADMIN_USERNAME: '${ADMIN_USERNAME:-}'
+      ADMIN_PASSWORD: '${ADMIN_PASSWORD:-}'
+      SUPABASE_URL: '${SUPABASE_URL:-}'
+      SUPABASE_SERVICE_ROLE_KEY: '${SUPABASE_SERVICE_ROLE_KEY:-}'
+      SILSILAH_DATA_DIR: /var/lib/silsilah
+    volumes:
+      - .:/app
+      - silsilah_node_modules:/app/node_modules
+      - silsilah_next:/app/.next
+      - silsilah_data:/var/lib/silsilah
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/masuk').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+    init: true
+
+volumes:
+  silsilah_node_modules:
+  silsilah_next:
+  silsilah_data:
