@@ -89,6 +89,7 @@ test('individual admin can add/edit, link, reject cycles, and archive/restore', 
   await page
     .locator('input[type="file"]')
     .setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: photo });
+  await page.getByRole('button', { name: 'Gunakan foto', exact: true }).click();
   await page.getByRole('button', { name: 'Simpan profil', exact: true }).click();
   await expect(
     page.locator('.profile-panel').getByRole('heading', { name, exact: true }),
@@ -556,4 +557,55 @@ test('family requests profile edits and admin reviews without premature changes'
   expect(unchanged.person.occupation).toBe('Pekerjaan usulan');
   await user.close();
   await manager.close();
+});
+
+test('date entry and picker use day/month/year and photo cropping is explicit', async ({
+  page,
+}) => {
+  await login(page, true);
+  await page.getByRole('button', { name: 'Tambah anggota', exact: true }).click();
+  const name = 'Tanggal dan foto ' + Date.now();
+  await page.getByLabel('Nama lengkap *', { exact: true }).fill(name);
+  const dob = page.getByLabel('Tanggal lahir', { exact: true });
+  await dob.fill('31/02/1940');
+  await page.getByRole('button', { name: 'Simpan profil', exact: true }).click();
+  expect(await dob.evaluate((input: HTMLInputElement) => input.validity.valid)).toBe(false);
+  await dob.fill('31/12/1940');
+  await page.getByLabel('Pilih tanggal lahir', { exact: true }).fill('1941-01-02');
+  await expect(dob).toHaveValue('02/01/1941');
+  const photo = await sharp({
+    create: { width: 1200, height: 600, channels: 3, background: '#f00000' },
+  })
+    .png()
+    .toBuffer();
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'wide.png', mimeType: 'image/png', buffer: photo });
+  await expect(page.getByRole('button', { name: 'Simpan profil', exact: true })).toBeDisabled();
+  await page.getByLabel('Perbesar foto', { exact: true }).focus();
+  await page.getByLabel('Perbesar foto', { exact: true }).press('End');
+  await page.getByLabel('Posisi horizontal', { exact: true }).focus();
+  await page.getByLabel('Posisi horizontal', { exact: true }).press('End');
+  await page.getByRole('button', { name: 'Batal potong', exact: true }).click();
+  await expect(page.locator('.photo-editor img')).toHaveCount(0);
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'wide.png', mimeType: 'image/png', buffer: photo });
+  await page.getByRole('button', { name: 'Gunakan foto', exact: true }).click();
+  await expect(page.locator('.photo-editor img')).toBeVisible();
+  await page.getByRole('button', { name: 'Simpan profil', exact: true }).click();
+  await expect(
+    page.locator('.profile-panel').getByText('02/01/1941', { exact: true }),
+  ).toBeVisible();
+  const url = await page.locator('.profile-hero img').getAttribute('src');
+  const response = await page.request.get(url!);
+  const metadata = await sharp(await response.body()).metadata();
+  expect(metadata.width).toBe(600);
+  expect(metadata.height).toBe(600);
+  expect(metadata.format).toBe('webp');
+  await page.getByRole('button', { name: 'Edit profil', exact: true }).click();
+  await expect(page.getByLabel('Tanggal lahir', { exact: true })).toHaveValue('02/01/1941');
+  await page.getByLabel('Tanggal lahir', { exact: true }).fill('1840');
+  await page.getByRole('button', { name: 'Simpan profil', exact: true }).click();
+  await expect(page.locator('.profile-panel').getByText('1840', { exact: true })).toBeVisible();
 });

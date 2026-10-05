@@ -53,6 +53,9 @@ import { summary } from '@/lib/types';
 import { generationLabel } from '@/lib/kinship';
 import ImportPanel from './ImportPanel';
 import AccountManager from './AccountManager';
+import DateField from './DateField';
+import ImageCropper from './ImageCropper';
+import { formatDate, formatTimestamp } from '@/lib/dates';
 import ProfileRequests from './ProfileRequests';
 import { api, Avatar, Field, Loading, Modal, PersonPicker, ProfileDialog } from './shared';
 const FamilyGraph = dynamic(() => import('./FamilyGraph'), {
@@ -90,19 +93,8 @@ const initialPerson: Summary = {
   hasPhoto: false,
   version: 1,
 };
-function dateLabel(date: string, locale: string) {
-  if (!date) return 'Belum dicatat';
-  if (date.length === 4) return date;
-  if (date.length === 7)
-    return new Date(`${date}-01T12:00:00`).toLocaleDateString(locale === 'en' ? 'en-GB' : 'id-ID', {
-      month: 'long',
-      year: 'numeric',
-    });
-  return new Date(`${date}T12:00:00`).toLocaleDateString(locale === 'en' ? 'en-GB' : 'id-ID', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+function dateLabel(date: string, _locale: string) {
+  return formatDate(date) || 'Belum dicatat';
 }
 export default function FamilyApp({
   ownPersonId,
@@ -369,6 +361,7 @@ export default function FamilyApp({
           {role === 'admin' && (
             <button
               className="button primary add-button"
+              aria-label={t('Tambah anggota')}
               disabled={meta?.writable === false}
               onClick={() => setEdit(null)}
             >
@@ -617,7 +610,7 @@ export default function FamilyApp({
                   </div>
                   <div className="generation-box">
                     <span className="eyebrow">
-                      {t('TERHADAP')}
+                      {t('TERHADAP')}&nbsp;
                       {reference.name.toLocaleUpperCase('id-ID')}
                     </span>
                     <strong>
@@ -1266,6 +1259,7 @@ function Editor({
     [interests, setInterests] = useState(person?.interests.join(', ') || ''),
     [busy, setBusy] = useState(false),
     [photoBusy, setPhotoBusy] = useState(false),
+    [cropImage, setCropImage] = useState<HTMLCanvasElement | null>(null),
     [error, setError] = useState('');
   const set = (key: string, value: unknown) => setValues((v) => ({ ...v, [key]: value }));
   async function photo(file?: File) {
@@ -1281,12 +1275,16 @@ function Editor({
     setError('');
     try {
       const image = await createImageBitmap(file);
-      const scale = Math.min(1, 600 / Math.max(image.width, image.height)),
+      if (image.width * image.height > 20000000) {
+        image.close();
+        throw new Error('Image exceeds the pixel limit');
+      }
+      const scale = Math.min(1, 2048 / Math.max(image.width, image.height)),
         canvas = document.createElement('canvas');
       canvas.width = Math.round(image.width * scale);
       canvas.height = Math.round(image.height * scale);
       canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
-      set('photo', canvas.toDataURL('image/webp', 0.8));
+      setCropImage(canvas);
       image.close();
     } catch {
       setError(t('Foto tidak dapat dibaca. Coba gambar lain.'));
@@ -1363,14 +1361,7 @@ function Editor({
               onChange={(e) => set('nickname', e.target.value)}
             />
           </Field>
-          <Field label={t('Tanggal lahir')}>
-            <input
-              placeholder={t('YYYY, YYYY-MM, atau YYYY-MM-DD')}
-              maxLength={10}
-              value={values.dob}
-              onChange={(e) => set('dob', e.target.value)}
-            />
-          </Field>
+          <DateField value={values.dob} onChange={(value) => set('dob', value)} />
           <Field label={t('Jenis kelamin (untuk istilah hubungan)')}>
             <select value={values.gender} onChange={(e) => set('gender', e.target.value)}>
               <option value="unknown">{t('Belum dicatat')}</option>
@@ -1484,6 +1475,16 @@ function Editor({
             onChange={(e) => set('biography', e.target.value)}
           />
         </Field>
+        {cropImage && (
+          <ImageCropper
+            image={cropImage}
+            onCancel={() => setCropImage(null)}
+            onApply={(photo) => {
+              set('photo', photo);
+              setCropImage(null);
+            }}
+          />
+        )}
         <div className="photo-editor">
           <div>
             {values.photo ? (
@@ -1498,7 +1499,10 @@ function Editor({
               type="file"
               accept="image/jpeg,image/png,image/webp"
               disabled={photoBusy}
-              onChange={(e) => photo(e.target.files?.[0])}
+              onChange={(e) => {
+                photo(e.target.files?.[0]);
+                e.target.value = '';
+              }}
             />
           </label>
           {values.photo && (
@@ -1506,9 +1510,7 @@ function Editor({
               {t('Hapus foto')}
             </button>
           )}
-          <small>
-            {t('Foto dioptimalkan sebelum disimpan. Video menyusul pada tahap berikutnya.')}
-          </small>
+          <small>{t('Pilih foto, lalu sesuaikan potongannya.')}</small>
         </div>
         {error && (
           <p className="error" role="alert">
@@ -1519,7 +1521,11 @@ function Editor({
           <button type="button" className="button secondary" onClick={onClose}>
             {t('Batal')}
           </button>
-          <button type="submit" className="button primary" disabled={busy || photoBusy}>
+          <button
+            type="submit"
+            className="button primary"
+            disabled={busy || photoBusy || !!cropImage}
+          >
             {busy ? t('Menyimpan…') : requestMode ? t('Kirim permintaan') : t('Simpan profil')}
             <Check size={18} />
           </button>
@@ -1855,7 +1861,11 @@ function Management({
                 <span>
                   <strong>{t(a.action)}</strong>
                   <small>
-                    {a.actor} · {new Date(a.at).toLocaleString(locale === 'en' ? 'en-GB' : 'id-ID')}
+                    {a.actor} · {formatTimestamp(a.at)} ·{' '}
+                    {new Date(a.at).toLocaleTimeString(locale === 'en' ? 'en-GB' : 'id-ID', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
                   </small>
                 </span>
               </div>

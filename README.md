@@ -51,7 +51,7 @@ Approval applies only changed fields and increments the profile version. If the 
 - Use **Jangkauan generasi** and close-family/ancestor/descendant views to reduce the branch. Filtered branches have a 120-member limit; full-family mode includes all active records.
 - **Sesuaikan tampilan** shows the overview; **Kembali ke acuan** restores the close-up.
 - Search matches names, nicknames, partial names, and unordered name tokens across the whole family. The directory provides a paginated alternative.
-- Profiles include name, nickname, DOB, residence, education, occupation, photos, expertise, interests, and an optional biography. Year-only and month-only historical dates are supported.
+- Profiles include name, nickname, DOB, residence, education, occupation, photos, expertise, interests, and an optional biography. Dates display as DD/MM/YYYY, with a calendar picker in the editor. Historical dates can be entered as MM/YYYY or YYYY. Storage and JSON import/export retain ISO dates (YYYY-MM-DD, YYYY-MM, or YYYY).
 - Relationship lookup provides a name, generation level, and highlighted path. Generation is genealogical position, independent of age.
 
 Large trees use a fast deterministic layout that groups partners and family branches. Filtered views use ELK in a worker. React Flow renders cards near the viewport, and indexes avoid repeatedly scanning the whole dataset. Local checks include a 5,000-member fixture.
@@ -65,7 +65,7 @@ Use **Kelola keluarga → Impor JSON**. Select a file up to **10 MB**, choose a 
 
 Format: `{ "people": [...], "parents": [...], "partners": [...] }`. Members require `id` and `name`; other profile fields are optional. Parent links require `parent` and `child`, and optionally `type` (`biological`, `adoptive`, `unspecified`, `guardian`). Partners require `a` and `b`, and optionally `former`. Relationship IDs are generated if omitted. Download the example from the import panel or see [public/contoh-impor.json](public/contoh-impor.json).
 
-The server validates dates, IDs, references, duplicate/self links, ancestry cycles, and photos. Imports commit as one family revision. Limits: **5,000 resulting members**, **15,000 parent links**, and **15,000 partner links**. JPG/PNG/WebP data-URL photos are resized and re-encoded as WebP. Imported data cannot overwrite login settings, account roles, password hashes, or session state.
+The server validates dates, IDs, references, duplicate/self links, ancestry cycles, and photos. Imports commit as one family revision. Limits: **5,000 resulting members**, **15,000 parent links**, and **15,000 partner links**. Profile photo uploads include a square crop preview with dragging, zoom, position sliders, and cancel/confirm controls. JPG/PNG/WebP data-URL photos are resized and re-encoded as WebP. Imported data cannot overwrite login settings, account roles, password hashes, or session state.
 
 Use **Unduh salinan JSON** for a member/relationship/photo export. It excludes account credentials and session records. For a complete local backup, stop the application and back up the entire data directory, including SQLite files. For hosted recovery, back up both Supabase tables. JSON family import is not an account/database recovery backup.
 

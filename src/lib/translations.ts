@@ -1,4 +1,16 @@
 export const english: Record<string, string> = {
+  'Pilih tanggal lahir': 'Pick date of birth',
+  'Gunakan DD/MM/YYYY, MM/YYYY, atau YYYY.': 'Use DD/MM/YYYY, MM/YYYY, or YYYY.',
+  'Tanggal lengkap, bulan/tahun, atau tahun saja.': 'Full date, month/year, or year only.',
+  'Potong foto': 'Crop photo',
+  'Pratinjau potongan foto': 'Photo crop preview',
+  'Perbesar foto': 'Photo zoom',
+  'Posisi horizontal': 'Horizontal position',
+  'Posisi vertikal': 'Vertical position',
+  'Batal potong': 'Cancel crop',
+  'Gunakan foto': 'Use photo',
+  'Pilih foto, lalu sesuaikan potongannya.': 'Choose a photo, then adjust the crop.',
+
   'Permintaan profil': 'Profile requests',
   'Status permintaan': 'Request status',
   'Semua permintaan': 'All requests',

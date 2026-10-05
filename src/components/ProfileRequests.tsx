@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { ProfileRequest, ProfileValues } from '@/lib/profile-requests';
 import { api } from './shared';
+import { formatDate, formatTimestamp } from '@/lib/dates';
 import { usePreferences } from './Preferences';
 const labels: Record<keyof ProfileValues, string> = {
   name: 'Nama lengkap *',
@@ -56,6 +57,7 @@ export default function ProfileRequests({
     }
   }
   function value(key: keyof ProfileValues, v: unknown) {
+    if (key === 'dob') return formatDate(String(v || '')) || t('Belum dicatat');
     if (key === 'photo')
       return v ? (
         <img className="request-photo" src={String(v)} alt={t('Foto')} />
@@ -109,8 +111,7 @@ export default function ProfileRequests({
         <section className="profile-request" key={r.id}>
           <strong>{r.personName}</strong>
           <p>
-            {r.username} ·{' '}
-            {new Date(r.createdAt).toLocaleDateString(locale === 'en' ? 'en-GB' : 'id-ID')} ·{' '}
+            {r.username} · {formatTimestamp(r.createdAt)} ·{' '}
             {t(
               r.status === 'pending'
                 ? 'Menunggu tinjauan'

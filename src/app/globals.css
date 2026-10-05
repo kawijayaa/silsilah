@@ -3825,3 +3825,63 @@ textarea {
   gap: 12px;
   flex-wrap: wrap;
 }
+
+.date-field {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.date-field > input {
+  min-width: 0;
+  flex: 1;
+}
+.date-picker-button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.date-picker-button input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.date-picker-button:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.image-cropper {
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin: 20px 0;
+}
+.image-cropper canvas {
+  display: block;
+  width: min(100%, 320px);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 16px auto;
+  border-radius: 8px;
+  touch-action: none;
+  cursor: grab;
+}
+.image-cropper > label {
+  display: block;
+  margin: 14px 0;
+}
+.image-cropper input[type='range'] {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  accent-color: var(--accent);
+}
