@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { config, isDemo } from '../src/lib/auth';
-import { readFamily } from '../src/lib/store';
+import { readFamily, writable } from '../src/lib/store';
 afterEach(() => vi.unstubAllEnvs());
 it('disables demo authentication in production even when explicitly enabled', () => {
   vi.stubEnv('NODE_ENV', 'production');
@@ -33,4 +33,12 @@ it('starts a new production store empty with a configured environment admin', as
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+it('requires durable storage on Netlify', async () => {
+  vi.stubEnv('NETLIFY', 'true');
+  vi.stubEnv('SUPABASE_URL', '');
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+  expect(writable()).toBe(false);
+  await expect(readFamily()).rejects.toThrow('Penyimpanan belum tersedia.');
 });

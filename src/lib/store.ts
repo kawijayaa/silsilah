@@ -5,9 +5,13 @@ import { seedFamily } from './seed';
 import type { Family } from './types';
 const dataDir = () => process.env.SILSILAH_DATA_DIR || path.join(process.cwd(), '.data');
 const hosted = () => !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
-export const writable = () => !process.env.VERCEL || hosted();
+export const writable = () => !(process.env.VERCEL || process.env.NETLIFY) || hosted();
 export const storageLabel = () =>
-  hosted() ? 'Supabase' : process.env.VERCEL ? 'Demo tanpa penyimpanan' : 'Penyimpanan lokal';
+  hosted()
+    ? 'Supabase'
+    : process.env.VERCEL || process.env.NETLIFY
+      ? 'Demo tanpa penyimpanan'
+      : 'Penyimpanan lokal';
 function initialFamily(): Family {
   return process.env.NODE_ENV === 'production'
     ? { ...seedFamily(0), people: [], parents: [], partners: [], audit: [] }
@@ -40,7 +44,7 @@ export async function readFamily(): Promise<Family> {
     if (rowError) throw new Error('Tidak dapat membaca data keluarga.');
     return row.data as Family;
   }
-  if (process.env.VERCEL) throw new Error('Penyimpanan belum tersedia.');
+  if (process.env.VERCEL || process.env.NETLIFY) throw new Error('Penyimpanan belum tersedia.');
   try {
     return JSON.parse(await readFile(path.join(dataDir(), 'family.json'), 'utf8'));
   } catch (e) {
@@ -49,10 +53,7 @@ export async function readFamily(): Promise<Family> {
   }
 }
 export async function mutateFamily<T>(change: (family: Family) => T): Promise<T> {
-  if (!writable())
-    throw new Error(
-      'Demo Vercel ini hanya dapat dibaca. Hubungkan Supabase untuk menyimpan perubahan.',
-    );
+  if (!writable()) throw new Error('Hubungkan Supabase untuk menyimpan perubahan.');
   if (hosted()) {
     for (let i = 0; i < 5; i++) {
       const family = await readFamily(),

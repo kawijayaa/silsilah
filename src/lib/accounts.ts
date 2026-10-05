@@ -59,7 +59,7 @@ export async function listAccounts(): Promise<Account[]> {
     if (error) throw new HttpError(503, 'Penyimpanan akun belum tersedia.');
     return data as Account[];
   }
-  if (process.env.VERCEL) return [];
+  if (process.env.VERCEL || process.env.NETLIFY) return [];
   return local((db) =>
     db
       .prepare('SELECT * FROM users ORDER BY username LIMIT 1000')
@@ -80,7 +80,7 @@ export async function findAccount(
     if (error) throw new HttpError(503, 'Penyimpanan akun belum tersedia.');
     return data as Account | null;
   }
-  if (process.env.VERCEL) return null;
+  if (process.env.VERCEL || process.env.NETLIFY) return null;
   return local((db) => fromRow(db.prepare(`SELECT * FROM users WHERE ${by} = ?`).get(value)));
 }
 export async function createAccount(
@@ -104,7 +104,8 @@ export async function createAccount(
       );
     return account;
   }
-  if (process.env.VERCEL) throw new HttpError(403, 'Demo ini hanya dapat dibaca.');
+  if (process.env.VERCEL || process.env.NETLIFY)
+    throw new HttpError(403, 'Demo ini hanya dapat dibaca.');
   return local((db) => {
     try {
       db.prepare(

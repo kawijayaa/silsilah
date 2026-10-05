@@ -63,7 +63,7 @@ Use **Unduh salinan JSON** for a member/relationship/photo export. It excludes a
 
 ## Production deployment
 
-For Vercel, set the Next.js preset and Node.js 22+:
+For Netlify or Vercel, use the Next.js integration and Node.js 22+:
 
 1. Create a Supabase project and run [supabase/schema.sql](supabase/schema.sql).
 2. Configure `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the server. Never use `NEXT_PUBLIC_*` for the service key.
@@ -71,7 +71,9 @@ For Vercel, set the Next.js preset and Node.js 22+:
 4. Deploy with `npm run build`.
 5. Sign in with the configured default admin, import/create members, then create family accounts.
 
-A new production database starts empty. Missing credentials disable login; Vercel requires configured durable storage. Existing data is preserved. The schema script can upgrade the earlier table names without discarding records.
+A new production database starts empty. Missing credentials disable login; Netlify and Vercel require configured durable storage. Existing data is preserved. The schema script can upgrade the earlier table names without discarding records.
+
+For Netlify, import the Git repository. The checked-in `netlify.toml` sets `npm run build`, `.next`, and Node.js 22. Set credentials in the dashboard environment variables for both builds and functions, then deploy. Netlify automatically supplies its Next.js adapter; do not use static export or a catch-all SPA redirect. Keep production database credentials out of deploy previews.
 
 For a local production container:
 
