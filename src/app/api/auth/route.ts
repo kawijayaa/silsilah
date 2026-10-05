@@ -4,7 +4,7 @@ import {
   COOKIE,
   config,
   decodeSession,
-  equalText,
+  equalUsername,
   getSession,
   newSession,
   signSession,
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
       family = await readFamily();
     const user = role === 'admin' ? c.admin : c.viewer;
     const normalized = b.username.trim().toLowerCase();
-    const isEnvironment = equalText(b.username, user);
+    const isEnvironment = equalUsername(b.username, user);
     let account = isEnvironment ? null : await findAccount(normalized, 'username');
     const candidateHash = isEnvironment
       ? role === 'family' && family.viewerPasswordHash
@@ -53,6 +53,19 @@ export async function POST(req: NextRequest) {
     const valid =
       passwordMatches && (isEnvironment || (!!account && account.active && account.role === role));
     if (!valid) {
+      // Server-only diagnostics: never include credentials, hashes, or user identifiers.
+      console.warn('Authentication rejected', {
+        role,
+        source: isEnvironment ? 'environment' : account ? 'database' : 'unknown',
+        reason:
+          !isEnvironment && !account
+            ? 'username_not_found'
+            : account && !account.active
+              ? 'account_disabled'
+              : account && account.role !== role
+                ? 'role_mismatch'
+                : 'password_mismatch',
+      });
       failures.set(key, {
         count: hit && hit.until > now ? hit.count + 1 : 1,
         until: now + 5 * 60000,

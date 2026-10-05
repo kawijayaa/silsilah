@@ -143,6 +143,9 @@ export async function environmentPasswordHash(role: Role) {
   }
   return hash;
 }
+export function equalUsername(a: string, b: string) {
+  return equalText(a.trim().toLowerCase(), b.trim().toLowerCase());
+}
 export function equalText(a: string, b: string) {
   const ah = createHash('sha256').update(a).digest(),
     bh = createHash('sha256').update(b).digest();

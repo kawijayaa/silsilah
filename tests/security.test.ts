@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  equalUsername,
   decodeSession,
   newSession,
   passwordHash,
@@ -13,6 +14,11 @@ import { sameOrigin } from '../src/lib/auth';
 import { NextRequest } from 'next/server';
 
 describe('server-side session boundaries', () => {
+  it('matches environment usernames consistently with database usernames', () => {
+    expect(equalUsername(' Admin ', 'admin')).toBe(true);
+    expect(equalUsername('ADMIN', ' admin ')).toBe(true);
+    expect(equalUsername('different', 'admin')).toBe(false);
+  });
   it('rejects forged/tampered and expired cookies', () => {
     const s = newSession('family', 1, false),
       signed = signSession(s);
