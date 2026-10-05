@@ -20,6 +20,13 @@ it('lays out thousands of members without overlap, with parents above children a
   expect(new Set([...positions.values()].map((p) => `${p.x},${p.y}`)).size).toBe(positions.size);
   for (const e of data.parents.filter((e) => e.type !== 'guardian'))
     expect(positions.get(e.parent)!.y).toBeLessThan(positions.get(e.child)!.y);
+  const rows = new Map<number, number[]>();
+  for (const point of positions.values())
+    rows.set(point.y, [...(rows.get(point.y) || []), point.x]);
+  for (const xs of rows.values()) {
+    xs.sort((a, b) => a - b);
+    for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(320);
+  }
   expect(layoutFullTree(data)).toEqual(positions);
 });
 it('keeps disconnected members in the full layout and handles partnerships and guardian links', () => {
@@ -67,16 +74,37 @@ it('orders partial birth dates consistently with full dates and puts unknown dat
   ]);
 });
 
-it('sorts unpartnered rows by birth date, including unknown and partial dates', () => {
-  const data = graph(720);
-  data.partners = [];
+it('centres children around their parents even when descendant branches differ in width', () => {
+  const data = graph(0);
+  const make = (id: string, dob: string) => ({ ...data.people[0], id, dob });
+  data.people = [
+    make('mother', '1950'),
+    make('father', '1948'),
+    make('older', '1970'),
+    make('younger', '1980'),
+    ...['a', 'b', 'c', 'd'].map((id) => make(id, '2000')),
+  ];
+  data.partners = [{ id: 'couple', a: 'mother', b: 'father', former: false }];
+  data.parents = ['older', 'younger']
+    .flatMap((child) =>
+      ['mother', 'father'].map((parent) => ({
+        id: parent + child,
+        parent,
+        child,
+        type: 'biological' as const,
+      })),
+    )
+    .concat(
+      ['a', 'b', 'c', 'd'].map((child) => ({
+        id: child,
+        parent: 'older',
+        child,
+        type: 'biological' as const,
+      })),
+    );
   const positions = layoutFullTree(data);
-  const dates = new Map(data.people.map((person) => [person.id, birthDateKey(person.dob)]));
-  const rows = new Map<number, string[]>();
-  for (const [id, point] of [...positions].sort((a, b) => a[1].x - b[1].x)) {
-    const row = rows.get(point.y) || [];
-    row.push(dates.get(id)!);
-    rows.set(point.y, row);
-  }
-  for (const row of rows.values()) expect(row).toEqual([...row].sort());
+  const centre = (id: string) => positions.get(id)!.x + 160;
+  expect((centre('older') + centre('younger')) / 2).toBe((centre('mother') + centre('father')) / 2);
+  expect(centre('older')).toBeLessThan(centre('younger'));
+  expect((centre('a') + centre('d')) / 2).toBe(centre('older'));
 });

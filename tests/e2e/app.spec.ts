@@ -107,7 +107,9 @@ test('individual admin can add/edit, link, reject cycles, and archive/restore', 
   const name = `Anggota Uji ${Date.now()}`;
   await page.getByRole('button', { name: 'Tambah anggota', exact: true }).click();
   await page.getByLabel('Nama lengkap *', { exact: true }).fill(name);
-  await page.getByLabel('Nama panggilan lainnya', { exact: true }).fill('Uji');
+  await page
+    .getByLabel('Nama panggilan lainnya (pisahkan dengan koma)', { exact: true })
+    .fill('Uji');
   await page.getByLabel('Domisili saat ini', { exact: true }).fill('Bandung');
   await page.getByLabel('Pekerjaan', { exact: true }).fill('Guru');
   await page.getByLabel('Keahlian (pisahkan dengan koma)').fill('Mengajar, Musik');

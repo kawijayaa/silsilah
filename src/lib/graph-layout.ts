@@ -89,22 +89,43 @@ export function layoutFullTree(
     if (row) row.push(b);
     else children.set(a, [b]);
   }
-  const roots = [...groups.keys()].filter((id) => !primaryParent.has(id));
+  const compareMembers = (a: string, b: string) =>
+    birthDateKey(people.get(a)!.dob).localeCompare(birthDateKey(people.get(b)!.dob)) ||
+    a.localeCompare(b);
+  for (const members of groups.values()) members.sort(compareMembers);
+  const compareGroups = (a: string, b: string) =>
+    compareMembers(groups.get(a)![0], groups.get(b)![0]);
+  for (const siblings of children.values()) siblings.sort(compareGroups);
+  const roots = [...groups.keys()].filter((id) => !primaryParent.has(id)).sort(compareGroups);
   const unitWidth = (id: string) => groups.get(id)!.length * (CARD_WIDTH + GAP) - GAP;
-  const widths = new Map<string, number>();
+  const widths = new Map<string, number>(),
+    anchors = new Map<string, number>(),
+    childPadding = new Map<string, number>();
   for (const start of roots) {
     const stack: { id: string; exit: boolean }[] = [{ id: start, exit: false }];
     while (stack.length) {
       const next = stack.pop()!;
       if (next.exit) {
         const descendants = children.get(next.id) || [];
+        const childrenWidth =
+          descendants.reduce((sum, id) => sum + widths.get(id)!, 0) +
+          Math.max(0, descendants.length - 1) * GAP;
+        const last = descendants.at(-1);
+        // Centre the parent unit over the actual outer child centres, rather than
+        // over descendant branch widths, which can be very asymmetric.
+        const anchor = last
+          ? (anchors.get(descendants[0])! +
+              childrenWidth -
+              widths.get(last)! +
+              anchors.get(last)!) /
+            2
+          : unitWidth(next.id) / 2;
+        const padding = Math.max(0, unitWidth(next.id) / 2 - anchor);
+        anchors.set(next.id, anchor + padding);
+        childPadding.set(next.id, padding);
         widths.set(
           next.id,
-          Math.max(
-            unitWidth(next.id),
-            descendants.reduce((sum, id) => sum + widths.get(id)!, 0) +
-              Math.max(0, descendants.length - 1) * GAP,
-          ),
+          Math.max(childrenWidth + padding, anchor + padding + unitWidth(next.id) / 2),
         );
       } else {
         stack.push({ id: next.id, exit: true });
@@ -118,20 +139,16 @@ export function layoutFullTree(
     const queue = [{ id: start, left: offsetX }];
     for (let i = 0; i < queue.length; i++) {
       const { id, left } = queue[i],
-        width = widths.get(id)!,
         members = groups.get(id)!,
-        cardLeft = left + (width - unitWidth(id)) / 2;
+        cardLeft = left + anchors.get(id)! - unitWidth(id) / 2;
       members.forEach((member, index) =>
         positions.set(member, {
           x: cardLeft + index * (CARD_WIDTH + GAP),
           y: rank.get(id)! * ROW_HEIGHT,
         }),
       );
-      const childIds = children.get(id) || [],
-        childrenWidth =
-          childIds.reduce((sum, child) => sum + widths.get(child)!, 0) +
-          Math.max(0, childIds.length - 1) * GAP;
-      let childLeft = left + (width - childrenWidth) / 2;
+      const childIds = children.get(id) || [];
+      let childLeft = left + childPadding.get(id)!;
       for (const child of childIds) {
         queue.push({ id: child, left: childLeft });
         childLeft += widths.get(child)! + GAP;
@@ -139,7 +156,7 @@ export function layoutFullTree(
     }
     offsetX += widths.get(start)! + 2 * GAP;
   }
-  return orderByBirthDate(graph.people, positions, graph.partners);
+  return positions;
 }
 
 export function orderByBirthDate(

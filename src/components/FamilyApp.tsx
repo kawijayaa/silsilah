@@ -1572,7 +1572,7 @@ function Editor({
               autoFocus
             />
           </Field>
-          <Field label={t('Nama panggilan lainnya')}>
+          <Field label={t('Nama panggilan lainnya (pisahkan dengan koma)')}>
             <Input
               maxLength={1600}
               value={nicknameText}

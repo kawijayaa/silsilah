@@ -53,6 +53,7 @@ export const english: Record<string, string> = {
   'Memuat data…': 'Loading data…',
   'Memuat akun…': 'Loading accounts…',
   'Memuat permintaan…': 'Loading requests…',
+  'Nama panggilan lainnya (pisahkan dengan koma)': 'Nicknames (comma separated)',
   'Nama panggilan lainnya': 'Nicknames',
   'Nama panggilan pilihan': 'Preferred nickname',
   'Tanpa nama panggilan pilihan': 'No preferred nickname',
