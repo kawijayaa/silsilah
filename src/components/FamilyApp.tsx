@@ -8,6 +8,7 @@ import {
   Users,
   GitCompareArrows,
   Settings2,
+  ClipboardList,
   LogOut,
   ArrowRight,
   ArrowLeftRight,
@@ -58,7 +59,7 @@ const FamilyGraph = dynamic(() => import('./FamilyGraph'), {
   ssr: false,
   loading: () => <Loading text="Menyiapkan silsilah…" />,
 });
-type Page = 'tree' | 'directory' | 'relations' | 'manage';
+type Page = 'tree' | 'directory' | 'relations' | 'manage' | 'requests';
 type Meta = {
   count: number;
   archived: number;
@@ -290,7 +291,10 @@ export default function FamilyApp({
               { id: 'directory', label: t('Daftar anggota'), icon: Users },
               { id: 'relations', label: t('Cari hubungan'), icon: GitCompareArrows },
               ...(role === 'admin'
-                ? [{ id: 'manage', label: t('Kelola keluarga'), icon: Settings2 }]
+                ? [
+                    { id: 'requests', label: t('Permintaan profil'), icon: ClipboardList },
+                    { id: 'manage', label: t('Kelola keluarga'), icon: Settings2 },
+                  ]
                 : []),
             ] as const
           ).map((item) => (
@@ -513,7 +517,9 @@ export default function FamilyApp({
                   ? 'Daftar anggota'
                   : page === 'relations'
                     ? 'Cari hubungan'
-                    : 'Kelola keluarga',
+                    : page === 'requests'
+                      ? 'Permintaan profil'
+                      : 'Kelola keluarga',
               )}
             >
               <header className="tool-panel-heading">
@@ -523,7 +529,9 @@ export default function FamilyApp({
                       ? 'Daftar anggota'
                       : page === 'relations'
                         ? 'Cari hubungan'
-                        : 'Kelola keluarga',
+                        : page === 'requests'
+                          ? 'Permintaan profil'
+                          : 'Kelola keluarga',
                   )}
                 </h2>
                 <button
@@ -553,6 +561,9 @@ export default function FamilyApp({
                     setPage('tree');
                   }}
                 />
+              )}
+              {page === 'requests' && role === 'admin' && (
+                <ProfileRequests admin revision={meta?.revision} onRefresh={refresh} standalone />
               )}
               {page === 'manage' && role === 'admin' && (
                 <Management meta={meta} onRefresh={refresh} notify={notify} />
@@ -1735,7 +1746,6 @@ function Management({
           )}
         </p>
       )}
-      <ProfileRequests admin revision={meta?.revision} onRefresh={onRefresh} />
       <AccountManager writable={!!meta?.writable} notify={notify} />
       <ImportPanel writable={!!meta?.writable} onRefresh={onRefresh} notify={notify} />
       <div className="management-grid">

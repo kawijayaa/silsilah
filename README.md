@@ -38,7 +38,7 @@ Local accounts live in **SQLite** (`accounts.sqlite`); family records live in `f
 
 ## Profile edit requests
 
-Family users can open their own selected profile and choose **Ajukan perubahan profil**. Changes stay pending until an admin reviews **Kelola keluarga → Permintaan perubahan profil** and approves or rejects them. The review displays the original and proposed values, including photos. Users can see the request status on their profile; only one request may be pending per profile.
+Family users can open their own selected profile and choose **Ajukan perubahan profil**. Changes stay pending until an admin reviews **Permintaan profil** and approves or rejects them. The review displays the original and proposed values, including photos. Users can see the request status on their profile; only one request may be pending per profile.
 
 Approval applies only changed fields and increments the profile version. If the profile was edited, archived, or replaced after submission, the admin must reject the request and ask for a new one. Replacing the tree through JSON import rejects pending requests. Requests and review history live in the existing private family snapshot, so no additional Supabase migration is needed.
 

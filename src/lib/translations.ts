@@ -1,4 +1,7 @@
 export const english: Record<string, string> = {
+  'Permintaan profil': 'Profile requests',
+  'Status permintaan': 'Request status',
+  'Semua permintaan': 'All requests',
   'Ajukan perubahan profil': 'Request profile changes',
   'Permintaan perubahan profil': 'Profile edit requests',
   'Kirim permintaan': 'Submit request',

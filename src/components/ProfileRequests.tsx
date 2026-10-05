@@ -21,7 +21,9 @@ export default function ProfileRequests({
   admin,
   revision,
   onRefresh,
+  standalone = false,
 }: {
+  standalone?: boolean;
   admin: boolean;
   revision?: number;
   onRefresh?: () => void;
@@ -29,11 +31,14 @@ export default function ProfileRequests({
   const { t, locale } = usePreferences();
   const [requests, setRequests] = useState<(ProfileRequest & { personName: string })[]>([]),
     [error, setError] = useState(''),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [loading, setLoading] = useState(true),
+    [status, setStatus] = useState('pending');
   const load = () =>
     api<{ requests: typeof requests }>('/api/profile-requests')
       .then((r) => setRequests(r.requests))
-      .catch((e) => setError(e.message));
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
   useEffect(() => {
     load();
   }, [revision]);
@@ -72,16 +77,34 @@ export default function ProfileRequests({
       );
     return String(v || t('Belum dicatat'));
   }
-  const visible = admin ? requests.filter((r) => r.status === 'pending') : requests;
+  const visible = admin
+    ? requests.filter((r) => status === 'all' || r.status === status)
+    : requests;
   return (
     <article className="management-card profile-requests">
-      <h2>{t('Permintaan perubahan profil')}</h2>
+      {!standalone && <h2>{t('Permintaan perubahan profil')}</h2>}
+      {admin && (
+        <label className="field">
+          <span>{t('Status permintaan')}</span>
+          <select
+            aria-label={t('Status permintaan')}
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="pending">{t('Menunggu tinjauan')}</option>
+            <option value="approved">{t('Disetujui')}</option>
+            <option value="rejected">{t('Ditolak')}</option>
+            <option value="all">{t('Semua permintaan')}</option>
+          </select>
+        </label>
+      )}
+      {loading && <p role="status">{t('Memuat…')}</p>}
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      {!visible.length && <p>{t('Belum ada permintaan.')}</p>}
+      {!loading && !error && !visible.length && <p>{t('Belum ada permintaan.')}</p>}
       {visible.map((r) => (
         <section className="profile-request" key={r.id}>
           <strong>{r.personName}</strong>
@@ -109,7 +132,7 @@ export default function ProfileRequests({
               </div>
             ))}
           </dl>
-          {admin && (
+          {admin && r.status === 'pending' && (
             <div className="request-actions">
               <button
                 className="button primary"

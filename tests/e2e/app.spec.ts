@@ -525,12 +525,18 @@ test('family requests profile edits and admin reviews without premature changes'
     data: { action: 'submit', id: 'budi', person: original.person },
   });
   expect(other.status()).toBe(403);
-  await admin.getByRole('button', { name: 'Kelola keluarga', exact: true }).click();
+  await admin.getByRole('button', { name: 'Permintaan profil', exact: true }).click();
   await expect(
     admin.locator('.profile-request').getByText('Pekerjaan usulan', { exact: true }),
   ).toBeVisible();
   await admin.getByRole('button', { name: 'Setujui', exact: true }).click();
   await expect(admin.locator('.profile-request')).toHaveCount(0);
+  await admin.getByLabel('Status permintaan', { exact: true }).selectOption('approved');
+  await expect(admin.locator('.profile-request')).toHaveCount(1);
+  await expect(
+    admin.locator('.profile-request').getByRole('button', { name: 'Setujui', exact: true }),
+  ).toHaveCount(0);
+  await admin.getByLabel('Status permintaan', { exact: true }).selectOption('pending');
   const updated = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
   expect(updated.person.occupation).toBe('Pekerjaan usulan');
   await page.reload();
@@ -543,7 +549,7 @@ test('family requests profile edits and admin reviews without premature changes'
   await page.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
   await expect(page.getByText('Permintaan dikirim untuk ditinjau.', { exact: true })).toBeVisible();
   await admin.reload();
-  await admin.getByRole('button', { name: 'Kelola keluarga', exact: true }).click();
+  await admin.getByRole('button', { name: 'Permintaan profil', exact: true }).click();
   await admin.getByRole('button', { name: 'Tolak', exact: true }).click();
   await expect(admin.locator('.profile-request')).toHaveCount(0);
   const unchanged = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
