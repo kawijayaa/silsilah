@@ -24,8 +24,27 @@ export function parseDateInput(value: string): string | null {
     return null;
   return full ? `${full[3]}-${full[2]}-${full[1]}` : `${month![2]}-${month![1]}`;
 }
-export function formatTimestamp(value: string): string {
+/** Display partial dates without inventing an unknown day or month. */
+export function formatDisplayDate(value: string, locale = 'id'): string {
+  if (!value) return '';
+  if (/^\d{4}$/.test(value)) return value;
+  const parts = value.match(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/);
+  if (!parts) return '';
+  const date = new Date(0);
+  date.setUTCFullYear(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3] || 1));
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'id-ID', {
+    year: 'numeric',
+    month: 'long',
+    ...(parts[3] ? { day: 'numeric' as const } : {}),
+    timeZone: 'UTC',
+  }).format(date);
+}
+export function formatTimestamp(value: string, locale = 'id'): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
+  return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(date);
 }

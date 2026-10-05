@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import type { Family } from './types';
-import { personSchema, validateDate } from './validation';
+import { personSchema, validateLifeDates } from './validation';
 import { HttpError } from './http';
 const id = z.string().trim().min(1).max(100);
 const importPerson = personSchema.extend({
@@ -42,7 +42,7 @@ export type ImportData = ReturnType<typeof importSchema.parse>;
 export function prepareImport(input: unknown, family: Family, mode: 'merge' | 'replace') {
   const parsed = importSchema.parse(input);
   const people = parsed.people.map((p) => {
-    validateDate(p.dob);
+    validateLifeDates(p);
     return { ...p, version: 1 };
   });
   const parents = parsed.parents.map((e) => ({ ...e, id: e.id || randomUUID() }));

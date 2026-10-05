@@ -1,9 +1,16 @@
 'use client';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Label } from '@/components/ui/label';
 import { useEffect, useState } from 'react';
 import { Plus, Pencil, Users } from 'lucide-react';
 import type { PublicAccount } from '@/lib/accounts';
 import type { Summary } from '@/lib/types';
 import { api, Field, Modal, PersonPicker } from './shared';
+import { confirmDiscard, useProgress } from './progress';
 import { usePreferences } from './Preferences';
 export default function AccountManager({
   writable,
@@ -16,15 +23,20 @@ export default function AccountManager({
   const [accounts, setAccounts] = useState<PublicAccount[]>([]),
     [editing, setEditing] = useState<PublicAccount | null | undefined>(undefined),
     [error, setError] = useState(''),
-    [revision, setRevision] = useState(0);
+    [revision, setRevision] = useState(0),
+    [loading, setLoading] = useState(true);
   useEffect(() => {
     let stale = false;
+    setLoading(true);
     api<{ accounts: PublicAccount[] }>('/api/accounts')
       .then((result) => {
         if (!stale) setAccounts(result.accounts);
       })
       .catch((e) => {
         if (!stale) setError(e.message);
+      })
+      .finally(() => {
+        if (!stale) setLoading(false);
       });
     return () => {
       stale = true;
@@ -37,15 +49,27 @@ export default function AccountManager({
           <Users size={22} />
           {t('Akun')}
         </h2>
-        <button className="button secondary" disabled={!writable} onClick={() => setEditing(null)}>
+        <Button
+          variant="outline"
+          className="button secondary"
+          disabled={!writable}
+          onClick={() => setEditing(null)}
+        >
           <Plus size={18} />
           {t('Tambah akun')}
-        </button>
+        </Button>
       </div>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
+      )}
+      {loading && (
+        <Skeleton
+          className="skeleton skeleton-panel"
+          role="status"
+          aria-label={t('Memuat akun…')}
+        />
       )}
       <div className="account-list">
         {accounts.map((account) => (
@@ -53,20 +77,21 @@ export default function AccountManager({
             <div>
               <strong>{account.username}</strong>
               <small>
-                {account.role === 'admin' ? 'Admin' : 'Family'} ·{' '}
+                {t(account.role === 'admin' ? 'Pengelola' : 'Keluarga')} ·{' '}
                 {t(account.active ? 'Aktif' : 'Nonaktif')}
                 {account.source === 'environment' ? ` · ${t('Dari env')}` : ''}
               </small>
             </div>
             {account.source === 'database' && (
-              <button
+              <Button
+                variant="ghost"
                 className="icon-button"
                 disabled={!writable}
                 aria-label={t(`Edit akun ${account.username}`)}
                 onClick={() => setEditing(account)}
               >
                 <Pencil size={18} />
-              </button>
+              </Button>
             )}
           </div>
         ))}
@@ -100,6 +125,7 @@ function AccountEditor({
     [role, setRole] = useState(account?.role || 'family'),
     [active, setActive] = useState(account?.active ?? true),
     [member, setMember] = useState<Summary | null>(null),
+    [memberTouched, setMemberTouched] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   useEffect(() => {
@@ -110,6 +136,13 @@ function AccountEditor({
         .then((result) => setMember(result.person))
         .catch(() => {});
   }, [account?.member_id]);
+  useProgress(
+    username !== (account?.username || '') ||
+      !!password ||
+      role !== (account?.role || 'family') ||
+      active !== (account?.active ?? true) ||
+      (memberTouched && (member?.id || null) !== (account?.member_id || null)),
+  );
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -135,10 +168,10 @@ function AccountEditor({
     }
   }
   return (
-    <Modal title={t(account ? 'Edit akun' : 'Tambah akun')} onClose={onClose}>
+    <Modal title={t(account ? 'Edit akun' : 'Tambah akun')} onClose={onClose} busy={busy}>
       <form className="account-form" onSubmit={save}>
         <Field label={t('Nama pengguna')}>
-          <input
+          <Input
             value={username}
             readOnly={!!account}
             required
@@ -150,7 +183,7 @@ function AccountEditor({
           />
         </Field>
         <Field label={t(account ? 'Kata sandi baru (opsional)' : 'Kata sandi')}>
-          <input
+          <Input
             type="password"
             value={password}
             required={!account}
@@ -161,39 +194,68 @@ function AccountEditor({
           />
         </Field>
         <Field label={t('Peran')}>
-          <select value={role} onChange={(e) => setRole(e.target.value as 'family' | 'admin')}>
-            <option value="family">Family</option>
-            <option value="admin">Admin</option>
-          </select>
+          <NativeSelect
+            value={role}
+            onChange={(e) => setRole(e.target.value as 'family' | 'admin')}
+          >
+            <option value="family">{t('Keluarga')}</option>
+            <option value="admin">{t('Pengelola')}</option>
+          </NativeSelect>
         </Field>
         <div className="field">
           <span>{t('Anggota bawaan (opsional)')}</span>
-          <PersonPicker onSelect={setMember} />
+          <PersonPicker
+            onSelect={(p) => {
+              setMemberTouched(true);
+              setMember(p);
+            }}
+          />
         </div>
         {member && (
           <div className="selected-account-member">
             <strong>{member.name}</strong>
-            <button type="button" className="text-button" onClick={() => setMember(null)}>
+            <Button
+              variant="ghost"
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setMemberTouched(true);
+                setMember(null);
+              }}
+            >
               {t('Hapus')}
-            </button>
+            </Button>
           </div>
         )}
-        <label className="checkbox">
-          <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+        <Label className="checkbox">
+          <Checkbox checked={active} onCheckedChange={(value) => setActive(value === true)} />
           {t('Aktif')}
-        </label>
+        </Label>
         {error && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
         <div className="editor-actions">
-          <button type="button" className="button secondary" onClick={onClose}>
+          <Button
+            variant="outline"
+            type="button"
+            className="button secondary"
+            onClick={async () => {
+              if (await confirmDiscard()) onClose();
+            }}
+          >
             {t('Batal')}
-          </button>
-          <button className="button primary" disabled={busy} type="submit">
+          </Button>
+          <Button
+            variant="default"
+            className="button primary"
+            aria-busy={busy}
+            disabled={busy}
+            type="submit"
+          >
             {t(busy ? 'Menyimpan…' : 'Simpan akun')}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

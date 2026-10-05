@@ -1,0 +1,300 @@
+import { expect, test } from '@playwright/test';
+test.beforeEach(async ({ context }) => {
+  await context.addCookies([
+    { name: 'silsilah_locale', value: 'id', url: 'http://127.0.0.1:3100' },
+  ]);
+});
+const origin = 'http://127.0.0.1:3100';
+test('graph cards fit long names, minimap renders, partners are straight, and dragging opens relations', async ({
+  page,
+}) => {
+  expect(
+    (
+      await page.request.post('/api/auth', {
+        headers: { Origin: origin },
+        data: { username: 'admin', password: 'admin12345' },
+      })
+    ).ok(),
+  ).toBe(true);
+  await page.goto('/');
+  const siti = page.locator('.react-flow__node[data-id="siti"]');
+  const adi = page.locator('.react-flow__node[data-id="adi"]');
+  await expect(siti).toBeVisible();
+  await expect(adi).toBeVisible();
+  await expect(page.locator('.react-flow__minimap rect').first()).toBeVisible();
+  const marital = page.locator('.react-flow__edge').filter({ has: page.locator('[d]') });
+  const paths = await marital
+    .locator('.react-flow__edge-path')
+    .evaluateAll((elements) =>
+      elements.map((e) => ({ d: e.getAttribute('d'), style: e.getAttribute('style') })),
+    );
+  expect(
+    paths.some(
+      (p) => p.style?.includes('stroke-dasharray') && p.d?.includes('L') && !/[CQ]/.test(p.d),
+    ),
+  ).toBe(true);
+  const source = await siti.boundingBox();
+  const target = await adi.boundingBox();
+  await page.mouse.move(source!.x + 110, source!.y + 35);
+  await expect(siti.locator('.member-card')).toHaveCSS('cursor', 'pointer');
+  await page.mouse.down();
+  await page.mouse.move(target!.x + 110, target!.y + 35, { steps: 15 });
+  await expect(page.locator('.relation-connector line')).toBeVisible();
+  await expect(siti.locator('.member-card')).toHaveCSS('cursor', 'crosshair');
+  const duringDrag = await siti.boundingBox();
+  expect(duringDrag!.x).toBeCloseTo(source!.x, 0);
+  expect(duringDrag!.y).toBeCloseTo(source!.y, 0);
+  await page.mouse.up();
+  await expect(page.locator('[role="dialog"] .link-preview')).toContainText('Aditya Pratama');
+  await expect(page.getByLabel('Jenis hubungan', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Simpan hubungan', exact: true })).toBeDisabled();
+  await page.getByLabel('Jenis hubungan', { exact: true }).selectOption('parent');
+  await expect(page.locator('.link-sentence')).toHaveText(
+    'Siti Nurhaliza adalah orang tua dari Aditya Pratama.',
+  );
+  await page.screenshot({ path: '/tmp/silsilah-relationship-dialog.png' });
+  await page.locator('[role="dialog"]').getByRole('button', { name: 'Tutup', exact: true }).click();
+  await expect(page.locator('.confirmation-modal')).toHaveCount(0);
+  const profile = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
+  const name = 'Abdurrahman '.repeat(10).trim();
+  const result = await page.request.post('/api/people', {
+    headers: { Origin: origin },
+    data: {
+      action: 'save',
+      person: {
+        ...profile.person,
+        name,
+        nickname: 'Nama panggilan panjang '.repeat(3).trim(),
+        nicknames: ['Alias Unik Panjang', 'Nama Pilihan'],
+        email: 'relative@example.com',
+        phone: '+628123456789',
+        socialLinks: [{ label: 'Instagram', url: 'https://instagram.com/relative' }],
+        education: [],
+      },
+    },
+  });
+  expect(result.ok()).toBe(true);
+  const created = await result.json();
+  await page.reload();
+  await page
+    .getByRole('combobox', { name: 'Cari nama atau nama panggilan…', exact: true })
+    .fill('Alias Unik Panjang');
+  await page.getByRole('option').filter({ hasText: name }).first().click();
+  await expect(page.locator('.profile-panel')).toContainText('Perempuan');
+  await expect(page.locator('.profile-panel a[href="mailto:relative@example.com"]')).toBeVisible();
+  await page.getByRole('button', { name: 'Lihat di silsilah', exact: true }).click();
+  const card = page.locator(`.react-flow__node[data-id="${created.id}"] .member-card`);
+  await expect(card).toBeVisible();
+  const fits = await card.evaluate((node) => {
+    const text = node.querySelector('.member-identity')!.getBoundingClientRect();
+    const footer = node.querySelector('.member-bottom')!.getBoundingClientRect();
+    return text.bottom <= footer.top;
+  });
+  expect(fits).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('long-name-graph.png') });
+});
+test('settings leave the header uncluttered and swapping an empty relationship selector preserves its placeholder', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.request.post('/api/auth', {
+    headers: { Origin: origin },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Cari hubungan', exact: true }).click();
+  await expect(page.locator('.chosen-person.placeholder')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Tukar kedua anggota', exact: true }).click();
+  await expect(
+    page.locator('.relation-picker-grid > div').first().locator('.chosen-person.placeholder'),
+  ).toHaveText('Pilih anggota keluarga');
+  await expect(page.getByRole('button', { name: 'Temukan hubungan', exact: true })).toBeDisabled();
+  await expect(page.locator('.workspace-header .preference-controls')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Pengaturan', exact: true }).click();
+  await expect(page.locator('.settings-panel')).toBeVisible();
+  await expect(page.getByLabel('Bahasa', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Tutup pengaturan', exact: true }).click();
+  await expect(
+    page.locator('.relation-picker-grid > div').first().locator('.chosen-person.placeholder'),
+  ).toHaveText('Pilih anggota keluarga');
+});
+
+test('main sidebar starts open and can be hidden without resetting the graph', async ({ page }) => {
+  await page.request.post('/api/auth', {
+    headers: { Origin: origin },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  await page.goto('/');
+  await expect(page.locator('.sidebar')).toBeVisible();
+  const graph = page.locator('.react-flow');
+  await expect(graph).toBeVisible();
+  await graph.evaluate((node) => node.setAttribute('data-preserved', 'yes'));
+  await page.getByRole('button', { name: 'Sembunyikan navigasi', exact: true }).click();
+  await expect(page.locator('.sidebar')).toBeHidden();
+  await expect(graph).toHaveAttribute('data-preserved', 'yes');
+  await page.getByRole('button', { name: 'Tampilkan navigasi', exact: true }).click();
+  await expect(page.locator('.sidebar')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.sidebar')).toBeVisible();
+});
+test('graph loading is prominent and fit entire tree includes virtualized members', async ({
+  page,
+}) => {
+  await page.request.post('/api/auth', {
+    headers: { Origin: origin },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === '/api/family' && !url.searchParams.has('kind'),
+    async (route) => {
+      await gate;
+      await route.continue();
+    },
+  );
+  await page.goto('/');
+  await expect(page.locator('.graph-loading-card')).toBeVisible();
+  await expect(page.locator('.graph-loading-card')).toContainText('Memuat silsilah…');
+  await expect(
+    page.getByRole('combobox', { name: 'Cari nama atau nama panggilan…', exact: true }),
+  ).toBeEnabled();
+  await page.screenshot({ path: test.info().outputPath('graph-loading.png'), caret: 'initial' });
+  release();
+  await expect(page.locator('.graph-loading')).toHaveCount(0);
+  await expect(page.locator('.react-flow__node').first()).toBeVisible();
+  const data = await (await page.request.get('/api/family')).json();
+  const visibleBefore = await page.locator('.react-flow__node').count();
+  expect(visibleBefore).toBeLessThan(data.shown);
+  await page.getByRole('button', { name: 'Sesuaikan tampilan', exact: true }).click();
+  await expect(page.locator('.react-flow__node')).toHaveCount(data.shown);
+  await expect(
+    page.getByRole('button', { name: 'Buka profil Siti Nurhaliza', exact: true }),
+  ).toBeInViewport();
+  await page.getByRole('button', { name: 'Kembali ke acuan', exact: true }).click();
+  await expect(page.locator('.react-flow__viewport')).toHaveCSS('transform', /matrix\(1, 0, 0, 1,/);
+});
+test('education requirements are enforced by the API and profiles retain all requested fields', async ({
+  page,
+}) => {
+  const headers = { Origin: origin };
+  await page.request.post('/api/auth', {
+    headers,
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  const original = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
+  const education = [
+    {
+      institution: 'Sekolah Uji',
+      qualification: 'IPA',
+      level: 'SMA',
+      startYear: '1990',
+      endYear: '1994',
+      years: '',
+    },
+    {
+      institution: 'Universitas Uji',
+      qualification: 'Teknik',
+      level: 'S1',
+      startYear: '2000',
+      endYear: '2004',
+      years: '',
+    },
+    {
+      institution: 'Magister Uji',
+      qualification: 'Teknik',
+      level: 'S2',
+      startYear: '2010',
+      endYear: '2012',
+      years: '',
+    },
+  ];
+  for (const missing of ['level', 'startYear', 'endYear']) {
+    const denied = await page.request.post('/api/people', {
+      headers,
+      data: {
+        action: 'save',
+        person: { ...original.person, education: [{ ...education[0], [missing]: '' }] },
+      },
+    });
+    expect(denied.status()).toBe(400);
+  }
+  const name = `Profil Lengkap ${Date.now()}`;
+  const alias = `Alias ${Date.now()}`;
+  const result = await page.request.post('/api/people', {
+    headers,
+    data: {
+      action: 'save',
+      person: {
+        ...original.person,
+        name,
+        nickname: 'Pilihan',
+        nicknames: [alias, 'Pilihan'],
+        gender: 'female',
+        email: 'profile@example.com',
+        phone: '+628123456789',
+        socialLinks: [{ label: 'Instagram', url: 'https://instagram.com/profile' }],
+        education,
+      },
+    },
+  });
+  expect(result.ok()).toBe(true);
+  const member = await result.json();
+  const stored = await (await page.request.get(`/api/family?kind=profile&id=${member.id}`)).json();
+  expect(stored.person.education.map((record: { level: string }) => record.level)).toEqual([
+    'S2',
+    'S1',
+    'SMA',
+  ]);
+  await page.goto('/');
+  await page
+    .getByRole('combobox', { name: 'Cari nama atau nama panggilan…', exact: true })
+    .fill(alias);
+  await page.getByRole('option').filter({ hasText: name }).click();
+  const panel = page.locator('.profile-panel');
+  await expect(panel).toContainText('Perempuan');
+  await expect(panel).toContainText('Pilihan');
+  await expect(panel.locator('a[href="mailto:profile@example.com"]')).toBeVisible();
+  await expect(panel.locator('a[href="https://wa.me/628123456789"]')).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'Instagram', exact: true })).toHaveAttribute(
+    'href',
+    'https://instagram.com/profile',
+  );
+  await expect(
+    panel.locator('.profile-field').filter({ hasText: 'Riwayat pendidikan' }).locator('p strong'),
+  ).toHaveText(['Magister Uji', 'Universitas Uji', 'Sekolah Uji']);
+  await page.getByRole('button', { name: 'Edit profil', exact: true }).click();
+  await expect(page.getByLabel('Tahun mulai', { exact: true }).first()).toHaveValue('2010');
+  await expect(page.getByLabel('Tahun akhir', { exact: true }).first()).toHaveValue('2012');
+  await expect(page.getByLabel('Jenjang pendidikan', { exact: true }).first()).toHaveValue('S2');
+});
+
+test('outside clicks protect unfinished relationships while X closes directly', async ({
+  page,
+}) => {
+  await page.request.post('/api/auth', {
+    headers: { Origin: origin },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  await page.goto('/');
+  await page
+    .getByRole('combobox', { name: 'Cari nama atau nama panggilan…', exact: true })
+    .fill('Siti Nurhaliza');
+  await page.getByRole('option').filter({ hasText: 'Siti Nurhaliza' }).first().click();
+  await page.getByRole('button', { name: 'Edit hubungan', exact: true }).click();
+  await page.getByLabel('Jenis hubungan', { exact: true }).selectOption('guardian');
+  await page.locator('.modal').click({ position: { x: 10, y: 10 } });
+  await expect(page.locator('.confirmation-modal')).toHaveCount(0);
+  await page.mouse.click(5, 5);
+  await expect(page.locator('.confirmation-modal')).toBeVisible();
+  await page
+    .locator('.confirmation-modal')
+    .getByRole('button', { name: 'Batal', exact: true })
+    .click();
+  await expect(page.getByLabel('Jenis hubungan', { exact: true })).toHaveValue('guardian');
+  await page.locator('[role="dialog"]').getByRole('button', { name: 'Tutup', exact: true }).click();
+  await expect(page.locator('.confirmation-modal')).toHaveCount(0);
+  await expect(page.locator('.link-form')).toHaveCount(0);
+});

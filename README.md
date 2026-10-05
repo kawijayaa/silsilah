@@ -17,7 +17,7 @@ Open **http://localhost:3000**. Local development includes synthetic family reco
 
 For native development, use Node.js **22.13+**, then `npm ci` and `npm run dev`.
 
-Compose mounts source for hot reload and keeps dependencies, build output, and data in separate named volumes. `docker compose down` preserves data; `docker compose down -v` deletes it. On dependency changes, run `docker compose run --rm app npm ci`. Set `PORT=3001` to change the local port.
+Compose mounts source for hot reload and keeps dependencies, build output, and data in separate named volumes. `docker compose down` preserves data; `docker compose down -v` deletes it. On startup, Compose automatically refreshes the dependency volume when `package.json` or `package-lock.json` changes, including development dependencies. After pulling dependency changes, restart with `docker compose up -d --build`. Set `PORT=3001` to change the local port.
 
 Copy [.env.example](.env.example) to `.env` for Compose or `.env.local` for native development. Set `DEMO_MODE=false` and private credentials when using real family records. Production ignores demo authentication and requires configured credentials.
 
@@ -38,7 +38,7 @@ Local accounts live in **SQLite** (`accounts.sqlite`); family records live in `f
 
 ## Profile edit requests
 
-Family users can open their own selected profile and choose **Ajukan perubahan profil**. Changes stay pending until an admin reviews **Permintaan profil** and approves or rejects them. The review displays the original and proposed values, including photos. Users can see the request status on their profile; only one request may be pending per profile.
+Family users can open their own selected profile and choose **Ajukan perubahan profil**. Changes stay pending until an admin opens the dedicated **Permintaan profil** page at `/permintaan` and approves or rejects them with a reason. Pending requests appear as a sidebar badge. The list shows compact summaries. Each request has an admin-only detail page at `/permintaan/[id]`, with review actions and profile-style comparisons. An arrow connects original and proposed values, including education, tags, contacts, and photos. On smaller screens, comparison values stack vertically. Users see a compact history of their three latest requests (with an option to show all), status, changed field names, and any rejection reason on their profile. Submission feedback appears inside the profile dialog, above its blur layer, with theme-aware contrast; only one request may be pending per profile.
 
 Approval applies only changed fields and increments the profile version. If the profile was edited, archived, or replaced after submission, the admin must reject the request and ask for a new one. Replacing the tree through JSON import rejects pending requests. Requests and review history live in the existing private family snapshot, so no additional Supabase migration is needed.
 
@@ -49,12 +49,12 @@ Approval applies only changed fields and increments the profile version. If the 
 - **Everyone is included by default**, including disconnected branches. The initial viewport is a close-up centered on your target member, not a full-tree overview.
 - Changing the target or reference recenters the graph. Resizing the window or opening a tool panel preserves the center and zoom.
 - Use **Jangkauan generasi** and close-family/ancestor/descendant views to reduce the branch. Filtered branches have a 120-member limit; full-family mode includes all active records.
-- **Sesuaikan tampilan** shows the overview; **Kembali ke acuan** restores the close-up.
-- Search matches names, nicknames, partial names, and unordered name tokens across the whole family. The directory provides a paginated alternative.
+- **Sesuaikan tampilan** fits every loaded member, including cards outside the current viewport; **Kembali ke acuan** restores the close-up.
+- Search matches names, nicknames, partial names, and unordered name tokens across the whole family. Search is the single entry point for finding members.
 - Profiles include name, nickname, DOB, residence, education, occupation, photos, expertise, interests, and an optional biography. Dates display as DD/MM/YYYY, with a calendar picker in the editor. Historical dates can be entered as MM/YYYY or YYYY. Storage and JSON import/export retain ISO dates (YYYY-MM-DD, YYYY-MM, or YYYY).
 - Relationship lookup provides a name, generation level, and highlighted path. Generation is genealogical position, independent of age.
 
-Large trees use a fast deterministic layout that groups partners and family branches. Filtered views use ELK in a worker. React Flow renders cards near the viewport, and indexes avoid repeatedly scanning the whole dataset. Local checks include a 5,000-member fixture.
+All graph views use a fast deterministic layout that groups partners and family branches, including filtered views. React Flow renders cards near the viewport, and indexes avoid repeatedly scanning the whole dataset. Local checks include a 5,000-member fixture.
 
 ## JSON import and export
 
@@ -114,3 +114,31 @@ Sessions use signed HttpOnly cookies, bcrypt password verification, origin check
 Hosted family data uses a single JSON snapshot with optimistic revision checks; local writes are serialized and atomic. Accounts use separate database records. Snapshot reads include stored photos, so a larger media collection will benefit from private object storage and normalized family tables. Hosted Supabase behavior still requires verification against the configured deployment.
 
 Complex relationships use recorded paths rather than guessed names. Video, arbitrary historical undo, and pedigree-route enumeration are not implemented. See [PLAN.md](PLAN.md) for the longer-term architecture and release checks.
+
+## Profile and interface updates
+
+- `/kelola` and `/permintaan` are separate admin pages. `/masuk` detects the account role; `/masuk/admin` redirects there.
+- Profiles show the photo at the top of both the editor and details. Deceased members support an optional date of death, including partial historical dates; invalid, future, and definitely reversed dates are rejected. Profiles support multiple nicknames, a preferred nickname, gender, email, phone/WhatsApp, and social links. Education includes level and start/end years and is shown newest first. Legacy education records remain readable.
+- Admins can drag a line from one graph member to another without moving either card or panning the canvas. The relationship dialog shows both members, requires an explicit relationship choice, previews its direction, and closes after saving. Couples stay adjacent where grouping does not conflict with parent relationships. Each row orders couples by the older partner’s birth date and other members by their own dates, with unknown dates last. Older partners are on the left; partnership lines use side handles.
+- The main sidebar starts open on desktop and can be hidden using the header button, which retains the logo and wordmark while collapsed. Settings alone is highlighted while open.
+- A first-visit dialog asks for Indonesian or English and saves the choice in the `silsilah_locale` cookie for one year. Indonesian remains the default before selection. Language and appearance preferences sit at the bottom of login and in the **Pengaturan** sidebar; the identity picker stays focused on member selection.
+- Unsaved edits prompt before outside clicks, Escape, cancellation, or navigation. The explicit modal X button closes directly. Required controls display an asterisk. Discard, archive, remove, and replace actions use dialogs styled to the current theme; refresh/tab-close warnings remain browser-controlled. API calls, image preparation, imports, and downloads show loading feedback; list and route loading use placeholders. Motion follows the reduced-motion preference.
+- Snapshot reads are deduplicated within each server request, including authentication and data reads. Mutations always read fresh snapshots. This does not cache authentication across requests. The complete graph no longer reloads just because the target changes.
+
+### UI components
+
+Shared buttons, inputs, labels, select controls, checkboxes, cards, badges, loading
+skeletons, dialogs and confirmations use [shadcn/ui](https://ui.shadcn.com/docs/components).
+The checked-in components live in `src/components/ui`, with registry configuration
+in `components.json`. Tailwind v4 utilities map to the existing green palette and
+light/dark theme; the graph and application layouts retain their own styles.
+
+Dates use the shadcn Calendar in a Popover with month/year selectors, alongside
+DD/MM/YYYY text entry. Display dates use full month names in the selected language
+(for example, `2 Januari 1941` or `2 January 1941`). Partial historical dates (MM/YYYY or YYYY) remain supported.
+Photo cropping uses a shadcn Dialog and keyboard-accessible Sliders for zoom and
+position, preserving the square preview and explicit apply/cancel actions.
+
+Navigation uses a short slide/fade transition. Dialogs and calendar popovers use
+brief entrance transitions. These respect the operating system's reduced-motion
+preference.

@@ -1,13 +1,19 @@
+import { withRequestData } from '@/lib/request-data';
 import { NextRequest } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { authorized, body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { mutateFamily } from '@/lib/store';
-import { assertParentLink, personSchema, validateDate } from '@/lib/validation';
+import {
+  assertParentLink,
+  personSchema,
+  validateLifeDates,
+  validateEducation,
+} from '@/lib/validation';
 import { sessionValid } from '@/lib/auth';
 export const runtime = 'nodejs';
-export async function POST(req: NextRequest) {
+export const POST = withRequestData(async (req: NextRequest) => {
   try {
     originCheck(req);
     const session = await authorized(true),
@@ -15,7 +21,8 @@ export async function POST(req: NextRequest) {
     let input: ReturnType<typeof personSchema.parse> | undefined;
     if (b.action === 'save') {
       input = personSchema.parse(b.person);
-      validateDate(input.dob);
+      validateLifeDates(input);
+      validateEducation(input.education);
       if (input.photo) {
         const m = input.photo.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
         if (!m) throw new HttpError(400, 'Gunakan foto JPG, PNG, atau WebP.');
@@ -114,4 +121,4 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     return errorResponse(e);
   }
-}
+});

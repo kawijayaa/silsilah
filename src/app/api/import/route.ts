@@ -1,3 +1,4 @@
+import { withRequestData } from '@/lib/request-data';
 import { NextRequest } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { authorized, body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
@@ -5,7 +6,7 @@ import { mutateFamily, readFamily, writable } from '@/lib/store';
 import { prepareImport, optimizeImportPhotos, importSchema } from '@/lib/import-family';
 import { sessionValid } from '@/lib/auth';
 export const runtime = 'nodejs';
-export async function POST(req: NextRequest) {
+export const POST = withRequestData(async (req: NextRequest) => {
   try {
     originCheck(req);
     const session = await authorized(true);
@@ -35,6 +36,8 @@ export async function POST(req: NextRequest) {
         for (const request of f.profileRequests || []) {
           if (request.status === 'pending') {
             request.status = 'rejected';
+            request.rejectionReason =
+              'Silsilah diganti melalui impor. Ajukan ulang untuk profil yang berlaku.';
             request.reviewedBy = session.username;
             request.reviewedAt = new Date().toISOString();
           }
@@ -56,4 +59,4 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     return errorResponse(e);
   }
-}
+});

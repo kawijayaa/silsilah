@@ -1,9 +1,10 @@
+import { withRequestData } from '@/lib/request-data';
 import { NextRequest } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { passwordHash, sessionValid } from '@/lib/auth';
 import { authorized, body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { mutateFamily } from '@/lib/store';
-export async function POST(req: NextRequest) {
+export const POST = withRequestData(async (req: NextRequest) => {
   try {
     originCheck(req);
     const s = await authorized(true),
@@ -32,4 +33,4 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     return errorResponse(e);
   }
-}
+});

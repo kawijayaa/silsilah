@@ -1,21 +1,16 @@
 'use client';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { usePreferences, PreferenceControls } from './Preferences';
 import { useEffect, useState } from 'react';
-import { TreePine, ArrowRight, LockKeyhole, Eye, EyeOff, ShieldCheck, Leaf } from 'lucide-react';
+import { TreePine, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { api } from './shared';
-export default function Login({
-  demo,
-  configured,
-  initialAdmin = false,
-}: {
-  demo: boolean;
-  configured: boolean;
-  initialAdmin?: boolean;
-}) {
+export default function Login({ demo, configured }: { demo: boolean; configured: boolean }) {
   const { t, locale } = usePreferences();
 
-  const [admin, setAdmin] = useState(initialAdmin),
-    [username, setUsername] = useState(''),
+  const [username, setUsername] = useState(''),
     [password, setPassword] = useState(''),
     [show, setShow] = useState(false),
     [remember, setRemember] = useState(false),
@@ -28,11 +23,11 @@ export default function Login({
     setBusy(true);
     setError('');
     try {
-      await api('/api/auth', {
+      const result = await api<{ role: 'admin' | 'family' }>('/api/auth', {
         method: 'POST',
-        body: JSON.stringify({ username, password, remember, role: admin ? 'admin' : 'family' }),
+        body: JSON.stringify({ username, password, remember }),
       });
-      window.location.href = admin ? '/' : '/masuk/siapa';
+      window.location.href = result.role === 'admin' ? '/' : '/masuk/siapa';
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -49,23 +44,21 @@ export default function Login({
             silsilah<span className="brand-dot">.</span>
           </span>
         </a>
-        <div className="story-copy">
-          <h1>{t('Silsilah keluarga')}</h1>
-        </div>
-        <div className="login-tree" aria-hidden="true">
-          <div className="tree-branch horizontal top" />
-          <div className="tree-branch vertical one" />
-          <div className="tree-branch horizontal bottom" />
-          <div className="tree-branch vertical two" />
-          {['HW', 'AM', 'RW', 'SW', 'SN', 'AP', 'NA'].map((initials, i) => (
-            <div key={initials} className={`decor-person decor-${i}`}>
-              <span>{initials}</span>
+        <div className="login-illustration" aria-hidden="true">
+          <svg viewBox="0 0 460 280" className="illustration-lines">
+            <path
+              d="M170 58 H290 M230 58 V108 H105 V144 M230 108 H355 V144 M105 178 V220 H65 M105 220 H185 M355 178 V220 H305 M355 220 H425"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            />
+          </svg>
+          {['HW', 'AM', 'RW', 'SW', 'SN', 'AP', 'NA'].map((name, i) => (
+            <div key={name} className={`illustration-member illustration-${i}`}>
+              <span>{name}</span>
               <i />
             </div>
           ))}
-          <div className="tree-leaf">
-            <Leaf size={40} />
-          </div>
         </div>
       </section>
       <section className="login-form-side">
@@ -74,8 +67,7 @@ export default function Login({
             <TreePine size={28} />
             <span>silsilah.</span>
           </a>
-          <PreferenceControls />
-          <h1>{t(admin ? 'Masuk admin' : 'Masuk keluarga')}</h1>
+          <h1>{t('Masuk')}</h1>
           {!configured ? (
             <div className="error">
               {t(
@@ -84,22 +76,26 @@ export default function Login({
             </div>
           ) : (
             <form method="post" action="/api/auth" onSubmit={submit}>
-              <label className="field">
-                <span>{admin ? t('Nama pengguna pengelola') : t('Nama pengguna keluarga')}</span>
-                <input
+              <Label className="field">
+                <span>
+                  {t('Nama pengguna')} <span className="required-mark" aria-hidden="true" />
+                </span>
+                <Input
                   name="username"
                   disabled={!ready || busy}
                   autoComplete="username"
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder={admin ? t('Nama pengguna pribadi') : t('Nama pengguna keluarga')}
+                  placeholder={t('Nama pengguna')}
                 />
-              </label>
-              <label className="field">
-                <span>{t('Kata sandi')}</span>
+              </Label>
+              <Label className="field">
+                <span>
+                  {t('Kata sandi')} <span className="required-mark" aria-hidden="true" />
+                </span>
                 <div className="password-wrap">
-                  <input
+                  <Input
                     name="password"
                     disabled={!ready || busy}
                     type={show ? 'text' : 'password'}
@@ -109,69 +105,63 @@ export default function Login({
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={t('Masukkan kata sandi')}
                   />
-                  <button
+                  <Button
+                    variant="ghost"
                     type="button"
                     className="icon-button"
                     aria-label={show ? t('Sembunyikan kata sandi') : t('Tampilkan kata sandi')}
                     onClick={() => setShow(!show)}
                   >
                     {show ? <EyeOff size={20} /> : <Eye size={20} />}
-                  </button>
+                  </Button>
                 </div>
-              </label>
-              <label className="checkbox">
-                <input
-                  type="checkbox"
+              </Label>
+              <Label className="checkbox">
+                <Checkbox
                   checked={remember}
-                  onChange={(e) => setRemember(e.target.checked)}
+                  onCheckedChange={(value) => setRemember(value === true)}
                 />{' '}
                 {t('Ingat saya di perangkat pribadi')}
-              </label>
+              </Label>
               {error && (
                 <p role="alert" className="error">
                   {error}
                 </p>
               )}
-              <button className="button primary full" disabled={!ready || busy} type="submit">
-                {busy
-                  ? t('Sedang masuk…')
-                  : admin
-                    ? t('Masuk sebagai pengelola')
-                    : t('Masuk ke silsilah keluarga')}
+              <Button
+                variant="default"
+                className="button primary full"
+                aria-busy={busy}
+                disabled={!ready || busy}
+                type="submit"
+              >
+                {t(busy ? 'Sedang masuk…' : 'Masuk')}
                 <ArrowRight size={20} />
-              </button>
+              </Button>
             </form>
           )}
           <p className="login-help">{t('Lupa kata sandi? Hubungi pengelola keluarga.')}</p>
-          <div className="login-switch">
-            <ShieldCheck size={18} />
-            <button
-              onClick={() => {
-                setAdmin(!admin);
-                setError('');
-                setPassword('');
-                setUsername('');
-              }}
-            >
-              {admin ? t('Kembali ke akses keluarga') : t('Akses khusus pengelola')}{' '}
-              <ArrowRight size={15} />
-            </button>
-          </div>
           {demo && (
             <aside className="demo-note">
               <strong>{t('Data contoh')}</strong>
               <span>
-                {t('Keluarga:')}
-                <b>keluarga / keluarga123</b>
+                {t('Keluarga:')} <b>keluarga / keluarga123</b>
               </span>
               <span>
-                {t('Pengelola:')}
-                <b>admin / admin12345</b>
+                {t('Pengelola:')} <b>admin / admin12345</b>
               </span>
-              <small>{t('Kata sandi keluarga dapat diganti melalui menu Kelola.')}</small>
             </aside>
           )}
         </div>
+        <footer className="login-footer">
+          <PreferenceControls />
+          <small>
+            made by{' '}
+            <a href="https://muhammadoka.dev" target="_blank" rel="noopener noreferrer">
+              muhammadoka.dev
+            </a>
+          </small>
+        </footer>
       </section>
     </main>
   );

@@ -3,6 +3,7 @@ services:
     build:
       context: .
       target: development
+    command: [sh, scripts/dev-entrypoint.sh]
     ports:
       - '127.0.0.1:${PORT:-3000}:3000'
     environment:

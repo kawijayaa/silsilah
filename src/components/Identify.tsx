@@ -1,8 +1,9 @@
 'use client';
+import { Button } from '@/components/ui/button';
 import { useState } from 'react';
 import { TreePine, ArrowRight, LogOut } from 'lucide-react';
 import { api, Avatar, PersonPicker } from './shared';
-import { usePreferences, PreferenceControls } from './Preferences';
+import { usePreferences } from './Preferences';
 import type { Summary } from '@/lib/types';
 export default function Identify({ initialPerson }: { initialPerson?: Summary }) {
   const { t } = usePreferences();
@@ -24,7 +25,6 @@ export default function Identify({ initialPerson }: { initialPerson?: Summary })
   return (
     <main className="identify-page">
       <section className="identify-card">
-        <PreferenceControls />
         <TreePine size={40} />
         <h1>{t('Siapa Anda dalam keluarga?')}</h1>
         <p>{t('Pilih profil Anda sebagai acuan awal.')}</p>
@@ -50,11 +50,18 @@ export default function Identify({ initialPerson }: { initialPerson?: Summary })
             {error}
           </p>
         )}
-        <button className="button primary full" disabled={!person || busy} onClick={continueToTree}>
+        <Button
+          variant="default"
+          className="button primary full"
+          aria-busy={busy}
+          disabled={!person || busy}
+          onClick={continueToTree}
+        >
           {t(busy ? 'Menyimpan…' : 'Buka silsilah keluarga')}
           <ArrowRight size={20} />
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="ghost"
           className="text-button"
           onClick={async () => {
             try {
@@ -67,7 +74,7 @@ export default function Identify({ initialPerson }: { initialPerson?: Summary })
         >
           <LogOut size={18} />
           {t('Keluar dari perangkat ini')}
-        </button>
+        </Button>
       </section>
     </main>
   );

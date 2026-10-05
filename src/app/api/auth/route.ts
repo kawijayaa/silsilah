@@ -1,3 +1,4 @@
+import { withRequestData } from '@/lib/request-data';
 import { accountVersion, findAccount, updateAccount } from '@/lib/accounts';
 import { NextRequest } from 'next/server';
 import {
@@ -17,7 +18,7 @@ import { body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { mutateFamily, readFamily, writable } from '@/lib/store';
 export const runtime = 'nodejs';
 const failures = new Map<string, { count: number; until: number }>();
-export async function POST(req: NextRequest) {
+export const POST = withRequestData(async (req: NextRequest) => {
   try {
     originCheck(req);
     const c = config(),
@@ -36,12 +37,16 @@ export async function POST(req: NextRequest) {
     const hit = failures.get(key);
     if (hit && hit.until > now && hit.count >= 10)
       throw new HttpError(429, 'Terlalu banyak percobaan. Coba lagi dalam beberapa menit.');
-    const role = b.role === 'admin' ? 'admin' : 'family',
-      family = await readFamily();
-    const user = role === 'admin' ? c.admin : c.viewer;
+    const family = await readFamily();
     const normalized = b.username.trim().toLowerCase();
-    const isEnvironment = equalUsername(b.username, user);
-    let account = isEnvironment ? null : await findAccount(normalized, 'username');
+    const explicitRole = b.role === 'admin' || b.role === 'family' ? b.role : null;
+    const matchesAdmin = equalUsername(normalized, c.admin);
+    const matchesFamily = !!c.viewer && equalUsername(normalized, c.viewer);
+    let account = matchesAdmin || matchesFamily ? null : await findAccount(normalized, 'username');
+    const role =
+      explicitRole ||
+      (matchesAdmin ? 'admin' : matchesFamily ? 'family' : account?.role || 'family');
+    const isEnvironment = role === 'admin' ? matchesAdmin : matchesFamily;
     const candidateHash = isEnvironment
       ? role === 'family' && family.viewerPasswordHash
         ? family.viewerPasswordHash
@@ -109,8 +114,8 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     return errorResponse(e);
   }
-}
-export async function DELETE(req: NextRequest) {
+});
+export const DELETE = withRequestData(async (req: NextRequest) => {
   try {
     originCheck(req);
     const s = decodeSession(req.cookies.get(COOKIE)?.value);
@@ -125,8 +130,8 @@ export async function DELETE(req: NextRequest) {
   } catch (e) {
     return errorResponse(e);
   }
-}
-export async function GET() {
+});
+export const GET = withRequestData(async () => {
   try {
     const s = await getSession();
     return s
@@ -135,9 +140,9 @@ export async function GET() {
   } catch (e) {
     return errorResponse(e);
   }
-}
+});
 
-export async function PATCH(req: NextRequest) {
+export const PATCH = withRequestData(async (req: NextRequest) => {
   try {
     originCheck(req);
     const session = await getSession();
@@ -168,4 +173,4 @@ export async function PATCH(req: NextRequest) {
   } catch (e) {
     return errorResponse(e);
   }
-}
+});

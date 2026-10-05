@@ -1,34 +1,59 @@
 'use client';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { beginActivity } from './activity';
+import { confirmDiscard } from './progress';
 import { translate } from '@/lib/i18n';
 import { usePreferences } from './Preferences';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Children, isValidElement, useEffect, useId, useRef, useState } from 'react';
 import { Search, X, ArrowRight, LoaderCircle } from 'lucide-react';
 import type { Summary } from '@/lib/types';
 export async function api<T = Record<string, unknown>>(
   url: string,
   options?: RequestInit,
 ): Promise<T> {
-  const res = await fetch(url, {
-    ...options,
-    headers: {
-      ...(options?.body ? { 'Content-Type': 'application/json' } : {}),
-      ...options?.headers,
-    },
-    cache: 'no-store',
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    if (res.status === 401 && url !== '/api/auth') {
-      window.location.href = '/masuk';
+  const finish = beginActivity();
+  try {
+    const res = await fetch(url, {
+      ...options,
+      headers: {
+        ...(options?.body ? { 'Content-Type': 'application/json' } : {}),
+        ...options?.headers,
+      },
+      cache: 'no-store',
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (res.status === 401 && url !== '/api/auth') {
+        window.location.href = '/masuk';
+      }
+      throw new Error(
+        translate(
+          data.error || 'Permintaan belum berhasil.',
+          document.documentElement.lang === 'en' ? 'en' : 'id',
+        ),
+      );
     }
-    throw new Error(
-      translate(
-        data.error || 'Permintaan belum berhasil.',
-        document.documentElement.lang === 'en' ? 'en' : 'id',
-      ),
-    );
+    return data;
+  } finally {
+    finish();
   }
-  return data;
+}
+export async function downloadJson(url: string, filename: string) {
+  const data = await api(url);
+  const objectUrl = URL.createObjectURL(
+    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+  );
+  try {
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = filename;
+    link.click();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  }
 }
 export function Avatar({
   person,
@@ -48,8 +73,12 @@ export function Avatar({
       {person.hasPhoto ? (
         <img
           alt=""
+          key={`${person.id}:${person.version}`}
+          onLoad={(e) => e.currentTarget.classList.add('loaded')}
+          onError={(e) => e.currentTarget.classList.add('loaded')}
           src={`/api/family?kind=photo&id=${encodeURIComponent(person.id)}&v=${person.version}`}
           loading="lazy"
+          draggable={false}
         />
       ) : (
         initials
@@ -62,39 +91,56 @@ export function Modal({
   children,
   onClose,
   wide = false,
+  busy = false,
 }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
+  busy?: boolean;
   wide?: boolean;
 }) {
-  const { t, locale } = usePreferences();
+  const { t } = usePreferences();
 
-  const ref = useRef<HTMLDialogElement>(null);
-  const heading = useId();
-  useEffect(() => {
-    const d = ref.current;
-    d?.showModal();
-    return () => d?.close();
-  }, []);
   return (
-    <dialog
-      ref={ref}
-      className={`modal ${wide ? 'wide' : ''}`}
-      onCancel={onClose}
-      aria-labelledby={heading}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <Dialog
+      open
+      onOpenChange={async (open) => {
+        if (!open && !busy && (await confirmDiscard())) onClose();
       }}
     >
-      <header className="modal-heading">
-        <h2 id={heading}>{title}</h2>
-        <button className="icon-button" aria-label={t('Tutup')} onClick={onClose}>
-          <X size={22} />
-        </button>
-      </header>
-      {children}
-    </dialog>
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className={`modal shadcn-dialog ${wide ? 'wide' : ''}`}
+        onEscapeKeyDown={(event) => {
+          if (busy) event.preventDefault();
+        }}
+        onFocusOutside={(event) => event.preventDefault()}
+        onPointerDownOutside={(event) => {
+          event.preventDefault();
+          if (!busy)
+            void confirmDiscard().then((confirmed) => {
+              if (confirmed) onClose();
+            });
+        }}
+      >
+        <header className="modal-heading">
+          <DialogTitle>{title}</DialogTitle>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="icon-button"
+            aria-label={t('Tutup')}
+            disabled={busy}
+            onClick={onClose}
+          >
+            <X size={22} />
+          </Button>
+        </header>
+        {children}
+      </DialogContent>
+    </Dialog>
   );
 }
 export function PersonPicker({
@@ -169,9 +215,10 @@ export function PersonPicker({
     <div className={`person-picker ${compact ? 'compact' : ''}`} ref={root}>
       <div className="search-field">
         <Search size={20} />
-        <input
+        <Input
           disabled={!ready}
           type="search"
+          className="shadow-none focus-visible:ring-0 focus-visible:border-transparent"
           autoFocus={autoFocus}
           placeholder={t(placeholder)}
           aria-label={t(placeholder)}
@@ -208,13 +255,14 @@ export function PersonPicker({
         {busy ? (
           <LoaderCircle className="spin" size={18} />
         ) : query ? (
-          <button
+          <Button
+            variant="ghost"
             aria-label={t('Hapus pencarian')}
             className="small-icon"
             onClick={() => setQuery('')}
           >
             <X size={18} />
-          </button>
+          </Button>
         ) : (
           <span className="search-hint">{t('Cari')}</span>
         )}
@@ -239,7 +287,8 @@ export function PersonPicker({
             <p className="empty-small">{t('Coba nama lain atau nama panggilan.')}</p>
           ) : (
             results.map((p, i) => (
-              <button
+              <Button
+                variant="ghost"
                 key={p.id}
                 id={`${listId}-${i}`}
                 role="option"
@@ -256,7 +305,7 @@ export function PersonPicker({
                   </small>
                 </span>
                 <ArrowRight size={17} />
-              </button>
+              </Button>
             ))
           )}
           {total > 20 && (
@@ -270,13 +319,31 @@ export function PersonPicker({
   );
 }
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  const required = Children.toArray(children).some(
+    (child) => isValidElement<{ required?: boolean }>(child) && child.props.required,
+  );
   return (
-    <label className="field">
-      <span>{label}</span>
+    <Label className="field">
+      <span>
+        {label}
+        {required && !label.includes('*') && <span className="required-mark" aria-hidden="true" />}
+      </span>
       {children}
-    </label>
+    </Label>
   );
 }
+export function GraphLoading({ text = 'Memuat silsilah…' }: { text?: string }) {
+  const { t } = usePreferences();
+  return (
+    <div className="graph-loading" role="status" aria-live="polite">
+      <div className="graph-loading-card">
+        <LoaderCircle className="spin" size={44} aria-hidden="true" />
+        <strong>{t(text)}</strong>
+      </div>
+    </div>
+  );
+}
+
 export function Loading({ text = 'Memuat…' }: { text?: string }) {
   const { t } = usePreferences();
   return (
@@ -294,22 +361,23 @@ export function ProfileDialog({
   children: React.ReactNode;
   onClose: () => void;
 }) {
-  const { t, locale } = usePreferences();
+  const { t } = usePreferences();
 
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
   return (
-    <dialog
-      ref={ref}
-      className="profile-overlay"
-      aria-label={t('Profil anggota keluarga')}
-      onCancel={onClose}
+    <Dialog
+      open
+      onOpenChange={async (open) => {
+        if (!open && (await confirmDiscard())) onClose();
+      }}
     >
-      {children}
-    </dialog>
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className="profile-overlay shadcn-profile top-0 left-0 translate-x-0 translate-y-0"
+      >
+        <DialogTitle className="sr-only">{t('Profil anggota keluarga')}</DialogTitle>
+        {children}
+      </DialogContent>
+    </Dialog>
   );
 }

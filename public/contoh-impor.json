@@ -8,14 +8,41 @@
       "dob": "1960",
       "residence": "Bandung",
       "education": [
-        { "institution": "Universitas", "qualification": "Sarjana", "years": "1980–1984" }
+        {
+          "institution": "Universitas",
+          "qualification": "Sarjana",
+          "years": "1980–1984",
+          "level": "S1",
+          "startYear": "1980",
+          "endYear": "1984"
+        }
       ],
       "occupation": "Guru",
       "expertise": ["Mengajar"],
-      "interests": ["Berkebun"]
+      "interests": ["Berkebun"],
+      "nicknames": ["Ayah", "Bapak"],
+      "email": "ayah@example.com",
+      "phone": "+628123456789",
+      "socialLinks": [
+        {
+          "label": "Instagram",
+          "url": "https://instagram.com/contoh"
+        }
+      ]
     },
-    { "id": "contoh-anak", "name": "Nama Anak", "gender": "female", "dob": "1990-06" }
+    {
+      "id": "contoh-anak",
+      "name": "Nama Anak",
+      "gender": "female",
+      "dob": "1990-06"
+    }
   ],
-  "parents": [{ "parent": "contoh-ayah", "child": "contoh-anak", "type": "biological" }],
+  "parents": [
+    {
+      "parent": "contoh-ayah",
+      "child": "contoh-anak",
+      "type": "biological"
+    }
+  ],
   "partners": []
 }

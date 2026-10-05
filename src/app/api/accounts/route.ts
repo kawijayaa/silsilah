@@ -1,3 +1,4 @@
+import { withRequestData } from '@/lib/request-data';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { authorized, body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
@@ -11,7 +12,7 @@ import {
 } from '@/lib/accounts';
 import { readFamily, writable } from '@/lib/store';
 export const runtime = 'nodejs';
-export async function GET() {
+export const GET = withRequestData(async () => {
   try {
     await authorized(true);
     const c = config();
@@ -46,7 +47,7 @@ export async function GET() {
   } catch (e) {
     return errorResponse(e);
   }
-}
+});
 const inputSchema = z.object({
   action: z.enum(['create', 'update']),
   id: z.string().max(100).optional(),
@@ -62,7 +63,7 @@ const inputSchema = z.object({
   memberId: z.string().max(100).nullable().optional(),
   active: z.boolean().default(true),
 });
-export async function POST(req: NextRequest) {
+export const POST = withRequestData(async (req: NextRequest) => {
   try {
     originCheck(req);
     const session = await authorized(true);
@@ -107,4 +108,4 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     return errorResponse(e);
   }
-}
+});

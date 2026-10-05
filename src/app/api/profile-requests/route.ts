@@ -1,3 +1,4 @@
+import { withRequestData } from '@/lib/request-data';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import sharp from 'sharp';
@@ -5,10 +6,10 @@ import { randomUUID } from 'node:crypto';
 import { authorized, body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { readFamily, mutateFamily } from '@/lib/store';
 import { sessionValid } from '@/lib/auth';
-import { personSchema, validateDate } from '@/lib/validation';
+import { personSchema, validateLifeDates, validateEducation } from '@/lib/validation';
 import { submitProfileRequest, reviewProfileRequest } from '@/lib/profile-requests';
 export const runtime = 'nodejs';
-export async function GET() {
+export const GET = withRequestData(async (req: NextRequest) => {
   try {
     const session = await authorized();
     const f = await readFamily();
@@ -18,19 +19,28 @@ export async function GET() {
         (r.personId === session.personId &&
           (r.userId ? r.userId === session.userId : r.username === session.username)),
     );
+    if (req.nextUrl.searchParams.get('summary') === '1')
+      return json({ pending: requests.filter((r) => r.status === 'pending').length });
+    const id = req.nextUrl.searchParams.get('id');
+    if (id && !requests.some((r) => r.id === id))
+      throw new HttpError(404, 'Permintaan tidak ditemukan.');
+    const compact = req.nextUrl.searchParams.get('compact') === '1';
     return json({
       requests: requests
-        .map((r) => ({
-          ...r,
-          personName: f.people.find((p) => p.id === r.personId)?.name || r.before.name,
-        }))
+        .filter((r) => !id || r.id === id)
+        .map((r) => {
+          const personName = f.people.find((p) => p.id === r.personId)?.name || r.before.name;
+          if (!compact) return { ...r, personName };
+          const { before: _before, changes, ...metadata } = r;
+          return { ...metadata, personName, changedFields: Object.keys(changes) };
+        })
         .reverse(),
     });
   } catch (e) {
     return errorResponse(e);
   }
-}
-export async function POST(req: NextRequest) {
+});
+export const POST = withRequestData(async (req: NextRequest) => {
   try {
     originCheck(req);
     const session = await authorized();
@@ -43,7 +53,8 @@ export async function POST(req: NextRequest) {
       throw new HttpError(403, 'Anda hanya dapat mengajukan perubahan profil sendiri.');
     const input = action === 'submit' ? personSchema.parse(b.person) : null;
     if (input) {
-      validateDate(input.dob);
+      validateLifeDates(input);
+      validateEducation(input.education);
       if (input.photo) {
         const m = input.photo.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
         if (!m) throw new HttpError(400, 'Gunakan foto JPG, PNG, atau WebP.');
@@ -65,7 +76,13 @@ export async function POST(req: NextRequest) {
       const r =
         action === 'submit'
           ? submitProfileRequest(f, session, id, input!)
-          : reviewProfileRequest(f, session, id, action);
+          : reviewProfileRequest(
+              f,
+              session,
+              id,
+              action,
+              action === 'reject' ? z.string().trim().min(1).max(1000).parse(b.reason) : '',
+            );
       f.audit.push({
         id: randomUUID(),
         at: new Date().toISOString(),
@@ -80,4 +97,4 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     return errorResponse(e);
   }
-}
+});

@@ -5,14 +5,21 @@ export interface Education {
   institution: string;
   qualification: string;
   years: string;
+  level?: string;
+  startYear?: string;
+  endYear?: string;
 }
 export interface Person {
   id: string;
   name: string;
   nickname: string;
+  nicknames?: string[];
   gender: Gender;
   dob: string;
   residence: string;
+  email?: string;
+  phone?: string;
+  socialLinks?: { label: string; url: string }[];
   education: Education[];
   occupation: string;
   expertise: string[];
@@ -20,6 +27,7 @@ export interface Person {
   photo: string;
   biography: string;
   deceased: boolean;
+  dod?: string;
   version: number;
   archived: boolean;
 }
@@ -77,6 +85,7 @@ export interface Summary {
   id: string;
   name: string;
   nickname: string;
+  nicknames?: string[];
   dob: string;
   residence: string;
   gender: Gender;
@@ -102,6 +111,7 @@ export const summary = (p: Person): Summary => ({
   id: p.id,
   name: p.name,
   nickname: p.nickname,
+  nicknames: p.nicknames,
   dob: p.dob,
   residence: p.residence,
   gender: p.gender,

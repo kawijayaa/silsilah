@@ -1,65 +1,106 @@
 'use client';
 import { useId, useRef, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
+import { format, parseISO } from 'date-fns';
+import { id as indonesian, enUS } from 'date-fns/locale';
 import { formatDate, parseDateInput } from '@/lib/dates';
 import { usePreferences } from './Preferences';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Label } from './ui/label';
+import { Calendar } from './ui/calendar';
+import { Popover, PopoverTrigger, PopoverContent } from './ui/popover';
 export default function DateField({
   value,
   onChange,
+  label = 'Tanggal lahir',
 }: {
+  label?: string;
   value: string;
   onChange: (value: string) => void;
 }) {
-  const { t } = usePreferences();
-  const id = useId();
+  const { t, locale } = usePreferences();
+  const fieldId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(formatDate(value));
-  const today = new Date();
-  const max = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const [open, setOpen] = useState(false);
+  const dateFor = (v: string) =>
+    v ? parseISO(v.length === 4 ? `${v}-01-01` : v.length === 7 ? `${v}-01` : v) : new Date();
+  const [month, setMonth] = useState(() => dateFor(value));
+  const firstYear = new Date(0);
+  firstYear.setFullYear(1, 0, 1);
+  const pickerLabel = t(
+    label === 'Tanggal lahir' ? 'Pilih tanggal lahir' : 'Pilih tanggal meninggal',
+  );
   return (
     <div className="field">
-      <label htmlFor={id}>{t('Tanggal lahir')}</label>
+      <Label htmlFor={fieldId}>{t(label)}</Label>
       <div className="date-field">
-        <input
-          id={id}
+        <Input
+          id={fieldId}
           ref={input}
           type="text"
           inputMode="numeric"
           placeholder="DD/MM/YYYY"
           maxLength={10}
           value={text}
-          onChange={(e) => {
-            const raw = e.target.value;
+          onChange={(event) => {
+            const raw = event.target.value;
             setText(raw);
             const parsed = parseDateInput(raw);
-            e.target.setCustomValidity(
+            event.target.setCustomValidity(
               parsed === null ? t('Gunakan DD/MM/YYYY, MM/YYYY, atau YYYY.') : '',
             );
-            if (parsed !== null) onChange(parsed);
+            if (parsed !== null) {
+              onChange(parsed);
+              if (parsed) setMonth(dateFor(parsed));
+            }
           }}
         />
-        <label className="date-picker-button" title={t('Pilih tanggal lahir')}>
-          <CalendarDays size={21} />
-          <input
-            type="date"
-            onClick={(e) => {
-              try {
-                e.currentTarget.showPicker?.();
-              } catch {
-                /* Native input remains available in browsers without showPicker. */
-              }
-            }}
-            aria-label={t('Pilih tanggal lahir')}
-            min="0001-01-01"
-            max={max}
-            value={value.length === 10 ? value : ''}
-            onChange={(e) => {
-              onChange(e.target.value);
-              setText(formatDate(e.target.value));
-              input.current?.setCustomValidity('');
-            }}
-          />
-        </label>
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="date-picker-button"
+              aria-label={pickerLabel}
+            >
+              <CalendarDays size={21} />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="date-calendar" align="end" aria-label={pickerLabel}>
+            <Calendar
+              mode="single"
+              captionLayout="dropdown"
+              month={month}
+              onMonthChange={setMonth}
+              startMonth={firstYear}
+              endMonth={new Date()}
+              locale={locale === 'id' ? indonesian : enUS}
+              selected={value.length === 10 ? parseISO(value) : undefined}
+              disabled={{ after: new Date() }}
+              labels={{
+                labelMonthDropdown: () => t('Pilih bulan'),
+                labelYearDropdown: () => t('Pilih tahun'),
+                labelNext: () => t('Bulan berikutnya'),
+                labelPrevious: () => t('Bulan sebelumnya'),
+              }}
+              formatters={{
+                formatMonthDropdown: (date) =>
+                  date.toLocaleString(locale === 'id' ? 'id-ID' : 'en-US', { month: 'long' }),
+              }}
+              onSelect={(date) => {
+                if (!date) return;
+                const iso = format(date, 'yyyy-MM-dd');
+                onChange(iso);
+                setText(formatDate(iso));
+                input.current?.setCustomValidity('');
+                setOpen(false);
+              }}
+            />
+          </PopoverContent>
+        </Popover>
       </div>
       <small>{t('Tanggal lengkap, bulan/tahun, atau tahun saja.')}</small>
     </div>

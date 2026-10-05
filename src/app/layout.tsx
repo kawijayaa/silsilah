@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import './shadcn.css';
 import './globals.css';
 import { cookies } from 'next/headers';
 import { PreferencesProvider, type Theme } from '@/components/Preferences';
@@ -15,7 +16,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale} data-theme={theme}>
       <body>
-        <PreferencesProvider initialLocale={locale} initialTheme={theme}>
+        <PreferencesProvider
+          initialLocale={locale}
+          initialTheme={theme}
+          initialLanguageChosen={['id', 'en'].includes(prefs.get('silsilah_locale')?.value || '')}
+        >
           {children}
         </PreferencesProvider>
       </body>

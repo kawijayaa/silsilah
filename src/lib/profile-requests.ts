@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Family, Person, Session } from './types';
 import { HttpError } from './http';
+import { normalizePerson } from './profile-fields';
 export type ProfileValues = Omit<Person, 'id' | 'version' | 'archived'>;
 export interface ProfileRequest {
   id: string;
@@ -9,6 +10,7 @@ export interface ProfileRequest {
   userId?: string;
   createdAt: string;
   status: 'pending' | 'approved' | 'rejected';
+  rejectionReason?: string;
   reviewedBy?: string;
   reviewedAt?: string;
   baseVersion: number;
@@ -30,11 +32,12 @@ export function submitProfileRequest(
   const requests = (f.profileRequests ||= []);
   if (requests.some((r) => r.personId === personId && r.status === 'pending'))
     throw new HttpError(409, 'Profil ini sudah memiliki permintaan yang menunggu tinjauan.');
-  const { id: _id, version: _version, archived: _archived, ...before } = person;
+  const { id: _id, version: _version, archived: _archived, ...before } = normalizePerson(person);
+  const candidate = normalizePerson({ ...person, ...input });
   const changes: Partial<ProfileValues> = {};
   for (const key of Object.keys(before) as (keyof ProfileValues)[])
-    if (JSON.stringify(before[key]) !== JSON.stringify(input[key]))
-      Object.assign(changes, { [key]: input[key] });
+    if (JSON.stringify(before[key]) !== JSON.stringify(candidate[key]))
+      Object.assign(changes, { [key]: candidate[key] });
   if (!Object.keys(changes).length) throw new HttpError(400, 'Belum ada perubahan profil.');
   const request: ProfileRequest = {
     id: randomUUID(),
@@ -55,6 +58,7 @@ export function reviewProfileRequest(
   session: Session,
   id: string,
   action: 'approve' | 'reject',
+  reason = '',
 ) {
   if (session.role !== 'admin')
     throw new HttpError(403, 'Hanya pengelola yang dapat meninjau permintaan.');
@@ -71,7 +75,12 @@ export function reviewProfileRequest(
       );
     Object.assign(person, request.changes, { version: person.version + 1 });
     request.status = 'approved';
-  } else request.status = 'rejected';
+  } else {
+    if (!reason.trim() || reason.trim().length > 1000)
+      throw new HttpError(400, 'Isi alasan penolakan.');
+    request.status = 'rejected';
+    request.rejectionReason = reason.trim();
+  }
   request.reviewedBy = session.username;
   request.reviewedAt = new Date().toISOString();
   return request;

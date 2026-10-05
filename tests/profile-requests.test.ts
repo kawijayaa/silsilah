@@ -36,7 +36,7 @@ it('denies other profiles, family approval, duplicates, stale edits and empty ch
   expect(() => reviewProfileRequest(f, familySession, r.id, 'approve')).toThrow();
   p.version++;
   expect(() => reviewProfileRequest(f, admin, r.id, 'approve')).toThrow();
-  reviewProfileRequest(f, admin, r.id, 'reject');
+  reviewProfileRequest(f, admin, r.id, 'reject', 'Update required');
   expect(p.residence).not.toBe('New city');
   expect(r.status).toBe('rejected');
 });

@@ -3,6 +3,11 @@ import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { seedFamily } from './seed';
 import type { Family } from './types';
+import { scopedFamilyRead } from './request-data';
+import { normalizePerson } from './profile-fields';
+function normalizeFamily(f: Family): Family {
+  return { ...f, people: f.people.map(normalizePerson) };
+}
 const dataDir = () => process.env.SILSILAH_DATA_DIR || path.join(process.cwd(), '.data');
 const hosted = () => !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 export const writable = () => !(process.env.VERCEL || process.env.NETLIFY) || hosted();
@@ -22,12 +27,15 @@ function client() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
-export async function readFamily(): Promise<Family> {
+export function readFamily(fresh = false): Promise<Family> {
+  return scopedFamilyRead(loadFamily, fresh);
+}
+async function loadFamily(): Promise<Family> {
   if (hosted()) {
     const c = client();
     const { data, error } = await c.from('family_data').select('data').eq('id', 1).maybeSingle();
     if (error) throw new Error('Penyimpanan belum tersedia. Periksa konfigurasi Supabase.');
-    if (data) return data.data as Family;
+    if (data) return normalizeFamily(data.data as Family);
     const initial = initialFamily();
     const { error: insertError } = await c
       .from('family_data')
@@ -42,11 +50,11 @@ export async function readFamily(): Promise<Family> {
       .eq('id', 1)
       .single();
     if (rowError) throw new Error('Tidak dapat membaca data keluarga.');
-    return row.data as Family;
+    return normalizeFamily(row.data as Family);
   }
   if (process.env.VERCEL || process.env.NETLIFY) throw new Error('Penyimpanan belum tersedia.');
   try {
-    return JSON.parse(await readFile(path.join(dataDir(), 'family.json'), 'utf8'));
+    return normalizeFamily(JSON.parse(await readFile(path.join(dataDir(), 'family.json'), 'utf8')));
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
     return initialFamily();
@@ -56,7 +64,7 @@ export async function mutateFamily<T>(change: (family: Family) => T): Promise<T>
   if (!writable()) throw new Error('Hubungkan Supabase untuk menyimpan perubahan.');
   if (hosted()) {
     for (let i = 0; i < 5; i++) {
-      const family = await readFamily(),
+      const family = structuredClone(await readFamily(true)),
         revision = family.revision,
         result = change(family);
       family.revision = revision + 1;
@@ -86,7 +94,7 @@ export async function mutateFamily<T>(change: (family: Family) => T): Promise<T>
   }
   if (!locked) throw new Error('Penyimpanan sedang digunakan. Silakan coba lagi.');
   try {
-    const family = await readFamily(),
+    const family = structuredClone(await readFamily(true)),
       result = change(family);
     family.revision++;
     const temp = path.join(dataDir(), `family-${crypto.randomUUID()}.tmp`);

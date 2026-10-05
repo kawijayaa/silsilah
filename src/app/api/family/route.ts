@@ -1,3 +1,4 @@
+import { withRequestData } from '@/lib/request-data';
 import { NextRequest } from 'next/server';
 import { authorized, errorResponse, HttpError, json } from '@/lib/http';
 import { readFamily, storageLabel, writable } from '@/lib/store';
@@ -5,7 +6,7 @@ import { summary } from '@/lib/types';
 import { generationLabel, Kinship, searchPeople, visiblePeople } from '@/lib/kinship';
 import { sessionValid } from '@/lib/auth';
 export const runtime = 'nodejs';
-export async function GET(req: NextRequest) {
+export const GET = withRequestData(async (req: NextRequest) => {
   try {
     const session = await authorized(),
       f = await readFamily();
@@ -13,6 +14,7 @@ export async function GET(req: NextRequest) {
     const q = req.nextUrl.searchParams,
       kind = q.get('kind') || 'graph',
       active = f.people.filter((p) => !p.archived);
+    const byId = new Map(active.map((p) => [p.id, p]));
     if (kind === 'search') {
       const query = (q.get('q') || '').slice(0, 120),
         offset = Math.max(0, Math.min(100000, Number(q.get('offset')) || 0)),
@@ -33,16 +35,14 @@ export async function GET(req: NextRequest) {
         .filter((e) => e.parent === p.id || e.child === p.id)
         .map((e) => ({
           ...e,
-          person: summary(
-            active.find((x) => x.id === (e.parent === p.id ? e.child : e.parent)) || p,
-          ),
+          person: summary(byId.get(e.parent === p.id ? e.child : e.parent) || p),
         }))
         .filter((e) => active.some((x) => x.id === (e.parent === p.id ? e.child : e.parent)));
       const partners = f.partners
         .filter((e) => e.a === p.id || e.b === p.id)
         .map((e) => ({
           ...e,
-          person: summary(active.find((x) => x.id === (e.a === p.id ? e.b : e.a)) || p),
+          person: summary(byId.get(e.a === p.id ? e.b : e.a) || p),
         }))
         .filter((e) => active.some((x) => x.id === (e.a === p.id ? e.b : e.a)));
       return json({ person: p, relation: kinship.relate(ref, p.id), links, partners });
@@ -68,7 +68,7 @@ export async function GET(req: NextRequest) {
       const result = new Kinship(f).relate(a, b);
       return json({
         ...result,
-        people: result.path.map((id) => summary(active.find((p) => p.id === id)!)),
+        people: result.path.map((id) => summary(byId.get(id)!)),
         a: summary(active.find((p) => p.id === a)!),
         b: summary(active.find((p) => p.id === b)!),
       });
@@ -137,7 +137,7 @@ export async function GET(req: NextRequest) {
           const r = kinship.relate(ref, p.id);
           return {
             ...summary(p),
-            generation: p.id === ref ? 'Orang acuan' : generationLabel(r),
+            generation: p.id === ref ? 'Orang acuan' : r.label,
             level: r.level,
             levels: r.levels,
           };
@@ -152,4 +152,4 @@ export async function GET(req: NextRequest) {
   } catch (e) {
     return errorResponse(e);
   }
-}
+});

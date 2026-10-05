@@ -219,7 +219,7 @@ export function searchPeople(people: Summary[], query: string) {
   return people
     .map((p) => {
       const name = normalize(p.name),
-        nick = normalize(p.nickname),
+        nick = normalize([p.nickname, ...(p.nicknames || [])].join(' ')),
         words = `${name} ${nick}`.split(' ');
       const score = !q
         ? 4

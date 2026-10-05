@@ -1,4 +1,6 @@
 'use client';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { usePreferences } from './Preferences';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -15,13 +17,19 @@ import {
   type Node,
   type Edge,
   MiniMap,
+  getViewportForBounds,
   Panel,
 } from '@xyflow/react';
-import ELK from 'elkjs/lib/elk-api.js';
-import { layoutFullTree, CARD_WIDTH, CARD_HEIGHT, type Point } from '@/lib/graph-layout';
+import {
+  layoutFullTree,
+  birthDateKey,
+  CARD_WIDTH,
+  CARD_HEIGHT,
+  type Point,
+} from '@/lib/graph-layout';
 import { Plus, Minus, Maximize, ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react';
 import type { GraphResult, GraphPerson } from '@/lib/types';
-import { Avatar } from './shared';
+import { Avatar, GraphLoading } from './shared';
 import '@xyflow/react/dist/style.css';
 type CardData = GraphPerson &
   Record<string, unknown> & {
@@ -29,12 +37,20 @@ type CardData = GraphPerson &
     highlighted: boolean;
     selected: boolean;
     open: (id: string) => void;
+    startLink?: (event: React.PointerEvent, id: string) => void;
   };
 const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>) {
   const { t } = usePreferences();
 
   return (
     <div
+      onPointerDown={(event) => data.startLink?.(event, data.id)}
+      onMouseDownCapture={(event) => {
+        if (data.startLink) event.stopPropagation();
+      }}
+      onTouchStartCapture={(event) => {
+        if (data.startLink) event.stopPropagation();
+      }}
       role="button"
       tabIndex={0}
       aria-label={t(`Buka profil ${data.name}`)}
@@ -44,13 +60,21 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
           data.open(data.id);
         }
       }}
-      className={`member-card ${data.reference ? 'reference' : ''} ${data.highlighted ? 'highlighted' : ''} ${data.selected ? 'selected' : ''}`}
+      className={`member-card ${data.startLink ? 'relation-draggable nopan' : ''} ${data.reference ? 'reference' : ''} ${data.highlighted ? 'highlighted' : ''} ${data.selected ? 'selected' : ''}`}
     >
-      <Handle type="target" position={Position.Top} />
+      <Handle id="parent-in" type="target" position={Position.Top} />
+      {[Position.Left, Position.Right].map((side) => (
+        <span key={side}>
+          <Handle id={`partner-${side}-in`} type="target" position={side} />
+          <Handle id={`partner-${side}-out`} type="source" position={side} />
+        </span>
+      ))}
       <div className="member-top">
         <Avatar person={data} />
         <div className="member-identity">
-          <strong>{data.name}</strong>
+          <strong title={data.name} style={{ fontSize: data.name.length > 80 ? 14 : 16 }}>
+            {data.name}
+          </strong>
           <span>
             {data.nickname || (data.deceased ? t('Dalam kenangan') : t('Anggota keluarga'))}
           </span>
@@ -62,14 +86,15 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
           {data.dob ? data.dob.slice(0, 4) : t('Tahun belum dicatat')}
           {data.deceased ? t(' · Alm.') : ''}
         </span>
-        <span
+        <Badge
+          variant="secondary"
           title={t(data.generation)}
           className={`level-badge ${data.level === 0 ? 'same' : ''}`}
         >
           {t(data.generation)}
-        </span>
+        </Badge>
       </div>
-      <Handle type="source" position={Position.Bottom} />
+      <Handle id="parent-out" type="source" position={Position.Bottom} />
     </div>
   );
 });
@@ -82,13 +107,17 @@ function Graph({
   selected,
   path,
   onSelect,
+  onLink,
+  loading = false,
 }: {
   graph: GraphResult;
+  loading?: boolean;
   reference: string;
   focus: string;
   centerRequest: number;
   selected: string | null;
   path: string[];
+  onLink?: (a: string, b: string) => void;
   onSelect: (id: string) => void;
 }) {
   const { t, locale, dark } = usePreferences();
@@ -99,15 +128,89 @@ function Graph({
   const flow = useReactFlow();
   const canvasWidth = useStore((state) => state.width);
   const canvasHeight = useStore((state) => state.height);
+  const canvas = useRef<HTMLDivElement>(null);
+  const suppressClick = useRef(0);
+  const [connector, setConnector] = useState<{
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  } | null>(null);
+  const cleanupDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => cleanupDrag.current?.(), []);
+  function startLink(event: React.PointerEvent, id: string) {
+    if (!onLink || event.button !== 0 || !event.isPrimary) return;
+    event.stopPropagation();
+    cleanupDrag.current?.();
+    const pointerId = event.pointerId;
+    const startX = event.clientX,
+      startY = event.clientY;
+    const bounds = canvas.current!.getBoundingClientRect();
+    const sourceBounds = event.currentTarget.getBoundingClientRect();
+    let moved = false;
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) < 6 && !moved) return;
+      moved = true;
+      setConnector({
+        x1: sourceBounds.left + sourceBounds.width / 2 - bounds.left,
+        y1: sourceBounds.top + sourceBounds.height / 2 - bounds.top,
+        x2: e.clientX - bounds.left,
+        y2: e.clientY - bounds.top,
+      });
+    };
+    const cleanup = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', cancel);
+      document.removeEventListener('keydown', key);
+      window.removeEventListener('blur', cancel);
+      setConnector(null);
+      cleanupDrag.current = null;
+    };
+    const cancel = () => {
+      if (moved) suppressClick.current = Date.now() + 400;
+      cleanup();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancel();
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== pointerId) return;
+      const target = document
+        .elementFromPoint(e.clientX, e.clientY)
+        ?.closest('.react-flow__node')
+        ?.getAttribute('data-id');
+      cleanup();
+      if (moved) {
+        suppressClick.current = Date.now() + 400;
+        if (target && target !== id) onLink(id, target);
+      }
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', cancel);
+    document.addEventListener('keydown', key);
+    window.addEventListener('blur', cancel);
+    cleanupDrag.current = cleanup;
+  }
   const latest = useRef({ graph, reference, focus, selected, path });
   latest.current = { graph, reference, focus, selected, path };
   const names = useMemo(() => new Map(graph.people.map((p) => [p.id, p.name])), [graph.people]);
+  const birthDates = useMemo(
+    () => new Map(graph.people.map((p) => [p.id, birthDateKey(p.dob)])),
+    [graph.people],
+  );
+  const leftPartner = (a: string, b: string) =>
+    ((birthDates.get(a) || '').localeCompare(birthDates.get(b) || '') || a.localeCompare(b)) <= 0;
   const edges: Edge[] = useMemo(
     () => [
       ...graph.parents.map((e) => ({
         id: e.id,
         source: e.parent,
         target: e.child,
+        sourceHandle: 'parent-out',
+        targetHandle: 'parent-in',
         ariaLabel: t(
           `Hubungan orang tua dan anak: ${names.get(e.parent)} dan ${names.get(e.child)}`,
         ),
@@ -133,44 +236,23 @@ function Graph({
         source: e.a,
         target: e.b,
         ariaLabel: t(`Hubungan pasangan: ${names.get(e.a)} dan ${names.get(e.b)}`),
-        type: 'smoothstep',
+        type: 'straight',
+        sourceHandle: leftPartner(e.a, e.b) ? 'partner-right-out' : 'partner-left-out',
+        targetHandle: leftPartner(e.a, e.b) ? 'partner-left-in' : 'partner-right-in',
         style: { stroke: '#c8ac8d', strokeWidth: 1.5, strokeDasharray: '6 5' },
         label: e.former ? t('Mantan pasangan') : undefined,
       })),
     ],
-    [graph.parents, graph.partners, names, path, t, dark],
+    [graph.parents, graph.partners, names, birthDates, path, t, dark],
   );
   useEffect(() => {
     let cancelled = false;
-    const elk = graph.people.length <= 120 ? new ELK({ workerUrl: '/elk-worker.min.js' }) : null;
     setLayoutBusy(true);
     setLayoutError('');
-    const layout = elk
-      ? elk
-          .layout({
-            id: 'root',
-            layoutOptions: {
-              'elk.algorithm': 'layered',
-              'elk.direction': 'DOWN',
-              'elk.spacing.nodeNode': '38',
-              'elk.layered.spacing.nodeNodeBetweenLayers': '86',
-              'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
-            },
-            children: graph.people.map((p) => ({
-              id: p.id,
-              width: CARD_WIDTH,
-              height: CARD_HEIGHT,
-            })),
-            edges: graph.parents
-              .filter((e) => e.type !== 'guardian')
-              .map((e) => ({ id: e.id, sources: [e.parent], targets: [e.child] })),
-          })
-          .then(
-            (result) => new Map(result.children?.map((n) => [n.id, { x: n.x || 0, y: n.y || 0 }])),
-          )
-      : Promise.resolve(layoutFullTree(graph));
+    const layout = Promise.resolve(layoutFullTree(graph));
     layout
-      .then((positions: Map<string, Point>) => {
+      .then((rawPositions: Map<string, Point>) => {
+        const positions = rawPositions;
         if (cancelled) return;
         setNodes(
           latest.current.graph.people.map((p) => ({
@@ -179,7 +261,19 @@ function Graph({
             width: CARD_WIDTH,
             height: CARD_HEIGHT,
             handles: [
+              ...[Position.Left, Position.Right].flatMap((side) =>
+                (['source', 'target'] as const).map((type) => ({
+                  id: `partner-${side}-${type === 'source' ? 'out' : 'in'}`,
+                  type,
+                  position: side,
+                  x: side === Position.Left ? 0 : CARD_WIDTH,
+                  y: CARD_HEIGHT / 2,
+                  width: 1,
+                  height: 1,
+                })),
+              ),
               {
+                id: 'parent-in',
                 type: 'target',
                 position: Position.Top,
                 x: CARD_WIDTH / 2,
@@ -188,6 +282,7 @@ function Graph({
                 height: 1,
               },
               {
+                id: 'parent-out',
                 type: 'source',
                 position: Position.Bottom,
                 x: CARD_WIDTH / 2,
@@ -203,6 +298,7 @@ function Graph({
               highlighted: latest.current.path.includes(p.id),
               selected: p.id === latest.current.selected,
               open: onSelect,
+              startLink: onLink ? startLink : undefined,
             },
           })),
         );
@@ -222,19 +318,16 @@ function Graph({
       .catch(() => {
         if (!cancelled) {
           setLayoutBusy(false);
-          setLayoutError(
-            t('Tata letak belum berhasil. Gunakan daftar anggota atau muat ulang tampilan.'),
-          );
+          setLayoutError(t('Tata letak belum berhasil. Muat ulang tampilan.'));
         }
       });
     return () => {
       cancelled = true;
-      elk?.terminateWorker();
     };
     // Selection is updated without recomputing layout below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    graph.people.map((p) => p.id).join(','),
+    graph.people.map((p) => `${p.id}:${p.dob}`).join(','),
     graph.parents.map((p) => `${p.id}:${p.parent}:${p.child}:${p.type}`).join(','),
     graph.partners.map((p) => `${p.id}:${p.a}:${p.b}`).join(','),
   ]);
@@ -250,6 +343,7 @@ function Graph({
           highlighted: path.includes(n.id),
           selected: n.id === selected,
           open: onSelect,
+          startLink: onLink ? startLink : undefined,
         },
       })),
     );
@@ -267,18 +361,29 @@ function Graph({
     return () => cancelAnimationFrame(frame);
   }, [focus, centerRequest, layoutBusy, flow, canvasWidth, canvasHeight]);
   return (
-    <div className="graph-area" data-target={focus}>
+    <div
+      ref={canvas}
+      className={`graph-area ${connector ? 'relation-dragging' : ''}`}
+      data-target={focus}
+    >
+      {connector && (
+        <svg className="relation-connector" aria-hidden="true">
+          <line {...connector} />
+        </svg>
+      )}
       <ReactFlow
         nodes={nodes}
         onNodesChange={onNodesChange}
         edges={edges}
         nodeTypes={nodeTypes}
-        onNodeClick={(_, n) => onSelect(n.id)}
+        onNodeClick={(_, n) => {
+          if (Date.now() > suppressClick.current) onSelect(n.id);
+        }}
         nodesFocusable={false}
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable
-        minZoom={0.005}
+        minZoom={0.00001}
         onlyRenderVisibleElements
         maxZoom={1.6}
         defaultViewport={{ x: 0, y: 0, zoom: 1 }}
@@ -301,35 +406,65 @@ function Graph({
         <MiniMap
           pannable
           zoomable
+          style={{ width: 180, height: 120 }}
+          nodeStrokeWidth={0}
+          nodeBorderRadius={4}
+          nodeComponent={({ x, y, width, height, color }) => (
+            <rect
+              x={x}
+              y={y}
+              width={width || CARD_WIDTH}
+              height={height || CARD_HEIGHT}
+              fill={color}
+              rx={4}
+            />
+          )}
           nodeColor={(n) => (n.id === reference ? '#bb8954' : '#9db7a5')}
           maskColor={dark ? 'rgba(15,27,22,.7)' : 'rgba(247,249,244,.65)'}
           ariaLabel={t('Peta kecil silsilah keluarga')}
         />
         <Panel position="bottom-left">
           <div className="graph-controls">
-            <button
+            <Button
+              variant="default"
               aria-label={t('Perbesar silsilah')}
               title={t('Perbesar')}
               onClick={() => flow.zoomIn()}
             >
               <Plus size={21} />
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="default"
               aria-label={t('Perkecil silsilah')}
               title={t('Perkecil')}
               onClick={() => flow.zoomOut()}
             >
               <Minus size={21} />
-            </button>
+            </Button>
             <span />
-            <button
+            <Button
+              variant="default"
               aria-label={t('Sesuaikan tampilan')}
               title={t('Sesuaikan tampilan')}
-              onClick={() => flow.fitView({ padding: 0.15, duration: 250, maxZoom: 1 })}
+              disabled={!nodes.length}
+              onClick={() =>
+                flow.setViewport(
+                  getViewportForBounds(
+                    flow.getNodesBounds(nodes),
+                    canvasWidth,
+                    canvasHeight,
+                    0.00001,
+                    1,
+                    0.15,
+                  ),
+                  { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250 },
+                )
+              }
             >
               <Maximize size={20} />
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="default"
               aria-label={t('Geser ke atas')}
               title={t('Geser ke atas')}
               onClick={() => {
@@ -338,7 +473,7 @@ function Graph({
               }}
             >
               <ArrowUp size={20} />
-            </button>
+            </Button>
             {(
               [
                 [t('Geser ke bawah'), ArrowDown, 0, -150],
@@ -346,7 +481,8 @@ function Graph({
                 [t('Geser ke kanan'), ArrowRight, -150, 0],
               ] as const
             ).map(([label, Icon, x, y]) => (
-              <button
+              <Button
+                variant="default"
                 key={label}
                 aria-label={t(label)}
                 title={t(label)}
@@ -356,15 +492,18 @@ function Graph({
                 }}
               >
                 <Icon size={20} />
-              </button>
+              </Button>
             ))}
           </div>
         </Panel>
       </ReactFlow>
-      {layoutBusy && (
-        <div className="graph-status" role="status">
-          {t('Menata cabang keluarga…')}
+      {onLink && (
+        <div className="graph-drag-hint">
+          {t('Seret anggota ke anggota lain untuk menambah hubungan.')}
         </div>
+      )}
+      {(loading || layoutBusy) && (
+        <GraphLoading text={loading ? 'Memuat silsilah…' : 'Menata cabang keluarga…'} />
       )}
       {layoutError && (
         <div className="graph-status error" role="alert">

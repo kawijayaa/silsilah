@@ -1,7 +1,13 @@
 'use client';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { confirmAction } from './Confirmation';
 import { useState } from 'react';
 import { Upload, Check } from 'lucide-react';
-import { api, Field } from './shared';
+import { api, Field, downloadJson } from './shared';
+import { beginActivity } from './activity';
+import { confirmDiscard, useProgress } from './progress';
 import { usePreferences } from './Preferences';
 type Preview = {
   revision: number;
@@ -24,10 +30,13 @@ export default function ImportPanel({
     [preview, setPreview] = useState<Preview | null>(null),
     [mode, setMode] = useState('merge'),
     [busy, setBusy] = useState(false),
+    [exampleBusy, setExampleBusy] = useState(false),
     [error, setError] = useState(''),
     [fileName, setFileName] = useState(''),
     [fileKey, setFileKey] = useState(0);
+  useProgress(!!data);
   async function read(file?: File) {
+    if (data && !(await confirmDiscard())) return;
     setPreview(null);
     setData(null);
     setError('');
@@ -37,19 +46,26 @@ export default function ImportPanel({
       setError(t('Pilih file JSON hingga 10 MB.'));
       return;
     }
+    setBusy(true);
+    const finish = beginActivity();
     try {
       const parsed = JSON.parse(await file.text());
       setData(parsed);
       setFileName(file.name);
     } catch {
       setError(t('File JSON tidak valid.'));
+    } finally {
+      setBusy(false);
+      finish();
     }
   }
   async function submit(action: 'preview' | 'apply') {
     if (
       action === 'apply' &&
       mode === 'replace' &&
-      !confirm(t('Ganti seluruh silsilah dengan file ini? Unduh salinan JSON terlebih dahulu.'))
+      !(await confirmAction(
+        t('Ganti seluruh silsilah dengan file ini? Unduh salinan JSON terlebih dahulu.'),
+      ))
     )
       return;
     setBusy(true);
@@ -81,21 +97,38 @@ export default function ImportPanel({
         {t('Impor JSON')}
       </h2>
       <p>{t('Tambahkan anggota atau pulihkan salinan JSON.')}</p>
-      <a className="text-button" href="/contoh-impor.json" download>
-        {t('Unduh contoh JSON')}
-      </a>
+      <Button
+        variant="ghost"
+        className="text-button"
+        aria-busy={exampleBusy}
+        disabled={exampleBusy}
+        onClick={async () => {
+          setExampleBusy(true);
+          try {
+            await downloadJson('/contoh-impor.json', 'contoh-impor.json');
+          } catch (error) {
+            setError((error as Error).message);
+          } finally {
+            setExampleBusy(false);
+          }
+        }}
+      >
+        {t(exampleBusy ? 'Mengunduh…' : 'Unduh contoh JSON')}
+      </Button>
       <Field label={t('Mode impor')}>
-        <select
+        <NativeSelect
           value={mode}
+          aria-busy={busy}
           disabled={busy}
-          onChange={(e) => {
+          onChange={async (e) => {
+            if (data && !(await confirmDiscard())) return;
             setMode(e.target.value);
             setPreview(null);
           }}
         >
           <option value="merge">{t('Tambahkan ke silsilah saat ini')}</option>
           <option value="replace">{t('Ganti seluruh silsilah')}</option>
-        </select>
+        </NativeSelect>
       </Field>
       {mode === 'replace' && (
         <p className="error">
@@ -103,7 +136,7 @@ export default function ImportPanel({
         </p>
       )}
       <Field label={t('Pilih file JSON')}>
-        <input
+        <Input
           key={fileKey}
           className="localized-file-input"
           type="file"
@@ -121,13 +154,15 @@ export default function ImportPanel({
           {error}
         </p>
       )}
-      <button
+      <Button
+        variant="outline"
         className="button secondary full"
+        aria-busy={busy}
         disabled={!data || busy || !writable}
         onClick={() => submit('preview')}
       >
         {t(busy ? 'Memeriksa…' : 'Pratinjau impor')}
-      </button>
+      </Button>
       {preview && (
         <div className="import-preview" role="status">
           <strong>{fileName}</strong>
@@ -141,14 +176,16 @@ export default function ImportPanel({
               <li key={i}>{name}</li>
             ))}
           </ul>
-          <button
+          <Button
+            variant="default"
             className="button primary full"
+            aria-busy={busy}
             disabled={busy || !writable}
             onClick={() => submit('apply')}
           >
             <Check size={18} />
             {t(busy ? 'Menyimpan…' : 'Terapkan impor')}
-          </button>
+          </Button>
         </div>
       )}
     </article>
