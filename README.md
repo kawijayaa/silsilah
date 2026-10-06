@@ -19,6 +19,14 @@ For native development, use Node.js **22.13+**, then `npm ci` and `npm run dev`.
 
 Compose mounts source for hot reload and keeps dependencies, build output, and data in separate named volumes. `docker compose down` preserves data; `docker compose down -v` deletes it. On startup, Compose automatically refreshes the dependency volume when `package.json` or `package-lock.json` changes, including development dependencies. After pulling dependency changes, restart with `docker compose up -d --build`. Set `PORT=3001` to change the local port.
 
+### Isolated synthetic family demo
+
+Run `npm run dev:demo` and open **http://localhost:3101**. This uses **356 entirely fictional members** across nine branches, illustrated synthetic portraits, five generated generations plus the existing deep ancestry example, cross-branch marriages, remarriage, adoption, guardianship, partial dates, death years, and long names. Both partners have their own ancestry, including unequal recorded depths, to reproduce difficult graph layouts.
+
+Use `admin` / `admin12345` or `keluarga` / `keluarga123`. The command forces Supabase credentials to empty values, uses a separate session cookie and stores edits in `.data/synthetic-demo/`. Existing local data and hosted data are not read or overwritten. Restarting preserves demo edits. Production never seeds this fixture, even if the internal demo flag is accidentally set. Synthetic contact emails use the reserved `example.invalid` domain. No production data or external portrait service is used.
+
+Run `npm run test:e2e:demo` to exercise the realistic fixture in a separate automated test store.
+
 Copy [.env.example](.env.example) to `.env` for Compose or `.env.local` for native development. Set `DEMO_MODE=false` and private credentials when using real family records. Production ignores demo authentication and requires configured credentials.
 
 ## Accounts and roles
@@ -196,3 +204,9 @@ preference.
 Common in-laws and step-relatives have named relationships rather than arrow-only labels. Names follow the target member’s gender; nieces and nephews appear as **Keponakan perempuan / Keponakan laki-laki** in Indonesian and **Niece / Nephew** in English. Unknown gender retains a neutral label. Former partners and guardian links do not imply current in-law relationships, and affinity paths do not invent a generation level.
 
 Children are centred on the midpoint of their parents using the actual child cards, rather than the width of child-and-spouse groups. Couples remain adjacent, including when the spouse is older than the child. Relationship labels include step-siblings, co-parents-in-law, grandparent/grandchild in-laws, great-aunts/uncles, great-nieces/nephews and cousins once/twice removed, with Indonesian and English translations. Short established names are preferred where unambiguous (for example, Putra/Putri and Ipar).
+
+Photo cropping uses an adaptation of [Sujjeee’s shadcn image cropper](https://github.com/sujjeee/shadcn-image-cropper) with react-image-crop, square selection handles, keyboard position/zoom controls, localized labels, discard confirmation and 600×600 WebP output. The profile editor shares the member-details photo URL and uses a shadcn avatar fallback for failed image loads.
+
+Member details show age, or age at death for deceased members. Partial dates produce age ranges; missing death dates do not produce a current age for deceased members. Graph cards include the death year when recorded. Detail photos are 144px, editor photos 160px, and graph portraits 56px. Graph spacing uses 24px between cards and 44px between generations, preserving couple adjacency and child centring.
+
+Parental groups are balanced over both partners’ ancestry rather than following just one partner’s branch. Overlapping connections from different families use separate horizontal lanes and colors. Horizontal bends stay in the gap above the target row, including edges spanning multiple generations, so they do not cut through intermediate cards. Biological/adoptive/guardian semantics and highlighted relationship paths remain distinct.

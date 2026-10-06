@@ -1,4 +1,5 @@
 'use client';
+import { Avatar as PhotoAvatar, AvatarImage, AvatarFallback } from './ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import BranchManager from './BranchManager';
 import PhotoStorageManager from './PhotoStorageManager';
@@ -73,7 +74,7 @@ import { beginActivity } from './activity';
 import { confirmDiscard, useProgress } from './progress';
 import { educationLevels, educationYears, sortEducation } from '@/lib/profile-fields';
 import ImageCropper from './ImageCropper';
-import { formatDisplayDate, formatTimestamp } from '@/lib/dates';
+import { memberAge, formatDisplayDate, formatTimestamp } from '@/lib/dates';
 import ProfileRequests from './ProfileRequests';
 import {
   api,
@@ -113,6 +114,10 @@ const initialPerson: Summary = {
   hasPhoto: false,
   version: 1,
 };
+function ageLabel(person: Person) {
+  const age = memberAge(person.dob, person.deceased, person.dod);
+  return age ? `${age.min === age.max ? age.min : `${age.min}–${age.max}`} tahun` : 'Belum dicatat';
+}
 function dateLabel(date: string, locale: string) {
   return formatDisplayDate(date, locale) || 'Belum dicatat';
 }
@@ -929,6 +934,11 @@ export default function FamilyApp({
                   <div className="profile-details">
                     <Detail
                       icon={CalendarDays}
+                      label={t(profile.person.deceased ? 'Usia saat meninggal' : 'Usia')}
+                      value={t(ageLabel(profile.person))}
+                    />
+                    <Detail
+                      icon={CalendarDays}
                       label={t('Tanggal lahir')}
                       value={t(dateLabel(profile.person.dob, locale))}
                     />
@@ -1606,13 +1616,22 @@ function Editor({
           />
         )}
         <div className="photo-editor">
-          <div>
-            {values.photo ? (
-              <img alt={t('Pratinjau foto anggota')} src={photoSource(values.photo)} />
-            ) : (
-              <ImagePlus size={31} />
-            )}
-          </div>
+          <PhotoAvatar asChild>
+            <div>
+              {values.photo && (
+                <AvatarImage
+                  alt={t('Pratinjau foto anggota')}
+                  src={photoSource(values.photo)}
+                  onLoadingStatusChange={(status) => {
+                    if (status === 'error') setError(t('Foto tidak tersedia. Coba lagi.'));
+                  }}
+                />
+              )}
+              <AvatarFallback>
+                <ImagePlus size={31} />
+              </AvatarFallback>
+            </div>
+          </PhotoAvatar>
           <Label className="button secondary">
             {photoBusy ? t('Menyiapkan foto…') : t('Pilih foto')}
             <Input

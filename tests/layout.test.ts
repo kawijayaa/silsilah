@@ -133,8 +133,49 @@ it('centres the actual child under both parents without centring on their spouse
     const positions = layoutFullTree(data),
       centre = (id: string) => positions.get(id)!.x + 160;
     expect(centre('child')).toBe((centre('father') + centre('mother')) / 2);
-    expect(Math.abs(centre('child') - centre('spouse'))).toBe(356);
+    expect(Math.abs(centre('child') - centre('spouse'))).toBe(344);
     expect(centre('grandchild')).toBe((centre('child') + centre('spouse')) / 2);
     expect(layoutFullTree({ ...data, parents: [...data.parents].reverse() })).toEqual(positions);
   }
+});
+
+it('balances both partners’ parent groups over the couple instead of stranding one ancestry branch', () => {
+  const data = graph(0),
+    prototype = data.people[0];
+  data.people = ['a-father', 'a-mother', 'b-father', 'b-mother', 'a', 'b', 'child'].map(
+    (id, i) => ({ ...prototype, id, dob: String(1940 + i * 5) }),
+  );
+  data.partners = [
+    { id: 'pa', a: 'a-father', b: 'a-mother', former: false },
+    { id: 'pb', a: 'b-father', b: 'b-mother', former: false },
+    { id: 'ab', a: 'a', b: 'b', former: false },
+  ];
+  data.parents = [
+    ...['a-father', 'a-mother'].map((parent) => ({
+      id: parent,
+      parent,
+      child: 'a',
+      type: 'biological' as const,
+    })),
+    ...['b-father', 'b-mother'].map((parent) => ({
+      id: parent,
+      parent,
+      child: 'b',
+      type: 'biological' as const,
+    })),
+    ...['a', 'b'].map((parent) => ({
+      id: parent,
+      parent,
+      child: 'child',
+      type: 'biological' as const,
+    })),
+  ];
+  const positions = layoutFullTree(data),
+    centre = (id: string) => positions.get(id)!.x + 160;
+  const aParents = (centre('a-father') + centre('a-mother')) / 2;
+  const bParents = (centre('b-father') + centre('b-mother')) / 2;
+  expect(Math.abs(aParents - centre('a'))).toBeLessThanOrEqual(172);
+  expect(Math.abs(bParents - centre('b'))).toBeLessThanOrEqual(172);
+  expect(centre('b') - centre('a')).toBe(344);
+  expect(positions.get('b-father')!.x - positions.get('a-mother')!.x).toBeGreaterThanOrEqual(344);
 });

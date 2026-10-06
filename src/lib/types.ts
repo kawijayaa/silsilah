@@ -99,6 +99,7 @@ export interface Summary {
   nicknames?: string[];
   branchIds?: string[];
   dob: string;
+  dod?: string;
   residence: string;
   gender: Gender;
   deceased: boolean;
@@ -127,6 +128,7 @@ export const summary = (p: Person): Summary => ({
   nicknames: p.nicknames,
   branchIds: p.branchIds || [],
   dob: p.dob,
+  dod: p.dod,
   residence: p.residence,
   gender: p.gender,
   deceased: p.deceased,

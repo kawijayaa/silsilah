@@ -8,7 +8,10 @@ import type { Role, Session, Family } from './types';
 import { readFamily } from './store';
 import { timed } from './request-data';
 import { accountVersion, findAccount } from './accounts';
-export const COOKIE = 'silsilah_session';
+export const COOKIE =
+  process.env.NODE_ENV !== 'production' && process.env.SILSILAH_SYNTHETIC_DEMO === 'true'
+    ? 'silsilah_demo_session'
+    : 'silsilah_session';
 export function isDemo() {
   if (process.env.NODE_ENV === 'production') return false;
   return (

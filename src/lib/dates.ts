@@ -48,3 +48,37 @@ export function formatTimestamp(value: string, locale = 'id'): string {
     year: 'numeric',
   }).format(date);
 }
+
+/** Completed years, bounded rather than guessed when historical dates are partial. */
+export function memberAge(
+  dob: string,
+  deceased = false,
+  dod = '',
+  today = new Date(),
+): { min: number; max: number } | null {
+  const bounds = (value: string): [Date, Date] | null => {
+    if (!/^\d{4}(?:-\d{2})?(?:-\d{2})?$/.test(value) || parseDateInput(formatDate(value)) !== value)
+      return null;
+    const [year, month, day] = value.split('-').map(Number);
+    if (year < 1) return null;
+    const first = new Date(0),
+      last = new Date(0);
+    first.setUTCFullYear(year, month ? month - 1 : 0, day || 1);
+    last.setUTCFullYear(year, month || 12, 0);
+    if (day) last.setUTCFullYear(year, month - 1, day);
+    return [first, last];
+  };
+  const birth = bounds(dob);
+  const current = new Date(0);
+  current.setUTCFullYear(today.getFullYear(), today.getMonth(), today.getDate());
+  const end = deceased ? bounds(dod) : [current, current];
+  if (!birth || !end || birth[0] > end[1]) return null;
+  const years = (start: Date, finish: Date) =>
+    finish.getUTCFullYear() -
+    start.getUTCFullYear() -
+    Number(
+      finish.getUTCMonth() < start.getUTCMonth() ||
+        (finish.getUTCMonth() === start.getUTCMonth() && finish.getUTCDate() < start.getUTCDate()),
+    );
+  return { min: Math.max(0, years(birth[1], end[0])), max: years(birth[0], end[1]) };
+}

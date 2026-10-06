@@ -7,6 +7,8 @@ export function photoPath(photo: string, thumbnail = false) {
   const path = photo.slice('storage:'.length);
   return thumbnail ? path.replace('profiles/', 'thumbnails/') : path;
 }
-export function photoSource(photo: string) {
-  return isStoredPhoto(photo) ? `/api/photos?photo=${encodeURIComponent(photo)}` : photo;
+export function photoSource(photo: string, size: 'profile' | 'thumbnail' = 'profile') {
+  return isStoredPhoto(photo)
+    ? `/api/photos?photo=${encodeURIComponent(photo)}&size=${size}`
+    : photo;
 }

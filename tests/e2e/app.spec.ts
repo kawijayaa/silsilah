@@ -706,6 +706,16 @@ test('date entry and picker use day/month/year and photo cropping is explicit', 
     .locator('input[type=file]')
     .setInputFiles({ name: 'wide.png', mimeType: 'image/png', buffer: photo });
   await expect(page.locator('.editor-form button[type=submit]')).toBeDisabled();
+  const selection = page.locator('.ReactCrop__crop-selection');
+  await expect(selection).toBeVisible();
+  const beforeMove = await selection.evaluate((element) =>
+    parseFloat((element as HTMLElement).style.left),
+  );
+  await selection.focus();
+  await selection.press('ArrowRight');
+  await expect
+    .poll(() => selection.evaluate((element) => parseFloat((element as HTMLElement).style.left)))
+    .toBeGreaterThan(beforeMove);
   await page.getByLabel('Perbesar foto', { exact: true }).focus();
   await page.getByLabel('Perbesar foto', { exact: true }).press('End');
   await page.getByLabel('Posisi horizontal', { exact: true }).focus();
@@ -793,4 +803,49 @@ test('dedicated admin pages show loading feedback and protect unfinished edits',
   await expect(page.locator('.tree-section')).toBeHidden();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Permintaan profil', exact: true })).toBeVisible();
+});
+
+test('member age, death year and larger photos display in both languages', async ({ page }) => {
+  await login(page, true);
+  const profileResponse = await page.request.get('/api/family?kind=profile&id=siti&ref=siti');
+  const { person } = await profileResponse.json();
+  const updated = await page.request.post('/api/people', {
+    headers: { Origin: 'http://127.0.0.1:3100' },
+    data: {
+      action: 'save',
+      id: person.id,
+      person: { ...person, dob: '1980-10-07', deceased: true, dod: '2020-10-06' },
+    },
+  });
+  expect(updated.ok()).toBe(true);
+  await page.reload();
+  const card = page.getByRole('button', { name: 'Buka profil Siti Nurhaliza', exact: true });
+  await expect(card).toContainText('1980 – 2020');
+  await find(page, 'Siti Nurhaliza');
+  await expect(page.locator('.profile-details')).toContainText('Usia saat meninggal');
+  await expect(page.locator('.profile-details')).toContainText('39 tahun');
+  const avatar = page.locator('.profile-hero .avatar');
+  expect((await avatar.boundingBox())!.width).toBe(144);
+  await page
+    .context()
+    .addCookies([{ name: 'silsilah_locale', value: 'en', url: 'http://127.0.0.1:3100' }]);
+  await page.reload();
+  await page
+    .getByRole('combobox', { name: 'Search name or nickname…', exact: true })
+    .fill('Siti Nurhaliza');
+  await page.getByRole('option').filter({ hasText: 'Siti Nurhaliza' }).first().click();
+  await expect(page.locator('.profile-details')).toContainText('Age at death');
+  await expect(page.locator('.profile-details')).toContainText('39 years');
+  await page.request.post('/api/people', {
+    headers: { Origin: 'http://127.0.0.1:3100' },
+    data: {
+      action: 'save',
+      id: person.id,
+      person: {
+        ...person,
+        version: (await (await page.request.get('/api/family?kind=profile&id=siti')).json()).person
+          .version,
+      },
+    },
+  });
 });

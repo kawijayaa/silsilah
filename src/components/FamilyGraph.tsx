@@ -1,9 +1,13 @@
 'use client';
+import { parentRoutes } from '@/lib/parent-routes';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { usePreferences } from './Preferences';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BaseEdge,
+  getSmoothStepPath,
+  type EdgeProps,
   ReactFlow,
   Background,
   BackgroundVariant,
@@ -86,6 +90,7 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
       <div className="member-bottom">
         <span>
           {data.dob ? data.dob.slice(0, 4) : t('Tahun belum dicatat')}
+          {data.deceased && data.dod ? ` – ${data.dod.slice(0, 4)}` : ''}
           {data.deceased ? t(' · Alm.') : ''}
         </span>
         <Badge
@@ -101,6 +106,34 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
   );
 });
 const nodeTypes = { member: MemberCard };
+function ParentEdge(props: EdgeProps) {
+  const route = props.data?.route as { centerY: number; detourX?: number } | undefined;
+  const [normal, labelX, labelY] = getSmoothStepPath({
+    ...props,
+    offset: 8,
+    borderRadius: 4,
+    centerY: props.targetY > props.sourceY + 16 ? route?.centerY : undefined,
+  });
+  const detour = route?.detourX !== undefined && props.targetY > props.sourceY + 16;
+  const path = detour
+    ? `M ${props.sourceX} ${props.sourceY} V ${props.sourceY + 8} H ${route.detourX} V ${route.centerY} H ${props.targetX} V ${props.targetY}`
+    : normal;
+  return (
+    <BaseEdge
+      id={props.id}
+      path={path}
+      style={props.style}
+      markerEnd={props.markerEnd}
+      markerStart={props.markerStart}
+      label={props.label}
+      labelStyle={props.labelStyle}
+      labelX={detour ? (route!.detourX! + props.targetX) / 2 : labelX}
+      labelY={detour ? route!.centerY : labelY}
+    />
+  );
+}
+const edgeTypes = { parent: ParentEdge };
+
 function Graph({
   graph,
   reference,
@@ -196,6 +229,7 @@ function Graph({
     window.addEventListener('blur', cancel);
     cleanupDrag.current = cleanup;
   }
+  const [routes, setRoutes] = useState<ReturnType<typeof parentRoutes>>(new Map());
   const latest = useRef({ graph, reference, focus, selected, path });
   latest.current = { graph, reference, focus, selected, path };
   const names = useMemo(() => new Map(graph.people.map((p) => [p.id, p.name])), [graph.people]);
@@ -203,8 +237,15 @@ function Graph({
     () => new Map(graph.people.map((p) => [p.id, birthDateKey(p.dob)])),
     [graph.people],
   );
+  const nodePositions = useMemo(
+    () => new Map(nodes.map((node) => [node.id, node.position.x])),
+    [nodes],
+  );
   const leftPartner = (a: string, b: string) =>
-    ((birthDates.get(a) || '').localeCompare(birthDates.get(b) || '') || a.localeCompare(b)) <= 0;
+    nodePositions.has(a) && nodePositions.has(b)
+      ? nodePositions.get(a)! < nodePositions.get(b)!
+      : ((birthDates.get(a) || '').localeCompare(birthDates.get(b) || '') || a.localeCompare(b)) <=
+        0;
   const edges: Edge[] = useMemo(
     () => [
       ...graph.parents.map((e) => ({
@@ -216,7 +257,8 @@ function Graph({
         ariaLabel: t(
           `Hubungan orang tua dan anak: ${names.get(e.parent)} dan ${names.get(e.child)}`,
         ),
-        type: 'smoothstep',
+        type: 'parent',
+        data: { route: routes.get(e.id) },
         style: {
           stroke:
             path.includes(e.parent) && path.includes(e.child)
@@ -225,7 +267,7 @@ function Graph({
                 ? '#9776a6'
                 : e.type === 'guardian'
                   ? '#9ca6a0'
-                  : '#8fa99c',
+                  : routes.get(e.id)?.color || '#8fa99c',
           strokeWidth: path.includes(e.parent) && path.includes(e.child) ? 3 : 1.5,
           strokeDasharray:
             e.type === 'adoptive' ? '5 4' : e.type === 'guardian' ? '2 4' : undefined,
@@ -245,7 +287,7 @@ function Graph({
         label: e.former ? t('Mantan pasangan') : undefined,
       })),
     ],
-    [graph.parents, graph.partners, names, birthDates, path, t, dark],
+    [graph.parents, graph.partners, names, birthDates, path, t, dark, routes, nodePositions],
   );
   useEffect(() => {
     let cancelled = false;
@@ -256,6 +298,7 @@ function Graph({
       .then((rawPositions: Map<string, Point>) => {
         const positions = rawPositions;
         if (cancelled) return;
+        setRoutes(parentRoutes(graph, positions));
         setNodes(
           latest.current.graph.people.map((p) => ({
             id: p.id,
@@ -374,6 +417,7 @@ function Graph({
         </svg>
       )}
       <ReactFlow
+        edgeTypes={edgeTypes}
         nodes={nodes}
         onNodesChange={onNodesChange}
         edges={edges}

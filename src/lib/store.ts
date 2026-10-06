@@ -3,6 +3,7 @@ import path from 'node:path';
 import { databaseClient } from './supabase';
 import { RevisionCache } from './revision-cache';
 import { timed } from './request-data';
+import { demoFamily } from './demo-family';
 import { seedFamily } from './seed';
 import type { Family } from './types';
 import { scopedFamilyRead } from './request-data';
@@ -27,7 +28,9 @@ export const storageLabel = () =>
 function initialFamily(): Family {
   return process.env.NODE_ENV === 'production'
     ? { ...seedFamily(0), people: [], parents: [], partners: [], audit: [] }
-    : seedFamily();
+    : process.env.SILSILAH_SYNTHETIC_DEMO === 'true'
+      ? demoFamily()
+      : seedFamily();
 }
 const client = databaseClient;
 let snapshot: { client: ReturnType<typeof client>; cache: RevisionCache<Family> } | undefined;

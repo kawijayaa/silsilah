@@ -104,7 +104,7 @@ test('hosted uploads verify private profile photos and smaller graph thumbnails'
   expect(ref).toContain(createHash('sha256').update(profile).digest('hex'));
   expect(await preparePhoto(ref, { allowedReference: ref })).toBe(ref);
   await expect(preparePhoto(ref)).rejects.toThrow('Referensi foto tidak valid');
-  expect(photoSource(ref)).toBe(`/api/photos?photo=${encodeURIComponent(ref)}`);
+  expect(photoSource(ref)).toBe(`/api/photos?photo=${encodeURIComponent(ref)}&size=profile`);
   expect(isStoredPhoto('storage:profiles/../../secret')).toBe(false);
   await expect(preparePhoto('https://untrusted.invalid/photo.jpg')).rejects.toThrow('Gunakan foto');
 });

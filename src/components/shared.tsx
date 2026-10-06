@@ -79,7 +79,7 @@ export function Avatar({
           onError={(e) => e.currentTarget.classList.add('loaded')}
           src={
             person.photoRef
-              ? `${photoSource(person.photoRef)}&size=${size === 'large' ? 'profile' : 'thumbnail'}`
+              ? photoSource(person.photoRef, size === 'large' ? 'profile' : 'thumbnail')
               : `/api/family?kind=photo&id=${encodeURIComponent(person.id)}&v=${person.version}&size=${size === 'large' ? 'profile' : 'thumbnail'}`
           }
           loading="lazy"

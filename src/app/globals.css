@@ -261,9 +261,9 @@ h3 {
   font-size: 13px;
 }
 .avatar.large {
-  width: 92px;
-  height: 92px;
-  font-size: 32px;
+  width: 144px;
+  height: 144px;
+  font-size: 46px;
 }
 .avatar img {
   width: 100%;
@@ -4651,8 +4651,8 @@ textarea {
   border-bottom: 1px solid var(--line);
 }
 .editor-form > .photo-editor > div {
-  width: 100px;
-  height: 100px;
+  width: 160px;
+  height: 160px;
   border-radius: 50%;
   overflow: hidden;
   display: grid;
@@ -5214,4 +5214,23 @@ textarea {
     padding: 12px;
     gap: 8px;
   }
+}
+
+.image-cropper .ReactCrop {
+  max-width: 100%;
+  align-self: center;
+  --rc-focus-color: var(--forest);
+}
+.image-cropper .ReactCrop img {
+  display: block;
+  max-width: 100%;
+  max-height: min(48vh, 420px);
+  width: auto;
+  height: auto;
+}
+
+.member-top .avatar {
+  width: 56px;
+  height: 56px;
+  font-size: 20px;
 }
