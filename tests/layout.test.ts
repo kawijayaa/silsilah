@@ -345,3 +345,46 @@ it('keeps married siblings in one ordered cohort despite their spouses’ separa
   expect(orderedRow.slice(start, start + familyIds.length)).toEqual(familyIds);
   expect(layoutFullTree({ ...data, parents: [...data.parents].reverse() })).toEqual(positions);
 });
+
+it('keeps a childless sibling beside a married sibling whose spouse has deeper ancestry', () => {
+  const data = graph(0);
+  const dates: Record<string, string> = {
+    father: '1940',
+    mother: '1942',
+    older: '1965',
+    younger: '1968',
+    spouse: '1966',
+    child: '1990',
+    'spouse-parent': '1941',
+    'spouse-grandparent': '1910',
+    'spouse-great-grandparent': '1880',
+  };
+  data.people = Object.entries(dates).map(([id, dob]) => ({ ...data.people[0], id, dob }));
+  data.partners = [
+    { id: 'parents', a: 'father', b: 'mother', former: false },
+    { id: 'couple', a: 'older', b: 'spouse', former: false },
+  ];
+  const links = [
+    ['father', 'older'],
+    ['mother', 'older'],
+    ['father', 'younger'],
+    ['mother', 'younger'],
+    ['older', 'child'],
+    ['spouse', 'child'],
+    ['spouse-parent', 'spouse'],
+    ['spouse-grandparent', 'spouse-parent'],
+    ['spouse-great-grandparent', 'spouse-grandparent'],
+  ];
+  data.parents = links.map(([parent, child]) => ({
+    id: `${parent}-${child}`,
+    parent,
+    child,
+    type: 'biological' as const,
+  }));
+  const positions = layoutFullTree(data);
+  expect(positions.get('younger')!.y).toBe(positions.get('older')!.y);
+  expect(positions.get('younger')!.x - positions.get('spouse')!.x).toBe(CARD_WIDTH + 24);
+  expect(positions.get('spouse')!.y).toBe(positions.get('older')!.y);
+  for (const link of data.parents)
+    expect(positions.get(link.parent)!.y).toBeLessThan(positions.get(link.child)!.y);
+});

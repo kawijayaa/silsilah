@@ -111,13 +111,63 @@ export function layoutFullTree(
     return new Map(graph.people.map((p, i) => [p.id, { x: i * (CARD_WIDTH + GAP), y: 0 }]));
   }
   const { groups, rank } = projected;
-  // An incomplete ancestry must not strand a spouse's parents at the top of
-  // the whole tree. Move each ancestor unit to the nearest valid child row.
-  // Descendants are settled first, preserving every parent-before-child constraint.
-  for (const id of [...groups.keys()].sort((a, b) => rank.get(b)! - rank.get(a)!)) {
-    const descendants = [...(projected.edges.get(id) || [])];
-    if (descendants.length)
-      rank.set(id, Math.min(...descendants.map((child) => rank.get(child)!)) - 1);
+  // Give siblings the same generation even when one spouse has a deeper
+  // recorded ancestry. Keep these rank groups separate from couple/card units.
+  const rankRepresentatives = new Map([...groups.keys()].map((id) => [id, id]));
+  const rankRoot = (id: string): string => {
+    const parent = rankRepresentatives.get(id)!;
+    if (parent === id) return id;
+    const result = rankRoot(parent);
+    rankRepresentatives.set(id, result);
+    return result;
+  };
+  for (const children of projected.edges.values()) {
+    const ids = [...children];
+    for (let index = 1; index < ids.length; index++)
+      rankRepresentatives.set(rankRoot(ids[index]), rankRoot(ids[0]));
+  }
+  const rankEdges = new Map<string, Set<string>>();
+  const rankDegrees = new Map([...groups.keys()].map((id) => [rankRoot(id), 0]));
+  let validSiblingRanks = true;
+  for (const [parent, children] of projected.edges)
+    for (const child of children) {
+      const a = rankRoot(parent),
+        b = rankRoot(child);
+      if (a === b) {
+        validSiblingRanks = false;
+        continue;
+      }
+      const descendants = rankEdges.get(a) || new Set<string>();
+      if (!descendants.has(b)) rankDegrees.set(b, rankDegrees.get(b)! + 1);
+      descendants.add(b);
+      rankEdges.set(a, descendants);
+    }
+  const rankQueue = [...rankDegrees.keys()].filter((id) => rankDegrees.get(id) === 0);
+  const siblingRank = new Map([...rankDegrees.keys()].map((id) => [id, 0]));
+  for (let index = 0; index < rankQueue.length; index++)
+    for (const child of rankEdges.get(rankQueue[index]) || []) {
+      siblingRank.set(
+        child,
+        Math.max(siblingRank.get(child)!, siblingRank.get(rankQueue[index])! + 1),
+      );
+      rankDegrees.set(child, rankDegrees.get(child)! - 1);
+      if (rankDegrees.get(child) === 0) rankQueue.push(child);
+    }
+  if (validSiblingRanks && rankQueue.length === rankDegrees.size) {
+    for (const id of [...rankQueue].reverse()) {
+      const children = [...(rankEdges.get(id) || [])];
+      if (children.length)
+        siblingRank.set(id, Math.min(...children.map((child) => siblingRank.get(child)!)) - 1);
+    }
+    for (const id of groups.keys()) rank.set(id, siblingRank.get(rankRoot(id))!);
+  } else {
+    // Inter-generation marriages can make sibling equality impossible. Keep
+    // valid parent-before-child ranks rather than flattening an ancestry cycle.
+    for (const id of [...groups.keys()].sort((a, b) => rank.get(b)! - rank.get(a)!)) {
+      const descendants = [...(projected.edges.get(id) || [])];
+      if (descendants.length)
+        rank.set(id, Math.min(...descendants.map((child) => rank.get(child)!)) - 1);
+    }
   }
   const primaryParent = new Map<string, string>();
   for (const link of lineage) {
@@ -394,6 +444,34 @@ export function layoutFullTree(
     }
     const blocks = [...siblingCohorts(rows.get(y)!).values()]
       .map((ids) => {
+        // A sibling without descendants is free to move beside the family.
+        // Its stale position must not force a new vertical tier or displace
+        // siblings whose children already provide their horizontal anchors.
+        const anchored = ids.filter((id) => childIdsByGroup.get(id)?.size);
+        const occupied = anchored.map((id) => ({
+          left: desiredByGroup.get(id)!,
+          right: desiredByGroup.get(id)! + unitWidth(id),
+        }));
+        if (anchored.length)
+          for (const id of ids.filter((id) => !childIdsByGroup.get(id)?.size)) {
+            const next = anchored.find((other) => compareGroups(id, other) < 0);
+            const anchor = next || anchored.at(-1)!;
+            const direction = next ? -1 : 1;
+            let left =
+              direction < 0
+                ? desiredByGroup.get(anchor)! - GAP - unitWidth(id)
+                : desiredByGroup.get(anchor)! + unitWidth(anchor) + GAP;
+            let collision;
+            while (
+              (collision = occupied.find(
+                (slot) =>
+                  left < slot.right + GAP - 0.001 && left + unitWidth(id) + GAP > slot.left + 0.001,
+              ))
+            )
+              left = direction < 0 ? collision.left - GAP - unitWidth(id) : collision.right + GAP;
+            desiredByGroup.set(id, left);
+            occupied.push({ left, right: left + unitWidth(id) });
+          }
         // Follow descendant anchors when their branches already occupy a row;
         // DOB remains the tie-breaker and the order for siblings without children.
         ids.sort((a, b) => desiredByGroup.get(a)! - desiredByGroup.get(b)! || compareGroups(a, b));
