@@ -1,5 +1,9 @@
 import { english } from './translations';
 export type Locale = 'id' | 'en';
+// An unnamed route belongs in the connection trail, not in a relationship badge.
+export function namedRelationshipLabel(label: string): string | null {
+  return label.trim() && !label.includes('→') ? label : null;
+}
 export function formatFamilyName(name: string, locale: Locale): string {
   return locale === 'en' ? `${name} Family` : `Keluarga ${name}`;
 }

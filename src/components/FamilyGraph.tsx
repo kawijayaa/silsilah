@@ -1,5 +1,6 @@
 'use client';
 import { memberAge } from '@/lib/dates';
+import { namedRelationshipLabel } from '@/lib/i18n';
 import { graphFamily } from '@/lib/graph-family';
 import { parentRoutes } from '@/lib/parent-routes';
 import { Badge } from '@/components/ui/badge';
@@ -48,6 +49,7 @@ type CardData = GraphPerson &
 const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>) {
   const { t } = usePreferences();
   const age = memberAge(data.dob, data.deceased, data.dod);
+  const relationName = namedRelationshipLabel(data.generation);
 
   return (
     <div
@@ -102,13 +104,15 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
             </small>
           )}
         </span>
-        <Badge
-          variant="secondary"
-          title={t(data.generation)}
-          className={`level-badge ${data.level === 0 ? 'same' : ''}`}
-        >
-          {t(data.generation)}
-        </Badge>
+        {relationName && (
+          <Badge
+            variant="secondary"
+            title={t(relationName)}
+            className={`level-badge ${data.level === 0 ? 'same' : ''}`}
+          >
+            {t(relationName)}
+          </Badge>
+        )}
       </div>
       <Handle id="parent-out" type="source" position={Position.Bottom} />
     </div>

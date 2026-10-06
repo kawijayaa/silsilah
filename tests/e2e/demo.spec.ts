@@ -58,6 +58,22 @@ test('fictional extended family exercises ancestry routing, profiles, photos and
       return identity.bottom <= footer.top;
     }),
   ).toBe(true);
+  const unnamedRelation = graph.people.find((person: { generation: string }) =>
+    person.generation.includes('→'),
+  );
+  expect(unnamedRelation).toBeDefined();
+  await search.fill(unnamedRelation.name);
+  await page.getByRole('option').filter({ hasText: unnamedRelation.name }).first().click();
+  await expect(page.locator('.profile-details')).toBeVisible();
+  await expect(page.locator('.generation-box')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tutup profil', exact: true }).click();
+  const unnamedCard = page.getByRole('button', {
+    name: `Buka profil ${unnamedRelation.name}`,
+    exact: true,
+  });
+  await expect(unnamedCard).toBeVisible();
+  await expect(unnamedCard.locator('.level-badge')).toHaveCount(0);
+  await expect(page.locator('.level-badge').filter({ hasText: '→' })).toHaveCount(0);
   const before = graph.shown;
   await page.getByLabel('Cabang keluarga', { exact: true }).selectOption('demo-branch-0');
   await expect

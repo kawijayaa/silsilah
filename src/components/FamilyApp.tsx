@@ -6,7 +6,7 @@ import RelationMemberPicker from './RelationMemberPicker';
 import BranchManager from './BranchManager';
 import PhotoStorageManager from './PhotoStorageManager';
 import { photoSource } from '@/lib/photo-reference';
-import { formatFamilyName } from '@/lib/i18n';
+import { formatFamilyName, namedRelationshipLabel } from '@/lib/i18n';
 import type { FamilyMeta as Meta } from '@/lib/family-meta';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -995,18 +995,20 @@ export default function FamilyApp({
                       </div>
                     </section>
                   )}
-                  <div className="generation-box">
-                    <span className="eyebrow">
-                      {t('TERHADAP')}&nbsp;
-                      {reference.name.toLocaleUpperCase('id-ID')}
-                    </span>
-                    <strong>
-                      {selected === reference.id ? t('Orang acuan') : t(profile.relation.label)}
-                    </strong>
-                    {profile.relation.incomplete && (
-                      <small>{t('Data hubungan belum lengkap.')}</small>
-                    )}
-                  </div>
+                  {namedRelationshipLabel(profile.relation.label) && (
+                    <div className="generation-box">
+                      <span className="eyebrow">
+                        {t('TERHADAP')}&nbsp;
+                        {reference.name.toLocaleUpperCase('id-ID')}
+                      </span>
+                      <strong>
+                        {selected === reference.id ? t('Orang acuan') : t(profile.relation.label)}
+                      </strong>
+                      {profile.relation.incomplete && (
+                        <small>{t('Data hubungan belum lengkap.')}</small>
+                      )}
+                    </div>
+                  )}
                   <div className="profile-actions">
                     <Button
                       variant="default"
@@ -1433,6 +1435,7 @@ function Relations({
     }
     setBusy(false);
   }
+  const relationName = result ? namedRelationshipLabel(result.label) : null;
   const choose = (which: 'a' | 'b', p: Summary) => {
     (which === 'a' ? setA : setB)(p);
     setResult(null);
@@ -1483,14 +1486,16 @@ function Relations({
       {result && (
         <article ref={resultElement} className="relation-result" aria-live="polite">
           <span className="eyebrow">{t('CERITA YANG MENGHUBUNGKAN')}</span>
-          <h2>{t(result.label)}</h2>
+          {relationName && <h2>{t(relationName)}</h2>}
           <p>
             <strong>{result.b.name}</strong> {t('terhadap')} <strong>{result.a.name}</strong>
           </p>
-          <div className="result-generation">
-            <Leaf size={19} />
-            {result.a.id === result.b.id ? t('Orang acuan') : t(result.label)}
-          </div>
+          {relationName && (
+            <div className="result-generation">
+              <Leaf size={19} />
+              {result.a.id === result.b.id ? t('Orang acuan') : t(relationName)}
+            </div>
+          )}
           <small>
             {t(result.basis)}
             {result.incomplete ? t(' · Data belum lengkap; jalur tambahan mungkin ada.') : ''}
