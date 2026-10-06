@@ -5,7 +5,7 @@
   --cream: #fafbf6;
   --paper: #fffefa;
   --ink: #263a2f;
-  --muted: #758075;
+  --muted: #626f62;
   --line: #e2e7dc;
   --gold: #b5804d;
   --gold-light: #f3ebdd;
@@ -47,7 +47,7 @@ button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
-button {
+button:not([data-slot='button']) {
   color: inherit;
 }
 a {
@@ -3222,7 +3222,7 @@ h3 {
 
 :root {
   color-scheme: light;
-  --text-879187: #879187;
+  --text-879187: #687568;
   --text-9a4230: #9a4230;
   --text-4b6855: #4b6855;
   --text-5b7352: #5b7352;
@@ -3257,13 +3257,13 @@ h3 {
   --text-8d9788: #8d9788;
   --text-97a18f: #97a18f;
   --text-84927b: #84927b;
-  --text-7e8a74: #7e8a74;
+  --text-7e8a74: #626f5b;
   --text-8a9480: #8a9480;
   --text-9d927d: #9d927d;
   --text-8b977f: #8b977f;
   --text-87917d: #87917d;
-  --text-929b87: #929b87;
-  --text-7e9072: #7e9072;
+  --text-929b87: #66725d;
+  --text-7e9072: #586e4c;
   --text-a07644: #a07644;
   --text-5e7d51: #5e7d51;
   --text-748c67: #748c67;
@@ -3969,7 +3969,7 @@ textarea {
 }
 .member-card {
   width: 320px;
-  height: 220px;
+  height: 200px;
   display: flex;
   flex-direction: column;
 }
@@ -4611,9 +4611,6 @@ textarea {
   width: 100%;
   margin: 0 auto 24px;
 }
-.request-page-heading h1 {
-  margin: 12px 0 0;
-}
 .request-back {
   display: inline-flex;
   align-items: center;
@@ -4856,6 +4853,7 @@ textarea {
   z-index: 60;
 }
 [data-slot='dialog-overlay'] {
+  z-index: 60;
   backdrop-filter: blur(3px);
 }
 [data-slot='alert-dialog-overlay'] {
@@ -4883,7 +4881,7 @@ textarea {
   justify-content: flex-end;
   gap: 0;
   animation: none;
-  z-index: 50;
+  z-index: 60;
 }
 [data-slot='popover-content'] {
   z-index: 70;
@@ -5028,7 +5026,7 @@ textarea {
   flex-wrap: wrap;
 }
 .request-card-identity {
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
 }
 .request-card-heading h3 {
@@ -5233,4 +5231,131 @@ textarea {
   width: 56px;
   height: 56px;
   font-size: 20px;
+}
+
+/* Named family navigation avoids tracing crowded lines across a large canvas. */
+.member-age {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.connection-toggle {
+  min-height: 44px;
+  white-space: normal;
+  max-width: 210px;
+}
+.relation-tool-tabs {
+  margin: 20px 24px 0;
+}
+.relative-finder {
+  padding: 24px;
+  display: grid;
+  gap: 14px;
+}
+.relative-finder p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.relative-finder [role='status'] > p {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.relative-results {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+}
+.relative-results li {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: grid;
+  gap: 10px;
+}
+.relative-result-profile {
+  justify-content: flex-start;
+  height: auto;
+  min-height: 48px;
+  padding: 4px;
+  white-space: normal;
+  text-align: left;
+}
+.relative-result-profile > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.relative-result-profile strong,
+.relative-result-profile small {
+  display: block;
+}
+.relative-result-profile small {
+  margin-top: 4px;
+  color: var(--muted);
+  font-weight: normal;
+}
+.relative-pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.recovery-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.recovery-card {
+  max-width: 520px;
+  width: 100%;
+  padding: clamp(24px, 5vw, 48px);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 16px;
+}
+.recovery-card .brand {
+  margin-bottom: 32px;
+}
+.recovery-card h1 {
+  font-size: clamp(26px, 5vw, 36px);
+  line-height: 1.2;
+}
+.recovery-card p {
+  color: var(--muted);
+}
+.recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+@media (max-width: 600px) {
+  .request-list .request-card-heading {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .request-list .request-status {
+    grid-column: 2;
+    justify-self: start;
+    margin-left: 0;
+  }
+}
+
+.mobile-navigation-close {
+  display: none;
+}
+@media (max-width: 760px) {
+  .mobile-navigation-close {
+    display: inline-flex;
+    position: absolute;
+    top: 24px;
+    right: 8px;
+  }
 }

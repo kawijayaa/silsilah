@@ -280,10 +280,10 @@ test('language and appearance persist, full tree filters, tools preserve graph, 
   await expect(page.getByLabel('Jangkauan generasi')).toHaveValue('0');
   const background = () =>
     page.locator('.graph-area').evaluate((e) => getComputedStyle(e).backgroundColor);
-  expect(await background()).toBe('rgb(21, 35, 28)');
+  await expect.poll(background).toBe('rgb(21, 35, 28)');
   await page.getByRole('button', { name: 'Pengaturan', exact: true }).click();
   await page.getByLabel('Tampilan', { exact: true }).selectOption('light');
-  expect(await background()).toBe('rgb(250, 251, 246)');
+  await expect.poll(background).toBe('rgb(250, 251, 246)');
   await page.getByLabel('Bahasa', { exact: true }).selectOption('en');
   await expect(page.getByRole('heading', { name: 'Family tree', exact: true })).toBeVisible();
   await page.getByLabel('Appearance', { exact: true }).selectOption('dark');
@@ -362,6 +362,8 @@ test('JSON import previews, applies atomically, rejects viewer and stale revisio
     };
   await page.getByRole('button', { name: 'Kelola keluarga', exact: true }).click();
   const card = page.locator('.import-card');
+  await expect(card).toHaveCount(1);
+  await expect(card.getByLabel('Pilih file JSON')).toBeEnabled();
   await card.getByLabel('Pilih file JSON').setInputFiles({
     name: 'keluarga.json',
     mimeType: 'application/json',
@@ -758,6 +760,20 @@ test('date entry and picker use day/month/year and photo cropping is explicit', 
   }
   await page.getByRole('button', { name: 'Edit profil', exact: true }).click();
   await expect(page.getByLabel('Tanggal lahir', { exact: true })).toHaveValue('02/01/1941');
+  const existingPhoto = await page.locator('.photo-editor img').getAttribute('src');
+  await page.getByRole('button', { name: 'Potong foto', exact: true }).click();
+  await expect(selection).toBeVisible();
+  await page.getByRole('button', { name: 'Batal potong', exact: true }).click();
+  await page
+    .locator('.confirmation-modal')
+    .getByRole('button', { name: 'Lanjutkan', exact: true })
+    .click();
+  await expect(page.locator('.photo-editor img')).toHaveAttribute('src', existingPhoto!);
+  await page.getByRole('button', { name: 'Potong foto', exact: true }).click();
+  await page.getByLabel('Perbesar foto', { exact: true }).focus();
+  await page.getByLabel('Perbesar foto', { exact: true }).press('End');
+  await page.getByRole('button', { name: 'Gunakan foto', exact: true }).click();
+  await expect(page.locator('.photo-editor img')).toHaveAttribute('src', /^data:image\/webp/);
   await page.getByLabel('Tanggal lahir', { exact: true }).fill('1840');
   await page.getByRole('button', { name: 'Simpan profil', exact: true }).click();
   await expect(page.locator('.profile-panel').getByText('1840', { exact: true })).toBeVisible();

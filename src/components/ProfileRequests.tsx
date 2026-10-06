@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Label } from '@/components/ui/label';
 import { confirmAction } from './Confirmation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { ProfileRequest, ProfileValues } from '@/lib/profile-requests';
 import { api } from './shared';
@@ -72,6 +72,7 @@ export default function ProfileRequests({
   onRefresh?: () => void;
 }) {
   const { t, locale } = usePreferences();
+  const [retry, setRetry] = useState(0);
   const [requests, setRequests] = useState<RequestView[]>([]),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
@@ -83,20 +84,33 @@ export default function ProfileRequests({
     [success, setSuccess] = useState(''),
     [showAll, setShowAll] = useState(false);
   useProgress(!!reason);
-  const load = () =>
-    api<{ requests: typeof requests }>(
-      requestId
-        ? `/api/profile-requests?id=${encodeURIComponent(requestId)}`
-        : '/api/profile-requests?compact=1',
-    )
-      .then((r) => setRequests(r.requests))
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+  const loadSequence = useRef(0);
+  const load = async () => {
+    const sequence = ++loadSequence.current;
+    try {
+      const result = await api<{ requests: typeof requests }>(
+        requestId
+          ? `/api/profile-requests?id=${encodeURIComponent(requestId)}`
+          : '/api/profile-requests?compact=1',
+      );
+      if (sequence !== loadSequence.current) return;
+      setRequests(result.requests);
+      setError('');
+    } catch (e) {
+      if (sequence === loadSequence.current) setError((e as Error).message);
+    } finally {
+      if (sequence === loadSequence.current) setLoading(false);
+    }
+  };
   useEffect(() => {
+    setLoading(true);
     load();
     const timer = setInterval(load, 30000);
-    return () => clearInterval(timer);
-  }, [revision, requestId]);
+    return () => {
+      clearInterval(timer);
+      ++loadSequence.current;
+    };
+  }, [revision, requestId, retry]);
   async function review(id: string, action: 'approve' | 'reject') {
     if (action === 'approve' && reason && !(await confirmDiscard())) return;
     setBusy(true);
@@ -218,6 +232,13 @@ export default function ProfileRequests({
       {error && (
         <p className="error" role="alert">
           {error}
+          <Button
+            variant="outline"
+            className="button secondary"
+            onClick={() => setRetry((value) => value + 1)}
+          >
+            {t('Coba lagi')}
+          </Button>
         </p>
       )}
       {!loading && !error && !visible.length && <p>{t('Belum ada permintaan.')}</p>}

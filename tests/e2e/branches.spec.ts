@@ -41,7 +41,7 @@ test('admins create ancestry branches, graph filters and profile badges update, 
   await expect(
     page.getByLabel('Cabang keluarga', { exact: true }).locator('option:checked'),
   ).toHaveText('Keluarga Nurhaliza');
-  await expect(page.locator('.tree-info')).toContainText('3 dari');
+  await expect(page.locator('.tree-info')).toContainText(`${filtered.shown} dari`);
   await page
     .getByRole('combobox', { name: 'Cari nama atau nama panggilan…', exact: true })
     .fill('Siti Nurhaliza');
@@ -59,7 +59,7 @@ test('admins create ancestry branches, graph filters and profile badges update, 
   await page.getByRole('button', { name: 'Edit cabang Keluarga Nurhaliza', exact: true }).click();
   await page.getByLabel('Sertakan pasangan saat ini', { exact: true }).check();
   await page.getByRole('button', { name: 'Simpan cabang', exact: true }).click();
-  await expect(page.locator('.branch-card')).toContainText('4 anggota aktif');
+  await expect(page.locator('.branch-card')).toContainText(`${filtered.shown + 1} anggota aktif`);
   const exported = await (await page.request.get('/api/family?kind=export')).json();
   expect(
     exported.branches.find((item: { id: string }) => item.id === branch.id).includeSpouses,

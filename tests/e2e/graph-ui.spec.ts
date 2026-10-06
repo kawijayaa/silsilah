@@ -125,17 +125,19 @@ test('main sidebar starts open and can be hidden without resetting the graph', a
     data: { username: 'admin', password: 'admin12345' },
   });
   await page.goto('/');
-  await expect(page.locator('.sidebar')).toBeVisible();
+  await expect(page.locator('.app-shell:visible .sidebar')).toHaveCount(1);
+  await expect(page.locator('.app-shell:visible .sidebar')).toBeVisible();
   const graph = page.locator('.react-flow');
   await expect(graph).toBeVisible();
   await graph.evaluate((node) => node.setAttribute('data-preserved', 'yes'));
   await page.getByRole('button', { name: 'Sembunyikan navigasi', exact: true }).click();
-  await expect(page.locator('.sidebar')).toBeHidden();
+  await expect(page.locator('.app-shell:visible .sidebar')).toBeHidden();
   await expect(graph).toHaveAttribute('data-preserved', 'yes');
   await page.getByRole('button', { name: 'Tampilkan navigasi', exact: true }).click();
-  await expect(page.locator('.sidebar')).toBeVisible();
+  await expect(page.locator('.app-shell:visible .sidebar')).toBeVisible();
   await page.reload();
-  await expect(page.locator('.sidebar')).toBeVisible();
+  await expect(page.locator('.app-shell:visible .sidebar')).toHaveCount(1);
+  await expect(page.locator('.app-shell:visible .sidebar')).toBeVisible();
 });
 test('graph loading is prominent and fit entire tree includes virtualized members', async ({
   page,
@@ -156,8 +158,10 @@ test('graph loading is prominent and fit entire tree includes virtualized member
     },
   );
   await page.goto('/');
-  await expect(page.locator('.graph-loading-card')).toBeVisible();
-  await expect(page.locator('.graph-loading-card')).toContainText('Memuat silsilah…');
+  await expect(page.locator('.app-shell:visible .graph-loading-card')).toBeVisible();
+  await expect(page.locator('.app-shell:visible .graph-loading-card')).toContainText(
+    'Memuat silsilah…',
+  );
   await expect(
     page.getByRole('combobox', { name: 'Cari nama atau nama panggilan…', exact: true }),
   ).toBeEnabled();

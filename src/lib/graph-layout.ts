@@ -1,3 +1,4 @@
+import { connectionLanes, CONNECTION_LANE_GAP, CONNECTION_MARGIN } from './graph-lanes';
 import type { GraphResult } from './types';
 export type Point = { x: number; y: number };
 export function birthDateKey(dob: string) {
@@ -6,9 +7,9 @@ export function birthDateKey(dob: string) {
   return `${year}-${month}-${day}`;
 }
 export const CARD_WIDTH = 320,
-  CARD_HEIGHT = 220;
+  CARD_HEIGHT = 200;
 export const COLUMN_GAP = 24,
-  ROW_GAP = 44;
+  ROW_GAP = 120;
 const GAP = COLUMN_GAP,
   ROW_HEIGHT = CARD_HEIGHT + ROW_GAP;
 /** A deterministic full-tree layout with grouped partners and family branches.
@@ -17,6 +18,7 @@ const GAP = COLUMN_GAP,
  */
 export function layoutFullTree(
   graph: Pick<GraphResult, 'people' | 'parents' | 'partners'>,
+  routingParents = graph.parents,
 ): Map<string, Point> {
   const people = new Map(graph.people.map((p) => [p.id, p])),
     representatives = new Map(graph.people.map((p) => [p.id, p.id]));
@@ -36,6 +38,35 @@ export function layoutFullTree(
   const lineage = graph.parents.filter(
     (link) => link.type !== 'guardian' && people.has(link.parent) && people.has(link.child),
   );
+  // In a filtered view, a ward's biological parents may be absent. Place the
+  // ward below their guardian instead of presenting them as an ancestor/root.
+  // Recorded lineage takes precedence, and care links must not introduce cycles.
+  const recordedParents = new Set(lineage.map((link) => link.child));
+  const placementChildren = new Map<string, Set<string>>();
+  const addPlacementEdge = (parent: string, child: string) => {
+    const children = placementChildren.get(root(parent)) || new Set<string>();
+    children.add(root(child));
+    placementChildren.set(root(parent), children);
+  };
+  for (const link of lineage) addPlacementEdge(link.parent, link.child);
+  for (const link of graph.parents
+    .filter((edge) => edge.type === 'guardian')
+    .sort((a, b) => a.id.localeCompare(b.id))) {
+    if (!people.has(link.parent) || !people.has(link.child) || recordedParents.has(link.child))
+      continue;
+    const parent = root(link.parent),
+      seen = new Set<string>(),
+      queue = [root(link.child)];
+    for (let i = 0; i < queue.length; i++) {
+      const id = queue[i];
+      if (seen.has(id)) continue;
+      seen.add(id);
+      for (const child of placementChildren.get(id) || []) if (!seen.has(child)) queue.push(child);
+    }
+    if (seen.has(parent)) continue;
+    lineage.push(link);
+    addPlacementEdge(link.parent, link.child);
+  }
   function generations(groupOf: (id: string) => string) {
     const groups = new Map<string, string[]>();
     for (const p of graph.people) {
@@ -80,24 +111,33 @@ export function layoutFullTree(
     return new Map(graph.people.map((p, i) => [p.id, { x: i * (CARD_WIDTH + GAP), y: 0 }]));
   }
   const { groups, rank } = projected;
-  const primaryParent = new Map<string, string>(),
-    children = new Map<string, string[]>();
+  // An incomplete ancestry must not strand a spouse's parents at the top of
+  // the whole tree. Move each ancestor unit to the nearest valid child row.
+  // Descendants are settled first, preserving every parent-before-child constraint.
+  for (const id of [...groups.keys()].sort((a, b) => rank.get(b)! - rank.get(a)!)) {
+    const descendants = [...(projected.edges.get(id) || [])];
+    if (descendants.length)
+      rank.set(id, Math.min(...descendants.map((child) => rank.get(child)!)) - 1);
+  }
+  const primaryParent = new Map<string, string>();
   for (const link of lineage) {
     const a = groupOf(link.parent),
       b = groupOf(link.child);
     if (primaryParent.has(b)) continue;
     primaryParent.set(b, a);
-    const row = children.get(a);
-    if (row) row.push(b);
-    else children.set(a, [b]);
   }
   const compareMembers = (a: string, b: string) =>
     birthDateKey(people.get(a)!.dob).localeCompare(birthDateKey(people.get(b)!.dob)) ||
     a.localeCompare(b);
   for (const members of groups.values()) members.sort(compareMembers);
   const oldestMembers = new Map([...groups].map(([id, members]) => [id, members[0]]));
-  const compareGroups = (a: string, b: string) =>
-    compareMembers(oldestMembers.get(a)!, oldestMembers.get(b)!);
+  // Cache the DOB order once; layout sweeps compare thousands of groups.
+  const groupOrder = new Map(
+    [...groups.keys()]
+      .sort((a, b) => compareMembers(oldestMembers.get(a)!, oldestMembers.get(b)!))
+      .map((id, index) => [id, index]),
+  );
+  const compareGroups = (a: string, b: string) => groupOrder.get(a)! - groupOrder.get(b)!;
   // A remarried member sits between former/current partners when the partnership
   // component is a path. Sorting every spouse by DOB alone can hide a connection
   // behind the intervening person's card.
@@ -131,98 +171,47 @@ export function layoutFullTree(
       }
       if (ordered.length === members.length) groups.set(id, ordered);
     }
-  for (const siblings of children.values()) siblings.sort(compareGroups);
-  const roots = [...groups.keys()].filter((id) => !primaryParent.has(id)).sort(compareGroups);
   const unitWidth = (id: string) => groups.get(id)!.length * (CARD_WIDTH + GAP) - GAP;
-  // Anchor a descendant unit on the actual children of this parent unit.
-  // Their spouses occupy space but must not pull the children off-centre.
-  const childMembers = new Map<string, Set<string>>();
-  for (const link of lineage) {
-    const parent = groupOf(link.parent),
-      child = groupOf(link.child);
-    if (primaryParent.get(child) !== parent) continue;
-    const members = childMembers.get(child) || new Set<string>();
-    members.add(link.child);
-    childMembers.set(child, members);
+  // Reserve descendants' space in their ancestors' slots. A couple with three
+  // children needs that children's width even though its own cards are narrower.
+  const ownedChildren = new Map<string, string[]>();
+  for (const [child, parent] of primaryParent) {
+    const children = ownedChildren.get(parent) || [];
+    children.push(child);
+    ownedChildren.set(parent, children);
   }
-  const childOffsets = new Map<string, number>();
-  for (const [id, members] of childMembers) {
-    const positions = groups
-      .get(id)!
-      .flatMap((member, index) =>
-        members.has(member) ? [index * (CARD_WIDTH + GAP) + CARD_WIDTH / 2] : [],
-      );
-    childOffsets.set(id, (Math.min(...positions) + Math.max(...positions)) / 2 - unitWidth(id) / 2);
+  const slotWidths = new Map<string, number>();
+  for (const id of [...groups.keys()].sort((a, b) => rank.get(b)! - rank.get(a)!)) {
+    const children = ownedChildren.get(id) || [];
+    slotWidths.set(
+      id,
+      Math.max(
+        unitWidth(id),
+        children.reduce((sum, child) => sum + unitWidth(child), 0) +
+          Math.max(0, children.length - 1) * GAP,
+      ),
+    );
   }
-  const widths = new Map<string, number>(),
-    anchors = new Map<string, number>(),
-    childPadding = new Map<string, number>();
-  for (const start of roots) {
-    const stack: { id: string; exit: boolean }[] = [{ id: start, exit: false }];
-    while (stack.length) {
-      const next = stack.pop()!;
-      if (next.exit) {
-        const descendants = children.get(next.id) || [];
-        const childrenWidth =
-          descendants.reduce((sum, id) => sum + widths.get(id)!, 0) +
-          Math.max(0, descendants.length - 1) * GAP;
-        const last = descendants.at(-1);
-        // Centre the parent unit over the actual outer child centres, rather than
-        // over descendant branch widths, which can be very asymmetric.
-        const anchor = last
-          ? (anchors.get(descendants[0])! +
-              (childOffsets.get(descendants[0]) || 0) +
-              childrenWidth -
-              widths.get(last)! +
-              anchors.get(last)! +
-              (childOffsets.get(last) || 0)) /
-            2
-          : unitWidth(next.id) / 2;
-        const padding = Math.max(0, unitWidth(next.id) / 2 - anchor);
-        anchors.set(next.id, anchor + padding);
-        childPadding.set(next.id, padding);
-        widths.set(
-          next.id,
-          Math.max(childrenWidth + padding, anchor + padding + unitWidth(next.id) / 2),
-        );
-      } else {
-        stack.push({ id: next.id, exit: true });
-        for (const child of children.get(next.id) || []) stack.push({ id: child, exit: false });
-      }
-    }
-  }
+  const slotWidth = (id: string) => slotWidths.get(id)!;
   const positions = new Map<string, Point>();
-  let offsetX = 0;
-  for (const start of roots) {
-    const queue = [{ id: start, left: offsetX }];
-    for (let i = 0; i < queue.length; i++) {
-      const { id, left } = queue[i],
-        members = groups.get(id)!,
-        cardLeft = left + anchors.get(id)! - unitWidth(id) / 2;
-      members.forEach((member, index) =>
-        positions.set(member, {
-          x: cardLeft + index * (CARD_WIDTH + GAP),
-          y: rank.get(id)! * ROW_HEIGHT,
-        }),
-      );
-      const childIds = children.get(id) || [];
-      let childLeft = left + childPadding.get(id)!;
-      for (const child of childIds) {
-        queue.push({ id: child, left: childLeft });
-        childLeft += widths.get(child)! + GAP;
-      }
-    }
-    offsetX += widths.get(start)! + 2 * GAP;
+  let initialLeft = 0;
+  for (const id of [...groups.keys()].sort(compareGroups)) {
+    groups.get(id)!.forEach((member, index) =>
+      positions.set(member, {
+        x: initialLeft + index * (CARD_WIDTH + GAP),
+        y: rank.get(id)! * ROW_HEIGHT,
+      }),
+    );
+    initialLeft += unitWidth(id) + GAP;
   }
-  // Both partners can have their own parents. Align every parent unit with its
-  // actual children, then resolve row collisions with minimum squared movement.
-  // The original forest follows only one parent unit and can strand the other.
+  // Keep descendants under their owning ancestor unit. Independent row
+  // compaction loses that anchor and can strand children across the canvas.
   const childIdsByGroup = new Map<string, Set<string>>();
   for (const link of lineage) {
-    const group = groupOf(link.parent),
-      ids = childIdsByGroup.get(group) || new Set<string>();
+    const parent = groupOf(link.parent),
+      ids = childIdsByGroup.get(parent) || new Set<string>();
     ids.add(link.child);
-    childIdsByGroup.set(group, ids);
+    childIdsByGroup.set(parent, ids);
   }
   const rows = new Map<number, string[]>();
   for (const id of groups.keys()) {
@@ -231,47 +220,202 @@ export function layoutFullTree(
     row.push(id);
     rows.set(y, row);
   }
-  for (const y of [...rows.keys()].sort((a, b) => b - a)) {
-    const row = rows
-      .get(y)!
-      .sort((a, b) => positions.get(groups.get(a)![0])!.x - positions.get(groups.get(b)![0])!.x);
+  const leftOf = (id: string) => positions.get(groups.get(id)![0])!.x;
+  const centreOf = (id: string) => leftOf(id) + unitWidth(id) / 2;
+  const put = (id: string, left: number, y: number) =>
+    groups
+      .get(id)!
+      .forEach((member, index) =>
+        positions.set(member, { x: left + index * (CARD_WIDTH + GAP), y }),
+      );
+  type Block = { ids: string[]; offsets: number[]; width: number; desired: number };
+  const place = (blocks: Block[], y: number) => {
     let base = 0;
     const bases: number[] = [],
-      blocks: { first: number; last: number; sum: number; count: number }[] = [];
-    row.forEach((id, index) => {
-      const members = groups.get(id)!,
-        current = positions.get(members[0])!.x;
-      const childCentres = [...(childIdsByGroup.get(id) || [])].map(
-        (child) => positions.get(child)!.x + CARD_WIDTH / 2,
-      );
-      const desired = childCentres.length
-        ? (Math.min(...childCentres) + Math.max(...childCentres)) / 2 - unitWidth(id) / 2
-        : current;
+      pools: { first: number; last: number; sum: number; count: number }[] = [];
+    blocks.forEach((block, index) => {
       bases.push(base);
-      blocks.push({ first: index, last: index, sum: desired - base, count: 1 });
-      while (blocks.length > 1) {
-        const right = blocks[blocks.length - 1],
-          left = blocks[blocks.length - 2];
+      pools.push({ first: index, last: index, sum: block.desired - base, count: 1 });
+      while (pools.length > 1) {
+        const right = pools.at(-1)!,
+          left = pools.at(-2)!;
         if (left.sum / left.count <= right.sum / right.count) break;
-        blocks.splice(-2, 2, {
+        pools.splice(-2, 2, {
           first: left.first,
           last: right.last,
           sum: left.sum + right.sum,
           count: left.count + right.count,
         });
       }
-      base += unitWidth(id) + GAP;
+      base += block.width + GAP;
     });
-    for (const block of blocks)
-      for (let i = block.first; i <= block.last; i++) {
-        const left = bases[i] + block.sum / block.count;
-        groups
-          .get(row[i])!
-          .forEach((member, index) =>
-            positions.set(member, { x: left + index * (CARD_WIDTH + GAP), y }),
-          );
+    for (const pool of pools)
+      for (let i = pool.first; i <= pool.last; i++) {
+        const left = bases[i] + pool.sum / pool.count;
+        blocks[i].ids.forEach((id, index) => put(id, left + blocks[i].offsets[index], y));
       }
+  };
+  // Start with compact rows, then align family units together. Do not apply
+  // independent row compaction after ancestor anchors have been settled.
+  for (const [y, ids] of rows) {
+    ids.sort((a, b) => leftOf(a) - leftOf(b));
+    const width = ids.reduce((total, id) => total + unitWidth(id), 0) + (ids.length - 1) * GAP;
+    let left = -width / 2;
+    for (const id of ids) {
+      put(id, left, y);
+      left += unitWidth(id) + GAP;
+    }
   }
+  const incoming = new Map<string, { parent: string; child: string }[]>();
+  for (const link of lineage) {
+    const id = groupOf(link.child),
+      links = incoming.get(id) || [];
+    if (!links.some((edge) => edge.parent === groupOf(link.parent) && edge.child === link.child))
+      links.push({ parent: groupOf(link.parent), child: link.child });
+    incoming.set(id, links);
+  }
+  const orderedRows = [...rows.keys()].sort((a, b) => a - b);
+  for (let pass = 0; pass < 4; pass++) {
+    // Parents follow actual descendants, including both spouses' ancestries.
+    for (const y of [...orderedRows].reverse()) {
+      const blocks = rows
+        .get(y)!
+        .map((id) => {
+          const centres = [...(childIdsByGroup.get(id) || [])].map(
+            (child) => positions.get(child)!.x + CARD_WIDTH / 2,
+          );
+          const desired = centres.length
+            ? (Math.min(...centres) + Math.max(...centres)) / 2 - unitWidth(id) / 2
+            : leftOf(id);
+          return {
+            ids: [id],
+            offsets: [(slotWidth(id) - unitWidth(id)) / 2],
+            width: slotWidth(id),
+            desired: desired - (slotWidth(id) - unitWidth(id)) / 2,
+          };
+        })
+        .sort((a, b) => a.desired - b.desired || compareGroups(a.ids[0], b.ids[0]));
+      place(blocks, y);
+    }
+    // A sibling block is centred on its ancestors as a whole. Spouses remain
+    // adjacent; only actual child centres determine the family anchor.
+    for (const y of orderedRows) {
+      const cohorts = new Map<string, string[]>();
+      for (const id of rows.get(y)!) {
+        const owner = primaryParent.get(id) || id,
+          ids = cohorts.get(owner) || [];
+        ids.push(id);
+        cohorts.set(owner, ids);
+      }
+      const blocks = [...cohorts]
+        .map(([owner, ids]) => {
+          ids.sort(compareGroups);
+          let width = 0;
+          const offsets = ids.map((id) => {
+            const offset = width + (slotWidth(id) - unitWidth(id)) / 2;
+            width += slotWidth(id) + GAP;
+            return offset;
+          });
+          width -= GAP;
+          const first = ids[0];
+          const anchorsByParent = new Map<string, number[]>();
+          ids.forEach((id, index) => {
+            for (const link of incoming.get(id) || []) {
+              const anchors = anchorsByParent.get(link.parent) || [];
+              anchors.push(
+                offsets[index] +
+                  groups.get(id)!.indexOf(link.child) * (CARD_WIDTH + GAP) +
+                  CARD_WIDTH / 2,
+              );
+              anchorsByParent.set(link.parent, anchors);
+            }
+          });
+          const targets = [...anchorsByParent].map(
+            ([parent, anchors]) =>
+              centreOf(parent) - (Math.min(...anchors) + Math.max(...anchors)) / 2,
+          );
+          const desired = targets.length
+            ? targets.reduce((sum, value) => sum + value, 0) / targets.length
+            : leftOf(first);
+          return { ids, offsets, width, desired };
+        })
+        .sort(
+          (a, b) =>
+            a.desired + a.width / 2 - b.desired - b.width / 2 || compareGroups(a.ids[0], b.ids[0]),
+        );
+      place(blocks, y);
+    }
+  }
+  // Descendants are the final horizontal anchors. When spouses' ancestry
+  // competes for the same space, stagger those ancestor units vertically instead
+  // of pushing their children across the canvas. Each generation occupies its
+  // own band, so every parent remains above every child.
+  const tierRows = new Map<number, string[][]>();
+  for (const y of [...orderedRows].reverse()) {
+    const blocks = rows
+      .get(y)!
+      .map((id) => {
+        const centres = [...(childIdsByGroup.get(id) || [])].map(
+          (child) => positions.get(child)!.x + CARD_WIDTH / 2,
+        );
+        const desired = centres.length
+          ? (Math.min(...centres) + Math.max(...centres)) / 2 - unitWidth(id) / 2
+          : leftOf(id);
+        return { id, desired };
+      })
+      .sort((a, b) => a.desired - b.desired || compareGroups(a.id, b.id));
+    const desiredPositions = blocks.map((block) => block.desired);
+    place(
+      blocks.map((block) => ({
+        ids: [block.id],
+        offsets: [0],
+        width: unitWidth(block.id),
+        desired: block.desired,
+      })),
+      y,
+    );
+    const fitsNearAncestors = blocks.every(
+      (block, index) =>
+        Math.abs(leftOf(block.id) - desiredPositions[index]) <= CARD_WIDTH / 2 + GAP / 2 + 0.001,
+    );
+    if (fitsNearAncestors) {
+      tierRows.set(y, [blocks.map((block) => block.id)]);
+      continue;
+    }
+    const tiers: string[][] = [],
+      ends: number[] = [];
+    for (const block of blocks) {
+      let tier = ends.findIndex((end) => end + GAP <= block.desired + 0.001);
+      if (tier < 0) tier = ends.length;
+      (tiers[tier] ||= []).push(block.id);
+      ends[tier] = block.desired + unitWidth(block.id);
+      put(block.id, block.desired, y);
+    }
+    tierRows.set(y, tiers);
+  }
+  let band = 0;
+  for (const y of orderedRows) {
+    const tiers = tierRows.get(y)!;
+    tiers.forEach((ids, tier) =>
+      ids.forEach((id) => put(id, leftOf(id), (band + tier) * ROW_HEIGHT)),
+    );
+    band += tiers.length;
+  }
+  // Reserve readable lanes instead of squeezing every relationship into a fixed gap.
+  const lanes = connectionLanes({ parents: routingParents }, positions, CARD_WIDTH);
+  const vertical = new Map<number, number>();
+  let top = 0;
+  lanes.rows.forEach((y, index) => {
+    if (index)
+      top +=
+        CARD_HEIGHT +
+        Math.max(
+          ROW_GAP,
+          2 * CONNECTION_MARGIN + (lanes.gapLaneCounts.get(y) || 0) * CONNECTION_LANE_GAP,
+        );
+    vertical.set(y, top);
+  });
+  for (const point of positions.values()) point.y = vertical.get(point.y)!;
   return positions;
 }
 

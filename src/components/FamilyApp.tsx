@@ -1,6 +1,7 @@
 'use client';
 import { Avatar as PhotoAvatar, AvatarImage, AvatarFallback } from './ui/avatar';
 import { Badge } from '@/components/ui/badge';
+import RelativeFinder from './RelativeFinder';
 import BranchManager from './BranchManager';
 import PhotoStorageManager from './PhotoStorageManager';
 import { photoSource } from '@/lib/photo-reference';
@@ -193,6 +194,17 @@ export default function FamilyApp({
     [menu, setMenu] = useState(false),
     [settings, setSettings] = useState(false),
     [sidebarHidden, setSidebarHidden] = useState(false);
+  const [mobileNavigation, setMobileNavigation] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 760px)');
+    const update = () => setMobileNavigation(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const navigationHidden = mobileNavigation ? !menu : sidebarHidden;
+  const [relationTool, setRelationTool] = useState<'pair' | 'group'>('pair');
+  const [showAllConnections, setShowAllConnections] = useState(false);
   const notify = useCallback((text: string) => {
     setToast(text);
   }, []);
@@ -337,6 +349,7 @@ export default function FamilyApp({
       window.location.href = `/?target=${encodeURIComponent(p.id)}`;
       return;
     }
+
     setFocus(p);
     if (branchId && !p.branchIds?.includes(branchId)) setBranchId('');
     setCenterRequest((n) => n + 1);
@@ -347,6 +360,7 @@ export default function FamilyApp({
   const useReference = async (p: Summary) => {
     if (!(await confirmDiscard())) return;
     setReference(p);
+
     setFocus(p);
     if (branchId && !p.branchIds?.includes(branchId)) setBranchId('');
     setCenterRequest((n) => n + 1);
@@ -391,8 +405,8 @@ export default function FamilyApp({
     <div className={`app-shell graph-workspace ${sidebarHidden ? 'sidebar-hidden' : ''}`}>
       <aside
         className={`sidebar ${menu ? 'mobile-open' : ''}`}
-        inert={sidebarHidden}
-        aria-hidden={sidebarHidden}
+        inert={navigationHidden}
+        aria-hidden={navigationHidden}
       >
         <a
           href="/"
@@ -409,6 +423,17 @@ export default function FamilyApp({
             silsilah<span className="brand-dot">.</span>
           </span>
         </a>
+        <Button
+          variant="ghost"
+          className="icon-button mobile-navigation-close"
+          aria-label={t('Tutup navigasi')}
+          onClick={() => {
+            setMenu(false);
+            document.querySelector<HTMLButtonElement>('.mobile-menu')?.focus();
+          }}
+        >
+          <X size={22} />
+        </Button>
         <nav aria-label={t('Navigasi utama')}>
           {(
             [
@@ -486,7 +511,8 @@ export default function FamilyApp({
         <Button
           variant="ghost"
           className="sidebar-overlay"
-          aria-label={t('Tutup navigasi')}
+          aria-hidden="true"
+          tabIndex={-1}
           onClick={() => setMenu(false)}
         />
       )}
@@ -524,7 +550,19 @@ export default function FamilyApp({
               <Menu size={23} />
             </Button>
             <div>
-              <h1>{t(page === 'manage' ? 'Kelola keluarga' : 'Silsilah keluarga')}</h1>
+              <h1>
+                {t(
+                  page === 'manage'
+                    ? 'Kelola keluarga'
+                    : page === 'requests'
+                      ? requestId
+                        ? 'Detail permintaan'
+                        : 'Permintaan profil'
+                      : page === 'relations'
+                        ? 'Cari hubungan'
+                        : 'Silsilah keluarga',
+                )}
+              </h1>
               <span>
                 {meta?.count ?? '…'} {t('anggota tercatat')}
               </span>
@@ -579,6 +617,7 @@ export default function FamilyApp({
                     onClick={() => {
                       setMode(id);
                       setDepth(id === 'all' ? 0 : depth || 2);
+                      setCenterRequest((value) => value + 1);
                       setPath([]);
                     }}
                   >
@@ -587,6 +626,14 @@ export default function FamilyApp({
                 ))}
               </div>
               <div className="tree-options">
+                <Button
+                  variant="outline"
+                  className="button secondary connection-toggle"
+                  aria-pressed={showAllConnections}
+                  onClick={() => setShowAllConnections((all) => !all)}
+                >
+                  {showAllConnections ? t('Hanya garis keluarga ini') : t('Tampilkan semua garis')}
+                </Button>
                 {!!meta?.branches.length && (
                   <Label className="depth-select branch-select">
                     <span>{t('Cabang keluarga')}</span>
@@ -620,8 +667,10 @@ export default function FamilyApp({
                     value={depth}
                     onChange={(e) => {
                       const d = Number(e.target.value);
+
                       setDepth(d);
                       setMode(d === 0 ? 'all' : mode === 'all' ? 'nearby' : mode);
+                      setCenterRequest((value) => value + 1);
                       setPath([]);
                     }}
                   >
@@ -679,6 +728,8 @@ export default function FamilyApp({
                 reference={reference.id}
                 focus={focus.id}
                 centerRequest={centerRequest}
+                compactFamily={mode === 'nearby' && depth === 1}
+                showAllConnections={showAllConnections}
                 selected={selected}
                 path={path}
                 onSelect={setSelected}
@@ -732,8 +783,8 @@ export default function FamilyApp({
           )}
           {page === 'requests' && role === 'admin' && (
             <main className="management-content">
-              <header className="request-page-heading">
-                {requestId && (
+              {requestId && (
+                <header className="request-page-heading">
                   <a
                     className="request-back"
                     href="/permintaan"
@@ -745,9 +796,8 @@ export default function FamilyApp({
                     <ArrowLeft size={20} aria-hidden="true" />
                     {t('Permintaan profil')}
                   </a>
-                )}
-                <h1>{t(requestId ? 'Detail permintaan' : 'Permintaan profil')}</h1>
-              </header>
+                </header>
+              )}
               <ProfileRequests
                 requestId={requestId}
                 admin
@@ -813,7 +863,28 @@ export default function FamilyApp({
                   <X size={22} />
                 </Button>
               </header>
-              {page === 'relations' && (
+              <div className="segmented relation-tool-tabs" aria-label={t('Jenis pencarian')}>
+                <Button
+                  variant="ghost"
+                  className={relationTool === 'pair' ? 'active' : ''}
+                  aria-pressed={relationTool === 'pair'}
+                  onClick={() => setRelationTool('pair')}
+                >
+                  {t('Dua anggota')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  className={relationTool === 'group' ? 'active' : ''}
+                  aria-pressed={relationTool === 'group'}
+                  onClick={() => setRelationTool('group')}
+                >
+                  {t('Cari kerabat')}
+                </Button>
+              </div>
+              {page === 'relations' && relationTool === 'group' && (
+                <RelativeFinder reference={reference} onProfile={setSelected} onTree={showTree} />
+              )}
+              {page === 'relations' && relationTool === 'pair' && (
                 <Relations
                   reference={reference}
                   onProfile={(id) => setSelected(id)}
@@ -1549,6 +1620,23 @@ function Editor({
     setPhotoBusy(false);
     finish();
   }
+  async function cropExistingPhoto() {
+    if (!values.photo || photoBusy || busy || cropImage) return;
+    setPhotoBusy(true);
+    setError('');
+    const finish = beginActivity();
+    try {
+      const response = await fetch(photoSource(values.photo));
+      if (!response.ok) throw new Error('Photo unavailable');
+      const blob = await response.blob();
+      await photo(new File([blob], 'profile-photo', { type: blob.type }));
+    } catch {
+      setError(t('Foto tidak tersedia. Coba lagi.'));
+    } finally {
+      setPhotoBusy(false);
+      finish();
+    }
+  }
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -1646,9 +1734,20 @@ function Editor({
           </Label>
           {values.photo && (
             <Button
+              variant="outline"
+              type="button"
+              disabled={busy || photoBusy || !!cropImage}
+              onClick={cropExistingPhoto}
+            >
+              {photoBusy ? t('Menyiapkan foto…') : t('Potong foto')}
+            </Button>
+          )}
+          {values.photo && (
+            <Button
               variant="ghost"
               type="button"
               className="text-button danger"
+              disabled={busy || photoBusy || !!cropImage}
               onClick={async () => {
                 if (await confirmAction(t('Hapus foto ini?'))) set('photo', '');
               }}
@@ -2215,14 +2314,27 @@ function Management({
     [archived, setArchived] = useState<Summary[]>([]),
     [archivedLoading, setArchivedLoading] = useState(true),
     [downloading, setDownloading] = useState(false);
+  const [archiveError, setArchiveError] = useState('');
+  const [archiveRetry, setArchiveRetry] = useState(0);
   useEffect(() => {
-    api<{ people: Summary[] }>('/api/family?kind=archived')
-      .then((r) => setArchived(r.people))
-      .catch((e) => setError(e.message))
-      .finally(() => setArchivedLoading(false));
-  }, [meta?.revision]);
+    const controller = new AbortController();
+    setArchivedLoading(true);
+    setArchiveError('');
+    api<{ people: Summary[] }>('/api/family?kind=archived', { signal: controller.signal })
+      .then((r) => {
+        if (!controller.signal.aborted) setArchived(r.people);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setArchiveError(e.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setArchivedLoading(false);
+      });
+    return () => controller.abort();
+  }, [meta?.revision, archiveRetry]);
   async function restore(id: string) {
     setBusy(true);
+    setError('');
     try {
       await api('/api/people', { method: 'POST', body: JSON.stringify({ action: 'restore', id }) });
       onRefresh();
@@ -2301,6 +2413,19 @@ function Management({
         </h2>
         {archivedLoading ? (
           <Loading text={t('Memuat keluarga…')} />
+        ) : archiveError ? (
+          <div>
+            <p className="error" role="alert">
+              {archiveError}
+            </p>
+            <Button
+              variant="outline"
+              className="button secondary"
+              onClick={() => setArchiveRetry((value) => value + 1)}
+            >
+              {t('Coba lagi')}
+            </Button>
+          </div>
         ) : !archived.length ? (
           <p>{t('Belum ada anggota yang diarsipkan.')}</p>
         ) : (

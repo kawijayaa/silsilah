@@ -1,0 +1,21 @@
+# Isolated fictional ancestry fixture. Never connects to Supabase or normal data.
+services:
+  app:
+    environment:
+      SILSILAH_SYNTHETIC_DEMO: 'true'
+      SILSILAH_DATA_DIR: /var/lib/silsilah/synthetic-demo-v2
+      DEMO_MODE: 'true'
+      SUPABASE_URL: ''
+      SUPABASE_SERVICE_ROLE_KEY: ''
+      NETLIFY: ''
+      VERCEL: ''
+      SESSION_SECRET: synthetic-demo-only-secret-never-use-for-real-family-data
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: admin12345
+      FAMILY_USERNAME: keluarga
+      FAMILY_PASSWORD: keluarga123
+    volumes:
+      - silsilah_synthetic_demo:/var/lib/silsilah
+
+volumes:
+  silsilah_synthetic_demo:

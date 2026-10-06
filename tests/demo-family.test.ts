@@ -17,6 +17,16 @@ test('synthetic demo has deterministic, valid, realistic extended-family records
   expect(family.parents.some((e) => e.type === 'adoptive')).toBe(true);
   expect(family.parents.some((e) => e.type === 'guardian')).toBe(true);
   expect(family.partners.some((e) => e.former)).toBe(true);
+  for (const id of new Set(family.partners.flatMap((pair) => [pair.a, pair.b]))) {
+    if (id.startsWith('demo-ancestor-')) continue;
+    const parents = family.parents.filter((edge) => edge.child === id && edge.type !== 'guardian');
+    expect(parents, `Parents of spouse ${id}`).toHaveLength(2);
+    for (const edge of parents)
+      expect(
+        family.parents.filter((ancestor) => ancestor.child === edge.parent),
+        `Grandparents of spouse ${id}`,
+      ).toHaveLength(2);
+  }
   expect(prepareImport(family, seedFamily(0), 'replace').people.length).toBe(family.people.length);
   for (const person of family.people.filter((p) => p.id.startsWith('demo-'))) {
     expect(person.biography).toContain('fiktif');
@@ -52,9 +62,49 @@ test('synthetic demo exercises both partners’ ancestors, long edges and compac
   }
   for (const row of rows.values()) {
     row.sort((a, b) => a - b);
-    for (let i = 1; i < row.length; i++)
+    for (let i = 1; i < row.length; i++) {
       expect(row[i] - row[i - 1]).toBeGreaterThanOrEqual(CARD_WIDTH - 0.001);
+    }
+    // A dense generation should not reserve tens of thousands of empty pixels.
+    if (row.length > 100) expect(row.at(-1)! - row[0] + CARD_WIDTH).toBeLessThan(45000);
   }
+  const horizontalTravel = graph.parents.reduce(
+    (total, edge) => total + Math.abs(positions.get(edge.parent)!.x - positions.get(edge.child)!.x),
+    0,
+  );
+  expect(horizontalTravel).toBeLessThan(1800000);
+  // Every ancestor unit remains directly over its actual offspring in the full
+  // 494-member layout. Overlapping spouse ancestry uses vertical tiers instead
+  // of moving children away to satisfy a per-row gap cap.
+  const units = new Map(family.people.map((person) => [person.id, person.id]));
+  const root = (id: string): string => (units.get(id) === id ? id : root(units.get(id)!));
+  for (const pair of family.partners) units.set(root(pair.b), root(pair.a));
+  const members = new Map<string, string[]>();
+  for (const person of family.people) {
+    const id = root(person.id),
+      ids = members.get(id) || [];
+    ids.push(person.id);
+    members.set(id, ids);
+  }
+  const centre = (id: string) => positions.get(id)!.x + CARD_WIDTH / 2;
+  const midpoint = (ids: string[]) =>
+    (Math.min(...ids.map(centre)) + Math.max(...ids.map(centre))) / 2;
+  for (const [id, ids] of members) {
+    const children = [
+      ...new Set(
+        family.parents
+          .filter((edge) => root(edge.parent) === id && edge.type !== 'guardian')
+          .map((edge) => edge.child),
+      ),
+    ];
+    if (children.length)
+      expect(
+        Math.abs(midpoint(ids) - midpoint(children)),
+        `Ancestor anchor ${id}`,
+      ).toBeLessThanOrEqual(172.001);
+  }
+  expect(midpoint(['adi', 'siti'])).toBeCloseTo(midpoint(['naufal', 'aisha']));
+  expect(Math.max(...[...positions.values()].map((point) => point.y))).toBeLessThan(20000);
   let longEdges = 0;
   for (const edge of graph.parents.filter((e) => e.type !== 'guardian')) {
     const source = positions.get(edge.parent)!,
@@ -62,12 +112,45 @@ test('synthetic demo exercises both partners’ ancestors, long edges and compac
     expect(target.y).toBeGreaterThan(source.y);
     if (target.y - (source.y + CARD_HEIGHT) > ROW_GAP) longEdges++;
     const route = routes.get(edge.id)!;
-    expect(route.centerY).toBeGreaterThan(target.y - ROW_GAP);
+    const previousRow = Math.max(...[...rows.keys()].filter((y) => y < target.y));
+    expect(route.centerY).toBeGreaterThan(previousRow + CARD_HEIGHT);
     expect(route.centerY).toBeLessThan(target.y);
     const column = route.detourX ?? source.x + CARD_WIDTH / 2;
     for (const point of positions.values())
       if (point.y > source.y && point.y < target.y)
         expect(column <= point.x || column >= point.x + CARD_WIDTH).toBe(true);
+  }
+  for (const y of rows.keys()) {
+    const buses = [
+      ...new Set(
+        [...routes.values()]
+          .filter((route) => {
+            const previousRow = Math.max(...[...rows.keys()].filter((row) => row < y));
+            return route.centerY > previousRow + CARD_HEIGHT && route.centerY < y;
+          })
+          .map((route) => route.centerY),
+      ),
+    ].sort((a, b) => a - b);
+    for (let i = 1; i < buses.length; i++)
+      expect(buses[i] - buses[i - 1]).toBeGreaterThanOrEqual(20);
+  }
+  const orderedRows = [...rows.keys()].sort((a, b) => a - b);
+  expect(orderedRows.some((y, i) => i > 0 && y - orderedRows[i - 1] - CARD_HEIGHT > ROW_GAP)).toBe(
+    true,
+  );
+  for (let i = 1; i < orderedRows.length; i++) {
+    const bottom = orderedRows[i - 1] + CARD_HEIGHT,
+      top = orderedRows[i];
+    const bends = [
+      ...new Set(
+        [...routes.values()]
+          .flatMap((route) => [route.centerY, route.departureY])
+          .filter((y): y is number => y !== undefined && y > bottom && y < top),
+      ),
+    ].sort((a, b) => a - b);
+    expect(top - bottom).toBeGreaterThanOrEqual(ROW_GAP);
+    for (let lane = 1; lane < bends.length; lane++)
+      expect(bends[lane] - bends[lane - 1]).toBeGreaterThanOrEqual(20);
   }
   expect(longEdges).toBeGreaterThan(0);
   expect(family.parents.filter((e) => e.child === 'adi')).toHaveLength(2);

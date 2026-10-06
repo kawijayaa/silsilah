@@ -21,9 +21,19 @@ Compose mounts source for hot reload and keeps dependencies, build output, and d
 
 ### Isolated synthetic family demo
 
-Run `npm run dev:demo` and open **http://localhost:3101**. This uses **356 entirely fictional members** across nine branches, illustrated synthetic portraits, five generated generations plus the existing deep ancestry example, cross-branch marriages, remarriage, adoption, guardianship, partial dates, death years, and long names. Both partners have their own ancestry, including unequal recorded depths, to reproduce difficult graph layouts.
+Run `npm run dev:demo` and open **http://localhost:3101**. This uses **hundreds of entirely fictional members** across nine branches, illustrated synthetic portraits, five generated generations plus the existing deep ancestry example, cross-branch marriages, remarriage, adoption, guardianship, partial dates, death years, and long names. Both partners have their own ancestry, including unequal recorded depths, to reproduce difficult graph layouts.
 
-Use `admin` / `admin12345` or `keluarga` / `keluarga123`. The command forces Supabase credentials to empty values, uses a separate session cookie and stores edits in `.data/synthetic-demo/`. Existing local data and hosted data are not read or overwritten. Restarting preserves demo edits. Production never seeds this fixture, even if the internal demo flag is accidentally set. Synthetic contact emails use the reserved `example.invalid` domain. No production data or external portrait service is used.
+Use `admin` / `admin12345` or `keluarga` / `keluarga123`. The command forces Supabase credentials to empty values, uses a separate session cookie and stores edits in `.data/synthetic-demo-v2/`. Existing local data and hosted data are not read or overwritten. Restarting preserves demo edits. Production never seeds this fixture, even if the internal demo flag is accidentally set. Synthetic contact emails use the reserved `example.invalid` domain. No production data or external portrait service is used.
+
+Every partnered member has parents and grandparents, except the explicitly recorded oldest boundary ancestors. This includes the original seed spouses, branch founders, and the remarried spouse. The updated fixture uses a new local directory so existing demo edits are preserved.
+
+For the same isolated fixture in Docker:
+
+```bash
+docker compose -f compose.yaml -f compose.demo.yaml up -d --build
+```
+
+Open **http://localhost:3000** with the demo credentials above. The overlay uses its own named data volume and disables hosted database access. Return to the normal configuration with `docker compose up -d`; both data volumes are retained.
 
 Run `npm run test:e2e:demo` to exercise the realistic fixture in a separate automated test store.
 
@@ -61,6 +71,8 @@ Approval applies only changed fields and increments the profile version. If the 
 - Search matches names, nicknames, partial names, and unordered name tokens across the whole family. Search is the single entry point for finding members.
 - Profiles include name, nickname, DOB, residence, education, occupation, photos, expertise, interests, and an optional biography. Dates display with full month names in the selected language, with DD/MM/YYYY entry and a calendar picker in the editor. Historical dates can be entered as MM/YYYY or YYYY. Storage and JSON import/export retain ISO dates (YYYY-MM-DD, YYYY-MM, or YYYY).
 - Relationship lookup provides a name, generation level, and highlighted path. Generation is genealogical position, independent of age.
+
+The graph starts with the current person’s family connections emphasized; every member remains available. The graph toolbar’s **Tampilkan semua garis** toggle switches between that family’s connections and all connections. **Cari hubungan → Cari kerabat** finds relatives from a reference member or living members within a chosen age difference (default five years). Searches cover the full family, regardless of graph filters, and results open profiles or centre that member in the graph. Graph cards show age, or age at death; partial dates show age ranges.
 
 All graph views use a fast deterministic layout that groups partners and family branches, including filtered views. React Flow renders cards near the viewport, and indexes avoid repeatedly scanning the whole dataset. Local checks include a 5,000-member fixture.
 
@@ -207,6 +219,12 @@ Children are centred on the midpoint of their parents using the actual child car
 
 Photo cropping uses an adaptation of [Sujjeee’s shadcn image cropper](https://github.com/sujjeee/shadcn-image-cropper) with react-image-crop, square selection handles, keyboard position/zoom controls, localized labels, discard confirmation and 600×600 WebP output. The profile editor shares the member-details photo URL and uses a shadcn avatar fallback for failed image loads.
 
-Member details show age, or age at death for deceased members. Partial dates produce age ranges; missing death dates do not produce a current age for deceased members. Graph cards include the death year when recorded. Detail photos are 144px, editor photos 160px, and graph portraits 56px. Graph spacing uses 24px between cards and 44px between generations, preserving couple adjacency and child centring.
+Member details show age, or age at death for deceased members. Partial dates produce age ranges; missing death dates do not produce a current age for deceased members. Graph cards include the death year when recorded. Detail photos are 144px, editor photos 160px, and graph portraits 56px. Graph cards are 320×200px, with unchanged name text and portrait sizes. Graph spacing uses 24px between cards and at least 120px between generations, expanding for crowded connections, preserving couple adjacency and child centring.
 
-Parental groups are balanced over both partners’ ancestry rather than following just one partner’s branch. Overlapping connections from different families use separate horizontal lanes and colors. Horizontal bends stay in the gap above the target row, including edges spanning multiple generations, so they do not cut through intermediate cards. Biological/adoptive/guardian semantics and highlighted relationship paths remain distinct.
+Rows compact unused subtree reservations before and after ancestry alignment. Leaf units use the normal 24px gap; unrelated parent units allow up to half a card of breathing room, and sibling branches retain up to two card widths for asymmetric descendants. This preserves partners and node order without carrying large empty forest reservations into the displayed graph. Parental groups are balanced over both partners’ ancestry rather than following just one partner’s branch. Ancestors with incomplete records sit as close above their children as the recorded relationships allow, instead of remaining at the top of the tree across empty generations. Detours minimize total horizontal travel and reuse clear columns when their vertical spans do not overlap. Overlapping connections from different families use horizontal lanes spaced 20px apart; each row gap reserves separate arrival and departure lanes with a consistent biological relationship color. Long connections also use separate departure lanes and detour trunks so unrelated families do not merge visually. Horizontal bends stay in the gap above the target row, including edges spanning multiple generations, so they do not cut through intermediate cards. Biological/adoptive/guardian semantics and highlighted relationship paths remain distinct.
+
+Full-tree placement anchors ancestor units over the midpoint of their actual children. Competing spouse ancestry uses additional vertical rows when staying on one row would require a large sideways displacement. Immediate descendant widths are reserved during alignment; the final pass never independently compacts the children away from their ancestors.
+
+### UI and performance audit
+
+See [UI_UX_AUDIT.md](UI_UX_AUDIT.md) for the findings, fixes, coverage and local performance measurements. Run `npx playwright test --config playwright.audit.config.ts` for the desktop/mobile and light/dark screenshot walkthrough using only the isolated fictional demo. Run browser suites sequentially; they share port 3100. Performance regression tests are included in `npm test`.

@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest';
-import { birthDateKey, layoutFullTree } from '../src/lib/graph-layout';
+import {
+  birthDateKey,
+  layoutFullTree,
+  CARD_WIDTH,
+  CARD_HEIGHT,
+  ROW_GAP,
+} from '../src/lib/graph-layout';
 import { seedFamily } from '../src/lib/seed';
 import { summary } from '../src/lib/types';
 import { Kinship } from '../src/lib/kinship';
@@ -178,4 +184,100 @@ it('balances both partners’ parent groups over the couple instead of stranding
   expect(Math.abs(bParents - centre('b'))).toBeLessThanOrEqual(172);
   expect(centre('b') - centre('a')).toBe(344);
   expect(positions.get('b-father')!.x - positions.get('a-mother')!.x).toBeGreaterThanOrEqual(344);
+});
+
+it('places a partner’s shallow ancestry directly above them rather than spanning empty generations', () => {
+  const data = graph(0);
+  const ids = ['ancestor', 'grandparent', 'parent', 'partner-a', 'partner-b', 'other-parent'];
+  data.people = ids.map((id, i) => ({ ...data.people[0], id, dob: `${1900 + i * 20}` }));
+  data.parents = [
+    { id: 'one', parent: 'ancestor', child: 'grandparent', type: 'biological' },
+    { id: 'two', parent: 'grandparent', child: 'parent', type: 'biological' },
+    { id: 'three', parent: 'parent', child: 'partner-a', type: 'biological' },
+    { id: 'four', parent: 'other-parent', child: 'partner-b', type: 'biological' },
+  ];
+  data.partners = [{ id: 'couple', a: 'partner-a', b: 'partner-b', former: false }];
+  const positions = layoutFullTree(data);
+  expect(positions.get('partner-a')!.y).toBe(positions.get('partner-b')!.y);
+  for (const edge of data.parents) {
+    expect(positions.get(edge.child)!.y - positions.get(edge.parent)!.y).toBe(
+      CARD_HEIGHT + ROW_GAP,
+    );
+  }
+  // The formerly top-row parent now has only the normal minimum generation gap to their child.
+  expect(positions.get('other-parent')!.y).toBe(positions.get('parent')!.y);
+});
+
+it('places wards below guardians when their recorded parents are outside the view', () => {
+  const data = graph(0);
+  data.people = ['guardian', 'ward'].map((id, index) => ({
+    ...data.people[0],
+    id,
+    dob: index ? '2014' : '1987',
+  }));
+  data.parents = [{ id: 'care', parent: 'guardian', child: 'ward', type: 'guardian' }];
+  data.partners = [];
+  const positions = layoutFullTree(data);
+  expect(positions.get('ward')!.y - positions.get('guardian')!.y).toBe(CARD_HEIGHT + ROW_GAP);
+});
+it('care relationships cannot flatten valid ancestry by introducing a placement cycle', () => {
+  const data = graph(0);
+  const before = layoutFullTree(data);
+  data.parents.push({ id: 'care-ancestor', parent: 'siti', child: 'hasan', type: 'guardian' });
+  const positions = layoutFullTree(data);
+  expect(positions.get('hasan')!.y).toBe(before.get('hasan')!.y);
+  expect(positions.get('hasan')!.y).toBeLessThan(positions.get('siti')!.y);
+});
+
+it('stacks competing spouse ancestry vertically instead of displacing their descendants', () => {
+  const data = graph(0);
+  const ids = ['a', 'b', 'child'];
+  const ancestors = ['a-father', 'a-mother', 'b-father', 'b-mother'];
+  const grandparents = ancestors.flatMap((id) => [`${id}-father`, `${id}-mother`]);
+  data.people = [...ids, ...ancestors, ...grandparents].map((id, index) => ({
+    ...data.people[0],
+    id,
+    dob: `${1900 + index}`,
+  }));
+  data.partners = [
+    { id: 'ab', a: 'a', b: 'b', former: false },
+    ...['a', 'b', ...ancestors].map((id) => ({
+      id,
+      a: `${id}-father`,
+      b: `${id}-mother`,
+      former: false,
+    })),
+  ];
+  data.parents = [
+    ...['a', 'b'].map((parent) => ({
+      id: `${parent}-child`,
+      parent,
+      child: 'child',
+      type: 'biological' as const,
+    })),
+    ...['a', 'b', ...ancestors].flatMap((child) =>
+      ['father', 'mother'].map((suffix) => ({
+        id: `${child}-${suffix}`,
+        parent: `${child}-${suffix}`,
+        child,
+        type: 'biological' as const,
+      })),
+    ),
+  ];
+  const positions = layoutFullTree(data),
+    centre = (id: string) => positions.get(id)!.x + CARD_WIDTH / 2;
+  for (const child of ['a', 'b', ...ancestors]) {
+    const midpoint = (centre(`${child}-father`) + centre(`${child}-mother`)) / 2;
+    expect(Math.abs(midpoint - centre(child))).toBeLessThanOrEqual(172.001);
+    expect(positions.get(`${child}-father`)!.y).toBeLessThan(positions.get(child)!.y);
+  }
+  const rows = new Set(grandparents.map((id) => positions.get(id)!.y));
+  expect(rows.size).toBeGreaterThan(1);
+  for (const a of data.people)
+    for (const b of data.people) {
+      if (a.id === b.id) continue;
+      const ap = positions.get(a.id)!,
+        bp = positions.get(b.id)!;
+      if (ap.y === bp.y) expect(Math.abs(ap.x - bp.x)).toBeGreaterThanOrEqual(CARD_WIDTH);
+    }
 });

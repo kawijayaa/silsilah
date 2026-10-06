@@ -107,7 +107,7 @@ test('collapsed navigation retains branding, settings alone is active, roles tra
   });
   await page.goto('/');
   await expect(page.locator('.account small')).toHaveText('Keluarga');
-  const depth = await page.locator('.depth-select').boundingBox();
+  const depth = await page.locator('.depth-select:not(.branch-select)').boundingBox();
   const reference = await page.locator('.reference-select').boundingBox();
   expect(depth!.width).toBeCloseTo(reference!.width, 0);
   await page.getByRole('button', { name: 'Pengaturan', exact: true }).click();
@@ -128,7 +128,7 @@ test('collapsed navigation retains branding, settings alone is active, roles tra
   await page.getByRole('button', { name: 'Show navigation', exact: true }).click();
   await expect(page.locator('.sidebar')).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  const mobileDepth = await page.locator('.depth-select').boundingBox();
+  const mobileDepth = await page.locator('.depth-select:not(.branch-select)').boundingBox();
   const mobileReference = await page.locator('.reference-select').boundingBox();
   expect(mobileDepth!.width).toBeCloseTo(mobileReference!.width, 0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

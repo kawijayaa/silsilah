@@ -193,6 +193,29 @@ export function demoFamily(): Family {
   parent('rizky', ward.id);
   parent('dewi', ward.id);
   parent('siti', ward.id, 'guardian');
+  // Every partnered member has their own ancestry, including the original seed
+  // spouses and a new spouse after remarriage. Stop at explicitly named boundary
+  // ancestors: a finite fixture cannot give parents to every ancestor forever.
+  const partneredIds = new Set(family.partners.flatMap((link) => [link.a, link.b]));
+  for (const personId of [...partneredIds].sort()) {
+    if (family.parents.some((link) => link.child === personId && link.type !== 'guardian'))
+      continue;
+    const person = family.people.find((member) => member.id === personId)!;
+    const year = Number(person.dob.slice(0, 4)) || 1880;
+    const surname = person.name.split(' ').at(-1)!;
+    const addAncestors = (child: string, born: number, depth: number) => {
+      const father = add(`demo-ancestor-${serial}-father`, 'male', born - 29, surname, serial++);
+      const mother = add(`demo-ancestor-${serial}-mother`, 'female', born - 26, surname, serial++);
+      pair(father.id, mother.id);
+      parent(father.id, child);
+      parent(mother.id, child);
+      if (depth > 1) {
+        addAncestors(father.id, born - 29, depth - 1);
+        addAncestors(mother.id, born - 26, depth - 1);
+      }
+    };
+    addAncestors(personId, year, 2);
+  }
   const longName = family.people.find((p) => p.id === generations[4][0][0])!;
   longName.name = 'Muhammad Arya Pradipta Kusumawardana Suryadinata Prawiranegara';
   longName.nicknames = ['Arya', 'Pradipta', 'Mas Arya'];

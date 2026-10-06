@@ -11,11 +11,13 @@ export default function PhotoStorageManager({ onRefresh }: { onRefresh: () => vo
   const [status, setStatus] = useState<Status>(),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  const [retry, setRetry] = useState(0);
   const stopped = useRef(false);
   const mounted = useRef(false);
   useEffect(() => {
     stopped.current = false;
     mounted.current = true;
+    setError('');
     api<Status>('/api/photos/migrate')
       .then((result) => {
         if (mounted.current) setStatus(result);
@@ -27,7 +29,7 @@ export default function PhotoStorageManager({ onRefresh }: { onRefresh: () => vo
       stopped.current = true;
       mounted.current = false;
     };
-  }, []);
+  }, [retry]);
   async function migrate() {
     stopped.current = false;
     setBusy(true);
@@ -91,6 +93,15 @@ export default function PhotoStorageManager({ onRefresh }: { onRefresh: () => vo
       {error && (
         <p className="error" role="alert">
           {t(error)}
+          {!status && (
+            <Button
+              variant="outline"
+              className="button secondary"
+              onClick={() => setRetry((value) => value + 1)}
+            >
+              {t('Coba lagi')}
+            </Button>
+          )}
         </p>
       )}
     </Card>

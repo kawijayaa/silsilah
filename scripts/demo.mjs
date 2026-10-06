@@ -24,7 +24,7 @@ const child = spawn(
       NODE_ENV: 'development',
       DEMO_MODE: 'true',
       SILSILAH_SYNTHETIC_DEMO: 'true',
-      SILSILAH_DATA_DIR: fileURLToPath(new URL('../.data/synthetic-demo/', import.meta.url)),
+      SILSILAH_DATA_DIR: fileURLToPath(new URL('../.data/synthetic-demo-v2/', import.meta.url)),
       SUPABASE_URL: '',
       SUPABASE_SERVICE_ROLE_KEY: '',
       NETLIFY: '',

@@ -63,6 +63,8 @@ export function Avatar({
   person: Pick<Summary, 'id' | 'name' | 'hasPhoto' | 'version' | 'photoRef'>;
   size?: 'small' | 'normal' | 'large';
 }) {
+  const [failedPhoto, setFailedPhoto] = useState('');
+  const photoKey = `${person.id}:${person.photoRef || person.version}:${size}`;
   const initials = person.name
       .split(' ')
       .slice(0, 2)
@@ -71,12 +73,12 @@ export function Avatar({
     color = [...person.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 5;
   return (
     <span className={`avatar ${size} avatar-${color}`}>
-      {person.hasPhoto ? (
+      {person.hasPhoto && failedPhoto !== photoKey ? (
         <img
           alt=""
-          key={`${person.id}:${person.photoRef || person.version}:${size}`}
+          key={photoKey}
           onLoad={(e) => e.currentTarget.classList.add('loaded')}
-          onError={(e) => e.currentTarget.classList.add('loaded')}
+          onError={() => setFailedPhoto(photoKey)}
           src={
             person.photoRef
               ? photoSource(person.photoRef, size === 'large' ? 'profile' : 'thumbnail')
@@ -118,7 +120,10 @@ export function Modal({
         aria-describedby={undefined}
         className={`modal shadcn-dialog ${wide ? 'wide' : ''}`}
         onEscapeKeyDown={(event) => {
-          if (busy) event.preventDefault();
+          const openSearch =
+            event.target instanceof Element &&
+            event.target.closest('.person-picker')?.querySelector('[role="listbox"]');
+          if (busy || openSearch) event.preventDefault();
         }}
         onFocusOutside={(event) => event.preventDefault()}
         onPointerDownOutside={(event) => {
@@ -191,9 +196,13 @@ export function PersonPicker({
       return;
     }
     setBusy(true);
+    setResults([]);
+    setTotal(0);
+    const controller = new AbortController();
     const timer = setTimeout(() => {
       api<{ people: Summary[]; total: number }>(
         `/api/family?kind=search&q=${encodeURIComponent(query)}`,
+        { signal: controller.signal },
       )
         .then((r) => {
           if (seq.current === n) {
@@ -209,7 +218,10 @@ export function PersonPicker({
           }
         });
     }, 180);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [query]);
   const choose = (p: Summary) => {
     onSelect(p);
@@ -232,26 +244,33 @@ export function PersonPicker({
           aria-expanded={open && !!query.trim()}
           aria-controls={listId}
           aria-autocomplete="list"
-          aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+          aria-activedescendant={
+            open && !busy && active >= 0 && active < results.length
+              ? `${listId}-${active}`
+              : undefined
+          }
           onFocus={() => setOpen(true)}
           onChange={(e) => {
             setQuery(e.target.value);
             setOpen(true);
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') {
+            if (e.key === 'Escape' && open && query.trim()) {
+              e.preventDefault();
+              e.stopPropagation();
               setOpen(false);
               return;
             }
             if (e.key === 'ArrowDown') {
               e.preventDefault();
+              setOpen(true);
               setActive((i) => Math.min(i + 1, results.length - 1));
             }
             if (e.key === 'ArrowUp') {
               e.preventDefault();
               setActive((i) => Math.max(i - 1, 0));
             }
-            if (e.key === 'Enter' && results.length && !busy) {
+            if (e.key === 'Enter' && open && results.length && !busy) {
               e.preventDefault();
               choose(results[Math.max(0, active)]);
             }
@@ -288,7 +307,9 @@ export function PersonPicker({
                 : t(`${total} anggota ditemukan`)}
           </div>
           {error ? (
-            <p className="error">{error}</p>
+            <p className="error" role="alert">
+              {error}
+            </p>
           ) : !busy && !results.length ? (
             <p className="empty-small">{t('Coba nama lain atau nama panggilan.')}</p>
           ) : (

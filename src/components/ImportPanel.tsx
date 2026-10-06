@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { confirmAction } from './Confirmation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Upload, Check } from 'lucide-react';
 import { api, Field, downloadJson } from './shared';
 import { beginActivity } from './activity';
@@ -26,6 +26,8 @@ export default function ImportPanel({
   notify: (s: string) => void;
 }) {
   const { t } = usePreferences();
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [data, setData] = useState<unknown>(null),
     [preview, setPreview] = useState<Preview | null>(null),
     [mode, setMode] = useState('merge'),
@@ -121,8 +123,9 @@ export default function ImportPanel({
           aria-busy={busy}
           disabled={busy}
           onChange={async (e) => {
+            const nextMode = e.currentTarget.value;
             if (data && !(await confirmDiscard())) return;
-            setMode(e.target.value);
+            setMode(nextMode);
             setPreview(null);
           }}
         >
@@ -141,7 +144,7 @@ export default function ImportPanel({
           className="localized-file-input"
           type="file"
           accept=".json,application/json"
-          disabled={!writable || busy}
+          disabled={!ready || !writable || busy}
           onChange={(e) => read(e.target.files?.[0])}
         />
         <span className="localized-file-display">

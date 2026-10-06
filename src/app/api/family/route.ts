@@ -1,3 +1,5 @@
+import { memberAge } from '@/lib/dates';
+import { findRelatives, relativeKinds, type RelativeKind } from '@/lib/relative-search';
 import { familyMeta } from '@/lib/family-meta';
 import { timed, withRequestData } from '@/lib/request-data';
 import { cachedGraph } from '@/lib/graph-cache';
@@ -30,6 +32,32 @@ export const GET = withRequestData(async (req: NextRequest) => {
         offset,
         revision: f.revision,
       });
+    }
+    if (kind === 'relatives') {
+      const reference = q.get('ref') || session.personId || '',
+        filter = q.get('filter') || 'cousins';
+      if (!Object.hasOwn(relativeKinds, filter)) throw new HttpError(400, 'Pilih jenis hubungan.');
+      if (!byId.has(reference)) throw new HttpError(404, 'Anggota tidak ditemukan.');
+      const years = Number(q.get('years') || 5),
+        offset = Number(q.get('offset') || 0);
+      if (
+        !Number.isInteger(years) ||
+        years < 0 ||
+        years > 30 ||
+        !Number.isInteger(offset) ||
+        offset < 0 ||
+        offset > 100000
+      )
+        throw new HttpError(400, 'Rentang pencarian tidak valid.');
+      if (
+        filter === 'age' &&
+        (byId.get(reference)!.deceased || !memberAge(byId.get(reference)!.dob))
+      )
+        throw new HttpError(
+          400,
+          'Pilih anggota hidup dengan tanggal lahir untuk mencari usia sebaya.',
+        );
+      return json(findRelatives(f, reference, filter as RelativeKind, years, offset));
     }
     if (kind === 'profile') {
       const p = active.find((p) => p.id === q.get('id'));

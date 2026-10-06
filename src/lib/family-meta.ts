@@ -1,4 +1,4 @@
-import { summary, type Family, type Session } from './types';
+import { summary, type Family, type Session, type Person } from './types';
 import { storageLabel, writable } from './store';
 
 export function familyMeta(
@@ -7,38 +7,42 @@ export function familyMeta(
   reference?: string | null,
   focus?: string | null,
 ) {
+  // Count each membership once instead of scanning every member for every branch.
+  const byId = new Map(f.people.map((person) => [person.id, person]));
   const active = f.people.filter((p) => !p.archived);
+  const counts = new Map<string, number>();
+  const starts = new Map<string, Person>();
+  for (const person of active)
+    for (const id of person.branchIds || []) {
+      counts.set(id, (counts.get(id) || 0) + 1);
+      if (!starts.has(id)) starts.set(id, person);
+    }
+  const activeSummary = (id?: string | null) => {
+    const person = id ? byId.get(id) : undefined;
+    return person && !person.archived ? summary(person) : null;
+  };
   return {
     branches: (f.branches || []).map((branch) => ({
       ...branch,
-      startingPerson: active.find((person) => person.branchIds?.includes(branch.id))
-        ? summary(active.find((person) => person.branchIds?.includes(branch.id))!)
-        : null,
+      startingPerson: starts.has(branch.id) ? summary(starts.get(branch.id)!) : null,
       founders: branch.founderIds
-        .map((id) => f.people.find((person) => person.id === id))
-        .filter((person) => !!person)
+        .map((id) => byId.get(id))
+        .filter((person): person is Person => !!person)
         .map(summary),
-      count: active.filter((person) => person.branchIds?.includes(branch.id)).length,
+      count: counts.get(branch.id) || 0,
     })),
     count: active.length,
-    archived: f.people.filter((p) => p.archived).length,
+    archived: f.people.length - active.length,
     revision: f.revision,
     role: session.role,
     writable: writable(),
     storage: storageLabel(),
-    startingPerson: active.length
-      ? summary(
-          active.find((p) => p.id === session.personId) ||
-            active.find((p) => p.id === 'siti') ||
-            active[0],
-        )
-      : null,
-    referencePerson: active.find((p) => p.id === reference)
-      ? summary(active.find((p) => p.id === reference)!)
-      : null,
-    focusPerson: active.find((p) => p.id === focus)
-      ? summary(active.find((p) => p.id === focus)!)
-      : null,
+    startingPerson:
+      activeSummary(session.personId) ||
+      activeSummary('siti') ||
+      (active.length ? summary(active[0]) : null),
+    referencePerson: activeSummary(reference),
+    focusPerson: activeSummary(focus),
     pendingRequests:
       session.role === 'admin'
         ? (f.profileRequests || []).filter((request) => request.status === 'pending').length

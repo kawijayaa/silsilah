@@ -9,7 +9,7 @@ if [ -f "$stamp_file" ]; then
   installed_hash="$(cat "$stamp_file")"
 fi
 
-if [ "$dependency_hash" != "$installed_hash" ] || [ ! -d node_modules/next ] || [ ! -d node_modules/@tailwindcss/postcss ]; then
+if [ "$dependency_hash" != "$installed_hash" ] || [ ! -d node_modules/next ] || [ ! -d node_modules/@tailwindcss/postcss ] || [ ! -f node_modules/react-image-crop/dist/ReactCrop.css ]; then
   echo 'Updating development dependencies from package-lock.json…'
   npm ci --include=dev
   # Turbopack can retain failed module resolution across dependency updates.

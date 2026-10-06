@@ -1,4 +1,6 @@
 'use client';
+import { memberAge } from '@/lib/dates';
+import { graphFamily } from '@/lib/graph-family';
 import { parentRoutes } from '@/lib/parent-routes';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -45,6 +47,7 @@ type CardData = GraphPerson &
   };
 const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>) {
   const { t } = usePreferences();
+  const age = memberAge(data.dob, data.deceased, data.dod);
 
   return (
     <div
@@ -92,6 +95,12 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
           {data.dob ? data.dob.slice(0, 4) : t('Tahun belum dicatat')}
           {data.deceased && data.dod ? ` – ${data.dod.slice(0, 4)}` : ''}
           {data.deceased ? t(' · Alm.') : ''}
+          {age && (
+            <small className="member-age">
+              {data.deceased ? `${t('Usia saat meninggal')}: ` : ''}
+              {t(`${age.min === age.max ? age.min : `${age.min}–${age.max}`} tahun`)}
+            </small>
+          )}
         </span>
         <Badge
           variant="secondary"
@@ -107,7 +116,8 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
 });
 const nodeTypes = { member: MemberCard };
 function ParentEdge(props: EdgeProps) {
-  const route = props.data?.route as { centerY: number; detourX?: number } | undefined;
+  const route = props.data?.route as
+    { centerY: number; detourX?: number; departureY?: number } | undefined;
   const [normal, labelX, labelY] = getSmoothStepPath({
     ...props,
     offset: 8,
@@ -116,7 +126,7 @@ function ParentEdge(props: EdgeProps) {
   });
   const detour = route?.detourX !== undefined && props.targetY > props.sourceY + 16;
   const path = detour
-    ? `M ${props.sourceX} ${props.sourceY} V ${props.sourceY + 8} H ${route.detourX} V ${route.centerY} H ${props.targetX} V ${props.targetY}`
+    ? `M ${props.sourceX} ${props.sourceY} V ${route.departureY ?? props.sourceY + 8} H ${route.detourX} V ${route.centerY} H ${props.targetX} V ${props.targetY}`
     : normal;
   return (
     <BaseEdge
@@ -139,9 +149,11 @@ function Graph({
   reference,
   focus,
   centerRequest,
+  compactFamily = false,
   selected,
   path,
   onSelect,
+  showAllConnections,
   onLink,
   loading = false,
 }: {
@@ -150,16 +162,20 @@ function Graph({
   reference: string;
   focus: string;
   centerRequest: number;
+  compactFamily?: boolean;
   selected: string | null;
   path: string[];
   onLink?: (a: string, b: string) => void;
   onSelect: (id: string) => void;
+  showAllConnections: boolean;
 }) {
   const { t, locale, dark } = usePreferences();
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<CardData>>([]);
+  const [layoutVersion, setLayoutVersion] = useState(0);
   const [layoutBusy, setLayoutBusy] = useState(false),
     [layoutError, setLayoutError] = useState('');
+  const family = useMemo(() => graphFamily(graph, focus), [graph, focus]);
   const flow = useReactFlow();
   const canvasWidth = useStore((state) => state.width);
   const canvasHeight = useStore((state) => state.height);
@@ -259,6 +275,10 @@ function Graph({
         ),
         type: 'parent',
         data: { route: routes.get(e.id) },
+        hidden:
+          !showAllConnections &&
+          !family.edgeIds.has(e.id) &&
+          !(path.includes(e.parent) && path.includes(e.child)),
         style: {
           stroke:
             path.includes(e.parent) && path.includes(e.child)
@@ -267,8 +287,17 @@ function Graph({
                 ? '#9776a6'
                 : e.type === 'guardian'
                   ? '#9ca6a0'
-                  : routes.get(e.id)?.color || '#8fa99c',
-          strokeWidth: path.includes(e.parent) && path.includes(e.child) ? 3 : 1.5,
+                  : family.edgeIds.has(e.id) && !showAllConnections
+                    ? dark
+                      ? '#afcabb'
+                      : '#496f59'
+                    : '#8fa99c',
+          strokeWidth:
+            path.includes(e.parent) && path.includes(e.child)
+              ? 3
+              : family.edgeIds.has(e.id) && !showAllConnections
+                ? 2.5
+                : 1.5,
           strokeDasharray:
             e.type === 'adoptive' ? '5 4' : e.type === 'guardian' ? '2 4' : undefined,
         },
@@ -281,18 +310,40 @@ function Graph({
         target: e.b,
         ariaLabel: t(`Hubungan pasangan: ${names.get(e.a)} dan ${names.get(e.b)}`),
         type: 'straight',
+        hidden:
+          !showAllConnections &&
+          !family.edgeIds.has(e.id) &&
+          !(path.includes(e.a) && path.includes(e.b)),
         sourceHandle: leftPartner(e.a, e.b) ? 'partner-right-out' : 'partner-left-out',
         targetHandle: leftPartner(e.a, e.b) ? 'partner-left-in' : 'partner-right-in',
-        style: { stroke: '#c8ac8d', strokeWidth: 1.5, strokeDasharray: '6 5' },
+        style: {
+          stroke: dark ? '#d4b795' : '#987047',
+          strokeWidth: family.edgeIds.has(e.id) && !showAllConnections ? 2.5 : 1.5,
+          strokeDasharray: '6 5',
+        },
         label: e.former ? t('Mantan pasangan') : undefined,
       })),
     ],
-    [graph.parents, graph.partners, names, birthDates, path, t, dark, routes, nodePositions],
+    [
+      graph.parents,
+      graph.partners,
+      names,
+      birthDates,
+      path,
+      t,
+      dark,
+      routes,
+      nodePositions,
+      family,
+      showAllConnections,
+    ],
   );
   useEffect(() => {
     let cancelled = false;
     setLayoutBusy(true);
     setLayoutError('');
+    // Geometry depends on family data, not connection visibility. Reserve all
+    // routing lanes once so showing a connection never rebuilds/moves the tree.
     const layout = Promise.resolve(layoutFullTree(graph));
     layout
       .then((rawPositions: Map<string, Point>) => {
@@ -348,17 +399,7 @@ function Graph({
           })),
         );
         setLayoutBusy(false);
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            const point = positions.get(latest.current.focus);
-            if (point)
-              flow.setCenter(point.x + CARD_WIDTH / 2, point.y + CARD_HEIGHT / 2, {
-                zoom: 1,
-                duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250,
-              });
-            else flow.fitView({ padding: 0.14, maxZoom: 0.9 });
-          }),
-        );
+        setLayoutVersion((version) => version + 1);
       })
       .catch(() => {
         if (!cancelled) {
@@ -397,6 +438,22 @@ function Graph({
     if (layoutBusy) return;
     const frame = requestAnimationFrame(() => {
       const node = flow.getNode(focus);
+      const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250;
+      if (compactFamily && canvasWidth > 680 && nodes.length) {
+        const viewport = getViewportForBounds(
+          flow.getNodesBounds(nodes),
+          canvasWidth - 24,
+          canvasHeight,
+          0.00001,
+          1,
+          0.06,
+        );
+        // Fit a small family together, but never make a large family's text tiny.
+        if (viewport.zoom >= 0.8) {
+          flow.setViewport(viewport, { duration });
+          return;
+        }
+      }
       if (node)
         flow.setCenter(node.position.x + CARD_WIDTH / 2, node.position.y + CARD_HEIGHT / 2, {
           zoom: 1,
@@ -404,12 +461,22 @@ function Graph({
         });
     });
     return () => cancelAnimationFrame(frame);
-  }, [focus, centerRequest, layoutBusy, flow, canvasWidth, canvasHeight]);
+  }, [
+    focus,
+    centerRequest,
+    layoutBusy,
+    layoutVersion,
+    flow,
+    canvasWidth,
+    canvasHeight,
+    compactFamily,
+  ]);
   return (
     <div
       ref={canvas}
       className={`graph-area ${connector ? 'relation-dragging' : ''}`}
       data-target={focus}
+      data-layout-version={layoutVersion}
     >
       {connector && (
         <svg className="relation-connector" aria-hidden="true">

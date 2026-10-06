@@ -5,6 +5,7 @@ import { format, parseISO } from 'date-fns';
 import { id as indonesian, enUS } from 'date-fns/locale';
 import { formatDate, parseDateInput } from '@/lib/dates';
 import { usePreferences } from './Preferences';
+import { useProgress } from './progress';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -23,6 +24,9 @@ export default function DateField({
   const fieldId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(formatDate(value));
+  // Invalid/incomplete typing is still progress, even before a valid date can
+  // be committed to the parent form.
+  useProgress(text !== formatDate(value));
   const [open, setOpen] = useState(false);
   const dateFor = (v: string) =>
     v ? parseISO(v.length === 4 ? `${v}-01-01` : v.length === 7 ? `${v}-01` : v) : new Date();

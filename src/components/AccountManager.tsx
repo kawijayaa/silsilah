@@ -28,6 +28,7 @@ export default function AccountManager({
   useEffect(() => {
     let stale = false;
     setLoading(true);
+    setError('');
     api<{ accounts: PublicAccount[] }>('/api/accounts')
       .then((result) => {
         if (!stale) setAccounts(result.accounts);
@@ -62,6 +63,13 @@ export default function AccountManager({
       {error && (
         <p className="error" role="alert">
           {error}
+          <Button
+            variant="outline"
+            className="button secondary"
+            onClick={() => setRevision((value) => value + 1)}
+          >
+            {t('Coba lagi')}
+          </Button>
         </p>
       )}
       {loading && (
@@ -86,7 +94,7 @@ export default function AccountManager({
               <Button
                 variant="ghost"
                 className="icon-button"
-                disabled={!writable}
+                disabled={!writable || loading}
                 aria-label={t(`Edit akun ${account.username}`)}
                 onClick={() => setEditing(account)}
               >
@@ -128,14 +136,29 @@ function AccountEditor({
     [memberTouched, setMemberTouched] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
+  const [memberBusy, setMemberBusy] = useState(!!account?.member_id);
   useEffect(() => {
-    if (account?.member_id)
-      api<{ person: Summary }>(
-        '/api/family?kind=profile&id=' + encodeURIComponent(account.member_id),
-      )
-        .then((result) => setMember(result.person))
-        .catch(() => {});
-  }, [account?.member_id]);
+    if (!account?.member_id || memberTouched) {
+      setMemberBusy(false);
+      return;
+    }
+    const controller = new AbortController();
+    setMemberBusy(true);
+    api<{ person: Summary }>(
+      '/api/family?kind=profile&id=' + encodeURIComponent(account.member_id),
+      { signal: controller.signal },
+    )
+      .then((result) => {
+        if (!controller.signal.aborted) setMember(result.person);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setMemberBusy(false);
+      });
+    return () => controller.abort();
+  }, [account?.member_id, memberTouched]);
   useProgress(
     username !== (account?.username || '') ||
       !!password ||
@@ -158,7 +181,9 @@ function AccountEditor({
           password: password || undefined,
           role,
           active,
-          memberId: member?.id || null,
+          // Omit an untouched assignment so the API preserves it, including an
+          // archived member whose profile can no longer be loaded.
+          memberId: memberTouched ? member?.id || null : undefined,
         }),
       });
       onSaved();
@@ -211,9 +236,12 @@ function AccountEditor({
             }}
           />
         </div>
-        {member && (
+        {memberBusy && (
+          <Skeleton className="h-12 w-full" role="status" aria-label={t('Memuat profil…')} />
+        )}
+        {(member || (!memberBusy && !memberTouched && account?.member_id)) && (
           <div className="selected-account-member">
-            <strong>{member.name}</strong>
+            <strong>{member?.name || t('Profil tidak tersedia')}</strong>
             <Button
               variant="ghost"
               type="button"
@@ -221,6 +249,7 @@ function AccountEditor({
               onClick={() => {
                 setMemberTouched(true);
                 setMember(null);
+                setError('');
               }}
             >
               {t('Hapus')}
