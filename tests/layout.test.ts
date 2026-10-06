@@ -281,3 +281,67 @@ it('stacks competing spouse ancestry vertically instead of displacing their desc
       if (ap.y === bp.y) expect(Math.abs(ap.x - bp.x)).toBeGreaterThanOrEqual(CARD_WIDTH);
     }
 });
+
+it('keeps married siblings in one ordered cohort despite their spouses’ separate ancestries', () => {
+  const data = graph(0);
+  const siblings = ['older', 'middle', 'younger'];
+  const ids = [
+    'father',
+    'mother',
+    ...siblings,
+    ...siblings.flatMap((id) => [`${id}-spouse`, `${id}-inlaw-a`, `${id}-inlaw-b`, `${id}-child`]),
+    'other',
+    'other-parent',
+    'other-child',
+  ];
+  data.people = ids.map((id, index) => ({ ...data.people[0], id, dob: `${1900 + index}` }));
+  data.partners = [
+    { id: 'parents', a: 'father', b: 'mother', former: false },
+    ...siblings.flatMap((id) => [
+      { id: `${id}-couple`, a: `${id}-spouse`, b: id, former: false },
+      { id: `${id}-inlaws`, a: `${id}-inlaw-a`, b: `${id}-inlaw-b`, former: false },
+    ]),
+  ];
+  // Spouse ancestry appears first, as it can after importing JSON or editing a family.
+  data.parents = [
+    ...siblings.flatMap((id) =>
+      ['a', 'b'].map((suffix) => ({
+        id: `${id}-${suffix}`,
+        parent: `${id}-inlaw-${suffix}`,
+        child: `${id}-spouse`,
+        type: 'biological' as const,
+      })),
+    ),
+    ...siblings.flatMap((child) =>
+      ['father', 'mother'].map((parent) => ({
+        id: `${parent}-${child}`,
+        parent,
+        child,
+        type: 'biological' as const,
+      })),
+    ),
+    ...siblings.map((parent) => ({
+      id: `${parent}-child`,
+      parent,
+      child: `${parent}-child`,
+      type: 'biological' as const,
+    })),
+    { id: 'other-parent', parent: 'other-parent', child: 'other', type: 'biological' as const },
+    { id: 'other-child', parent: 'other', child: 'other-child', type: 'biological' as const },
+  ];
+  const positions = layoutFullTree(data);
+  const siblingY = positions.get('older')!.y;
+  for (const sibling of siblings) {
+    expect(positions.get(sibling)!.y).toBe(siblingY);
+    expect(positions.get(`${sibling}-spouse`)!.y).toBe(siblingY);
+    expect(Math.abs(positions.get(sibling)!.x - positions.get(`${sibling}-spouse`)!.x)).toBe(344);
+  }
+  const orderedRow = data.people
+    .filter((person) => positions.get(person.id)!.y === siblingY)
+    .sort((a, b) => positions.get(a.id)!.x - positions.get(b.id)!.x)
+    .map((person) => person.id);
+  const familyIds = siblings.flatMap((id) => [id, `${id}-spouse`]);
+  const start = orderedRow.findIndex((id) => familyIds.includes(id));
+  expect(orderedRow.slice(start, start + familyIds.length)).toEqual(familyIds);
+  expect(layoutFullTree({ ...data, parents: [...data.parents].reverse() })).toEqual(positions);
+});

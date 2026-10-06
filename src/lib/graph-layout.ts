@@ -138,6 +138,38 @@ export function layoutFullTree(
       .map((id, index) => [id, index]),
   );
   const compareGroups = (a: string, b: string) => groupOrder.get(a)! - groupOrder.get(b)!;
+  // A couple can belong to either spouse's birth family. Prefer the parent
+  // family with more sibling units so marriage does not split that sibling set.
+  const parentCandidates = new Map<string, Set<string>>();
+  for (const link of lineage) {
+    const child = groupOf(link.child),
+      parent = groupOf(link.parent);
+    const candidates = parentCandidates.get(child) || new Set<string>();
+    candidates.add(parent);
+    parentCandidates.set(child, candidates);
+  }
+  const siblingCounts = new Map<string, number>();
+  for (const candidates of parentCandidates.values())
+    for (const parent of candidates)
+      siblingCounts.set(parent, (siblingCounts.get(parent) || 0) + 1);
+  for (const [child, candidates] of parentCandidates)
+    primaryParent.set(
+      child,
+      [...candidates].sort(
+        (a, b) => siblingCounts.get(b)! - siblingCounts.get(a)! || compareGroups(a, b),
+      )[0],
+    );
+  const siblingCohorts = (ids: string[]) => {
+    const cohorts = new Map<string, string[]>();
+    for (const id of ids) {
+      const owner = primaryParent.get(id) || id;
+      const members = cohorts.get(owner) || [];
+      members.push(id);
+      cohorts.set(owner, members);
+    }
+    for (const members of cohorts.values()) members.sort(compareGroups);
+    return cohorts;
+  };
   // A remarried member sits between former/current partners when the partnership
   // component is a path. Sorting every spouse by DOB alone can hide a connection
   // behind the intervening person's card.
@@ -300,13 +332,7 @@ export function layoutFullTree(
     // A sibling block is centred on its ancestors as a whole. Spouses remain
     // adjacent; only actual child centres determine the family anchor.
     for (const y of orderedRows) {
-      const cohorts = new Map<string, string[]>();
-      for (const id of rows.get(y)!) {
-        const owner = primaryParent.get(id) || id,
-          ids = cohorts.get(owner) || [];
-        ids.push(id);
-        cohorts.set(owner, ids);
-      }
+      const cohorts = siblingCohorts(rows.get(y)!);
       const blocks = [...cohorts]
         .map(([owner, ids]) => {
           ids.sort(compareGroups);
@@ -352,44 +378,86 @@ export function layoutFullTree(
   // own band, so every parent remains above every child.
   const tierRows = new Map<number, string[][]>();
   for (const y of [...orderedRows].reverse()) {
-    const blocks = rows
-      .get(y)!
-      .map((id) => {
-        const centres = [...(childIdsByGroup.get(id) || [])].map(
-          (child) => positions.get(child)!.x + CARD_WIDTH / 2,
-        );
-        const desired = centres.length
+    // Move/tier whole sibling cohorts; separating their couple units here
+    // used to undo the sibling grouping from the earlier alignment sweeps.
+    const desiredByGroup = new Map<string, number>();
+    for (const id of rows.get(y)!) {
+      const centres = [...(childIdsByGroup.get(id) || [])].map(
+        (child) => positions.get(child)!.x + CARD_WIDTH / 2,
+      );
+      desiredByGroup.set(
+        id,
+        centres.length
           ? (Math.min(...centres) + Math.max(...centres)) / 2 - unitWidth(id) / 2
-          : leftOf(id);
-        return { id, desired };
+          : leftOf(id),
+      );
+    }
+    const blocks = [...siblingCohorts(rows.get(y)!).values()]
+      .map((ids) => {
+        // Follow descendant anchors when their branches already occupy a row;
+        // DOB remains the tie-breaker and the order for siblings without children.
+        ids.sort((a, b) => desiredByGroup.get(a)! - desiredByGroup.get(b)! || compareGroups(a, b));
+        place(
+          ids.map((id) => ({
+            ids: [id],
+            offsets: [0],
+            width: unitWidth(id),
+            desired: desiredByGroup.get(id)!,
+          })),
+          y,
+        );
+        const needsInternalTiers = ids.some(
+          (id) => Math.abs(leftOf(id) - desiredByGroup.get(id)!) > CARD_WIDTH / 2 + GAP / 2 + 0.001,
+        );
+        const desired = needsInternalTiers ? desiredByGroup.get(ids[0])! : leftOf(ids[0]);
+        const offsets = ids.map(
+          (id) => (needsInternalTiers ? desiredByGroup.get(id)! : leftOf(id)) - desired,
+        );
+        const width = Math.max(...ids.map((id, index) => offsets[index] + unitWidth(id)));
+        const internalEnds: number[] = [];
+        const localTiers = ids.map((id, index) => {
+          if (!needsInternalTiers) return 0;
+          let tier = internalEnds.findIndex((end) => end + GAP <= offsets[index] + 0.001);
+          if (tier < 0) tier = internalEnds.length;
+          internalEnds[tier] = offsets[index] + unitWidth(id);
+          return tier;
+        });
+        return { ids, offsets, width, desired, localTiers, height: Math.max(...localTiers) + 1 };
       })
-      .sort((a, b) => a.desired - b.desired || compareGroups(a.id, b.id));
-    const desiredPositions = blocks.map((block) => block.desired);
-    place(
-      blocks.map((block) => ({
-        ids: [block.id],
-        offsets: [0],
-        width: unitWidth(block.id),
-        desired: block.desired,
-      })),
-      y,
-    );
+      .sort((a, b) => a.desired - b.desired || compareGroups(a.ids[0], b.ids[0]));
+    place(blocks, y);
     const fitsNearAncestors = blocks.every(
-      (block, index) =>
-        Math.abs(leftOf(block.id) - desiredPositions[index]) <= CARD_WIDTH / 2 + GAP / 2 + 0.001,
+      (block) =>
+        block.height === 1 &&
+        block.ids.every(
+          (id) =>
+            Math.abs(leftOf(id) - desiredByGroup.get(id)!) <= CARD_WIDTH / 2 + GAP / 2 + 0.001,
+        ),
     );
     if (fitsNearAncestors) {
-      tierRows.set(y, [blocks.map((block) => block.id)]);
+      tierRows.set(y, [blocks.flatMap((block) => block.ids)]);
       continue;
     }
     const tiers: string[][] = [],
       ends: number[] = [];
     for (const block of blocks) {
-      let tier = ends.findIndex((end) => end + GAP <= block.desired + 0.001);
-      if (tier < 0) tier = ends.length;
-      (tiers[tier] ||= []).push(block.id);
-      ends[tier] = block.desired + unitWidth(block.id);
-      put(block.id, block.desired, y);
+      // Reserve the cohort's whole footprint so unrelated families cannot be
+      // threaded between siblings even when ancestry needs a second tier.
+      let tier = 0;
+      while (
+        Array.from({ length: block.height }, (_, index) => ends[tier + index]).some(
+          (end) => end !== undefined && end + GAP > block.desired + 0.001,
+        )
+      )
+        tier++;
+      for (let index = 0; index < block.height; index++) {
+        ends[tier + index] = block.desired + block.width;
+        tiers[tier + index] ||= [];
+      }
+      block.ids.forEach((id, index) => {
+        tiers[tier + block.localTiers[index]].push(id);
+        put(id, block.desired + block.offsets[index], y);
+      });
     }
     tierRows.set(y, tiers);
   }
