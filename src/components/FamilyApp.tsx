@@ -3,7 +3,8 @@ import { Badge } from '@/components/ui/badge';
 import BranchManager from './BranchManager';
 import PhotoStorageManager from './PhotoStorageManager';
 import { photoSource } from '@/lib/photo-reference';
-import type { BranchView } from '@/lib/branches';
+import { formatFamilyName } from '@/lib/i18n';
+import type { FamilyMeta as Meta } from '@/lib/family-meta';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
@@ -63,7 +64,6 @@ import type {
   Summary,
   ParentLink,
   Partnership,
-  Audit,
 } from '@/lib/types';
 import { summary } from '@/lib/types';
 import ImportPanel from './ImportPanel';
@@ -95,19 +95,6 @@ const FamilyGraph = dynamic(() => import('./FamilyGraph'), {
   ),
 });
 type Page = 'tree' | 'relations' | 'manage' | 'requests';
-type Meta = {
-  branches: BranchView[];
-  count: number;
-  archived: number;
-  revision: number;
-  role: Role;
-  writable: boolean;
-  storage: string;
-  audit: Audit[];
-  startingPerson: Summary | null;
-  referencePerson: Summary | null;
-  focusPerson: Summary | null;
-};
 type Profile = {
   person: Person;
   relation: Relation;
@@ -136,9 +123,11 @@ export default function FamilyApp({
   demo,
   defaultPerson,
   initialTarget,
+  initialMeta,
   initialPage = 'tree',
   requestId,
 }: {
+  initialMeta?: Meta;
   initialPage?: Page;
   requestId?: string;
   ownPersonId?: string;
@@ -150,7 +139,7 @@ export default function FamilyApp({
 }) {
   const { t, locale } = usePreferences();
 
-  const [pendingRequests, setPendingRequests] = useState(0);
+  const [pendingRequests, setPendingRequests] = useState(initialMeta?.pendingRequests || 0);
   useEffect(() => {
     if (role !== 'admin') return;
     let stale = false;
@@ -160,7 +149,7 @@ export default function FamilyApp({
           if (!stale) setPendingRequests(r.pending);
         })
         .catch(() => {});
-    load();
+    if (!initialMeta) load();
     const timer = setInterval(load, 30000);
     window.addEventListener('focus', load);
     return () => {
@@ -170,13 +159,17 @@ export default function FamilyApp({
     };
   }, [role]);
   const [page, setPage] = useState<Page>(initialPage),
-    [meta, setMeta] = useState<Meta | null>(null),
+    [meta, setMeta] = useState<Meta | null>(initialMeta || null),
     [graph, setGraph] = useState<GraphResult | null>(null),
     [graphBusy, setGraphBusy] = useState(false),
     [error, setError] = useState(''),
     [toast, setToast] = useState('');
-  const [reference, setReference] = useState<Summary>(defaultPerson || initialPerson),
-    [focus, setFocus] = useState<Summary>(initialTarget || defaultPerson || initialPerson),
+  const [reference, setReference] = useState<Summary>(
+      defaultPerson || initialMeta?.startingPerson || initialPerson,
+    ),
+    [focus, setFocus] = useState<Summary>(
+      initialTarget || defaultPerson || initialMeta?.startingPerson || initialPerson,
+    ),
     [selected, setSelected] = useState<string | null>(null),
     [profile, setProfile] = useState<Profile | null>(null),
     [profileBusy, setProfileBusy] = useState(false),
@@ -205,33 +198,47 @@ export default function FamilyApp({
     }
   }, [toast]);
   useEffect(() => {
+    if (revision === 0 && initialMeta) return;
     let stale = false;
-    api<Meta>(`/api/family?kind=meta&ref=${reference.id}&focus=${focus.id}`)
+    const controller = new AbortController();
+    const referenceId = reference.id,
+      focusId = focus.id;
+    api<Meta>(`/api/family?kind=meta&ref=${reference.id}&focus=${focus.id}`, {
+      signal: controller.signal,
+    })
       .then((data) => {
         if (stale) return;
         setMeta(data);
+        setPendingRequests(data.pendingRequests);
         setBranchId((current) =>
           current && !data.branches.some((branch) => branch.id === current) ? '' : current,
         );
         if (data.referencePerson || data.startingPerson)
-          setReference(data.referencePerson || data.startingPerson!);
+          setReference((current) =>
+            current.id === referenceId ? data.referencePerson || data.startingPerson! : current,
+          );
         if (data.focusPerson || data.startingPerson)
-          setFocus(data.focusPerson || data.startingPerson!);
+          setFocus((current) =>
+            current.id === focusId ? data.focusPerson || data.startingPerson! : current,
+          );
       })
       .catch((e) => {
         if (!stale) setError(e.message);
       });
     return () => {
       stale = true;
+      controller.abort();
     };
-  }, [revision, reference.id, focus.id]);
+  }, [revision]);
   useEffect(() => {
     let stale = false;
-    if (initialPage === 'manage' || initialPage === 'requests') return;
+    if (initialPage === 'manage' || initialPage === 'requests' || !meta) return;
+    const controller = new AbortController();
     setGraphBusy(true);
     setError('');
     api<GraphResult>(
       `/api/family?focus=${focus.id}&ref=${reference.id}&mode=${mode}&depth=${depth}&branch=${encodeURIComponent(branchId)}&path=${path.join(',')}`,
+      { signal: controller.signal },
     )
       .then((g) => {
         if (!stale) {
@@ -247,14 +254,16 @@ export default function FamilyApp({
       });
     return () => {
       stale = true;
+      controller.abort();
     };
   }, [
+    !!meta,
     mode === 'all' && depth === 0 ? '' : focus.id,
     reference.id,
     mode,
     depth,
     branchId,
-    path,
+    mode === 'all' ? '' : path.join(','),
     revision,
   ]);
   useEffect(() => {
@@ -264,10 +273,13 @@ export default function FamilyApp({
       return;
     }
     let stale = false;
+    const controller = new AbortController();
     setProfile(null);
     setProfileBusy(true);
     setProfileError('');
-    api<Profile>(`/api/family?kind=profile&id=${selected}&ref=${reference.id}`)
+    api<Profile>(`/api/family?kind=profile&id=${selected}&ref=${reference.id}`, {
+      signal: controller.signal,
+    })
       .then((p) => {
         if (!stale) {
           setProfile(p);
@@ -282,6 +294,7 @@ export default function FamilyApp({
       });
     return () => {
       stale = true;
+      controller.abort();
     };
   }, [selected, reference.id, revision]);
   const refresh = () => {
@@ -589,7 +602,7 @@ export default function FamilyApp({
                       <option value="">{t('Semua cabang')}</option>
                       {meta.branches.map((branch) => (
                         <option key={branch.id} value={branch.id}>
-                          {branch.name}
+                          {formatFamilyName(branch.name, locale)}
                         </option>
                       ))}
                     </NativeSelect>
@@ -877,7 +890,7 @@ export default function FamilyApp({
                           .filter((branch) => profile.person.branchIds?.includes(branch.id))
                           .map((branch) => (
                             <Badge variant="secondary" key={branch.id}>
-                              {branch.name}
+                              {formatFamilyName(branch.name, locale)}
                             </Badge>
                           ))}
                       </div>

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { performance } from 'node:perf_hooks';
 import { Kinship, generationLabel, searchPeople, visiblePeople } from '../src/lib/kinship';
 import { seedFamily } from '../src/lib/seed';
+import { translate } from '../src/lib/i18n';
 import { summary } from '../src/lib/types';
 
 describe('directional Indonesian kinship', () => {
@@ -9,14 +10,52 @@ describe('directional Indonesian kinship', () => {
     k = new Kinship(f);
   it('names direct relatives, reverses levels, and ignores ages', () => {
     expect(k.relate('siti', 'rahmat')).toMatchObject({ label: 'Ayah', level: 1 });
-    expect(k.relate('rahmat', 'siti')).toMatchObject({ label: 'Anak', level: -1 });
+    expect(k.relate('rahmat', 'siti')).toMatchObject({ label: 'Putri', level: -1 });
     expect(k.relate('siti', 'budi')).toMatchObject({ label: 'Paman', level: 1 });
-    expect(k.relate('budi', 'siti')).toMatchObject({ label: 'Keponakan', level: -1 });
+    expect(k.relate('budi', 'siti')).toMatchObject({ label: 'Keponakan perempuan', level: -1 });
     expect(k.relate('siti', 'rizky')).toMatchObject({ label: 'Saudara kandung', level: 0 });
     expect(k.relate('siti', 'rani')).toMatchObject({ label: 'Sepupu pertama', level: 0 });
     expect(k.relate('siti', 'hasan')).toMatchObject({ label: 'Leluhur 5 generasi', level: 5 });
     expect(k.relate('hasan', 'siti').level).toBe(-5);
     expect(generationLabel(k.relate('siti', 'hasan'))).toBe('5 generasi di atas');
+  });
+  it('names nieces and nephews using the relative’s gender in both languages', () => {
+    for (const [id, indonesian, english] of [
+      ['siti', 'Keponakan perempuan', 'Niece'],
+      ['rizky', 'Keponakan laki-laki', 'Nephew'],
+    ]) {
+      const relation = k.relate('budi', id);
+      expect(relation).toMatchObject({ label: indonesian, level: -1 });
+      expect(translate(relation.label, 'en')).toBe(english);
+      expect(translate(relation.label, 'id')).toBe(indonesian);
+      expect(k.relate(id, 'budi').label).toBe('Paman');
+    }
+    const unknown = seedFamily(0);
+    unknown.people.find((p) => p.id === 'rizky')!.gender = 'unknown';
+    expect(new Kinship(unknown).relate('budi', 'rizky').label).toBe('Keponakan');
+    expect(translate('Keponakan', 'en')).toBe('Niece / nephew');
+  });
+  it('names in-laws directionally while retaining the witness and unknown generation', () => {
+    for (const [from, to, label, english] of [
+      ['adi', 'rahmat', 'Ayah mertua', 'Father-in-law'],
+      ['adi', 'sri', 'Ibu mertua', 'Mother-in-law'],
+      ['rahmat', 'adi', 'Menantu laki-laki', 'Son-in-law'],
+      ['rizky', 'adi', 'Ipar laki-laki', 'Brother-in-law'],
+      ['adi', 'rizky', 'Ipar laki-laki', 'Brother-in-law'],
+    ]) {
+      const relation = k.relate(from, to);
+      expect(relation).toMatchObject({ label, level: null, levels: [] });
+      expect(relation.path[0]).toBe(from);
+      expect(relation.path.at(-1)).toBe(to);
+      expect(translate(label, 'en')).toBe(english);
+    }
+    const g = seedFamily(0);
+    g.people.find((p) => p.id === 'adi')!.gender = 'female';
+    expect(new Kinship(g).relate('rizky', 'adi').label).toBe('Ipar perempuan');
+    g.people.find((p) => p.id === 'adi')!.gender = 'unknown';
+    expect(new Kinship(g).relate('rizky', 'adi').label).toBe('Ipar');
+    g.partners.find((p) => p.a === 'siti' || p.b === 'siti')!.former = true;
+    expect(new Kinship(g).relate('adi', 'rahmat').label).toContain('mantan pasangan');
   });
   it('does not invent a generation for a spouse', () => {
     expect(k.relate('siti', 'adi')).toMatchObject({ label: 'Pasangan', level: null, levels: [] });
@@ -100,4 +139,130 @@ describe('whole-family discovery and bounded graph', () => {
     expect(r.path.every((id) => graph.ids.has(id))).toBe(true);
     expect(k.relate('siti', 'hasan')).toEqual(r);
   });
+});
+
+it('reuses one fallback traversal for thousands of guardian-linked members', () => {
+  const family = seedFamily(0);
+  const prototype = family.people[0];
+  family.people = Array.from({ length: 5000 }, (_, i) => ({
+    ...prototype,
+    id: `member-${i}`,
+    archived: false,
+  }));
+  family.parents = family.people.slice(1).map((person, index) => ({
+    id: `link-${index}`,
+    parent: 'member-0',
+    child: person.id,
+    type: 'guardian' as const,
+  }));
+  family.partners = [];
+  let traversals = 0;
+  const iterator = family.parents[Symbol.iterator].bind(family.parents);
+  family.parents[Symbol.iterator] = () => {
+    traversals++;
+    return iterator();
+  };
+  const kinship = new Kinship(family);
+  for (const person of family.people.slice(1))
+    expect(kinship.relate('member-0', person.id)).toMatchObject({
+      label: 'Anak asuh',
+      path: ['member-0', person.id],
+    });
+  expect(traversals).toBe(2); // Constructor and one reusable adjacency build.
+});
+
+it('names every lineage combination within two ancestral generations in both languages', () => {
+  // For each direction, create two branches meeting at a common ancestor.
+  const expected = [
+    [0, 1, 'Son'],
+    [0, 2, 'Grandson'],
+    [1, 0, 'Father'],
+    [2, 0, 'Grandfather'],
+    [1, 1, 'Sibling (parent information incomplete)'],
+    [2, 1, 'Uncle'],
+    [1, 2, 'Nephew'],
+    [2, 2, 'First cousin'],
+    [3, 1, 'Great-uncle'],
+    [1, 3, 'Great-nephew'],
+    [3, 2, 'First cousin once removed'],
+    [2, 3, 'First cousin once removed'],
+    [4, 2, 'First cousin twice removed'],
+    [2, 4, 'First cousin twice removed'],
+  ] as const;
+  for (const [up, down, english] of expected) {
+    const family = seedFamily(0),
+      prototype = family.people[0];
+    family.people = [];
+    family.parents = [];
+    family.partners = [];
+    const add = (id: string) =>
+      family.people.push({ ...prototype, id, gender: 'male', archived: false });
+    add('ancestor');
+    const branch = (prefix: string, count: number) => {
+      let parent = 'ancestor';
+      for (let i = 0; i < count; i++) {
+        const child = `${prefix}-${i}`;
+        add(child);
+        family.parents.push({ id: child, parent, child, type: 'biological' });
+        parent = child;
+      }
+      return parent;
+    };
+    const a = branch('a', up),
+      b = branch('b', down);
+    const relation = new Kinship(family).relate(a, b);
+    expect(relation.level).toBe(up - down);
+    expect(translate(relation.label, 'en')).toBe(english);
+    expect(translate(relation.label, 'id')).toBe(relation.label);
+    expect(relation.label).not.toContain(' → ');
+  }
+});
+it('names grandparent, grandchild, step and cousin affinity paths in both languages', () => {
+  const cases = [
+    ['orang tua', 'pasangan', 'anak'],
+    ['anak', 'pasangan', 'orang tua'],
+    ['orang tua', 'orang tua', 'orang tua', 'anak', 'pasangan'],
+    ['pasangan', 'orang tua', 'orang tua', 'orang tua', 'anak'],
+    ['orang tua', 'anak', 'anak', 'anak', 'pasangan'],
+    ['pasangan', 'orang tua', 'anak', 'anak', 'anak'],
+    ['pasangan', 'orang tua', 'orang tua'],
+    ['anak', 'anak', 'pasangan'],
+    ['orang tua', 'orang tua', 'pasangan'],
+    ['orang tua', 'pasangan', 'orang tua'],
+    ['pasangan', 'anak', 'anak'],
+    ['anak', 'pasangan', 'anak'],
+    ['orang tua', 'orang tua', 'anak', 'anak', 'pasangan'],
+    ['pasangan', 'orang tua', 'orang tua', 'anak', 'anak'],
+    ['pasangan', 'orang tua', 'anak', 'pasangan'],
+  ];
+  for (const steps of cases)
+    for (const gender of ['male', 'female', 'unknown'] as const) {
+      const family = seedFamily(0),
+        prototype = family.people[0];
+      family.people = Array.from({ length: steps.length + 1 }, (_, i) => ({
+        ...prototype,
+        id: `p${i}`,
+        gender,
+        archived: false,
+      }));
+      family.parents = [];
+      family.partners = [];
+      steps.forEach((step, i) => {
+        if (step === 'pasangan')
+          family.partners.push({ id: `e${i}`, a: `p${i}`, b: `p${i + 1}`, former: false });
+        else
+          family.parents.push({
+            id: `e${i}`,
+            parent: `p${step === 'anak' ? i : i + 1}`,
+            child: `p${step === 'anak' ? i + 1 : i}`,
+            type: 'biological',
+          });
+      });
+      const relation = new Kinship(family).relate('p0', `p${steps.length}`);
+      expect(relation.level).toBeNull();
+      expect(relation.steps).toEqual(steps);
+      expect(relation.label).not.toContain(' → ');
+      expect(translate(relation.label, 'en')).not.toBe(relation.label);
+      expect(translate(relation.label, 'id')).toBe(relation.label);
+    }
 });

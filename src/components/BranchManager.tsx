@@ -13,6 +13,7 @@ import { confirmAction } from './Confirmation';
 import { useProgress } from './progress';
 import type { BranchView } from '@/lib/branches';
 import type { Summary } from '@/lib/types';
+import { formatFamilyName } from '@/lib/i18n';
 export default function BranchManager({
   branches,
   writable,
@@ -24,7 +25,7 @@ export default function BranchManager({
   onRefresh: () => void;
   notify: (message: string) => void;
 }) {
-  const { t } = usePreferences();
+  const { t, locale } = usePreferences();
   const [editing, setEditing] = useState<BranchView | null | undefined>();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -75,7 +76,7 @@ export default function BranchManager({
         {branches.map((branch) => (
           <div className="branch-card" key={branch.id}>
             <div>
-              <strong>{branch.name}</strong>
+              <strong>{formatFamilyName(branch.name, locale)}</strong>
               <p>{branch.founders.map((person) => person.name).join(' · ')}</p>
               <Badge variant="secondary">
                 {branch.count} {t('anggota aktif')}
@@ -85,7 +86,7 @@ export default function BranchManager({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`${t('Edit cabang')} ${branch.name}`}
+                aria-label={`${t('Edit cabang')} ${formatFamilyName(branch.name, locale)}`}
                 disabled={!writable || busy}
                 onClick={() => setEditing(branch)}
               >
@@ -94,7 +95,7 @@ export default function BranchManager({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`${t('Hapus cabang')} ${branch.name}`}
+                aria-label={`${t('Hapus cabang')} ${formatFamilyName(branch.name, locale)}`}
                 disabled={!writable || busy}
                 onClick={() => remove(branch)}
               >

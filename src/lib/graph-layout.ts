@@ -98,6 +98,26 @@ export function layoutFullTree(
   for (const siblings of children.values()) siblings.sort(compareGroups);
   const roots = [...groups.keys()].filter((id) => !primaryParent.has(id)).sort(compareGroups);
   const unitWidth = (id: string) => groups.get(id)!.length * (CARD_WIDTH + GAP) - GAP;
+  // Anchor a descendant unit on the actual children of this parent unit.
+  // Their spouses occupy space but must not pull the children off-centre.
+  const childMembers = new Map<string, Set<string>>();
+  for (const link of lineage) {
+    const parent = groupOf(link.parent),
+      child = groupOf(link.child);
+    if (primaryParent.get(child) !== parent) continue;
+    const members = childMembers.get(child) || new Set<string>();
+    members.add(link.child);
+    childMembers.set(child, members);
+  }
+  const childOffsets = new Map<string, number>();
+  for (const [id, members] of childMembers) {
+    const positions = groups
+      .get(id)!
+      .flatMap((member, index) =>
+        members.has(member) ? [index * (CARD_WIDTH + GAP) + CARD_WIDTH / 2] : [],
+      );
+    childOffsets.set(id, (Math.min(...positions) + Math.max(...positions)) / 2 - unitWidth(id) / 2);
+  }
   const widths = new Map<string, number>(),
     anchors = new Map<string, number>(),
     childPadding = new Map<string, number>();
@@ -115,9 +135,11 @@ export function layoutFullTree(
         // over descendant branch widths, which can be very asymmetric.
         const anchor = last
           ? (anchors.get(descendants[0])! +
+              (childOffsets.get(descendants[0]) || 0) +
               childrenWidth -
               widths.get(last)! +
-              anchors.get(last)!) /
+              anchors.get(last)! +
+              (childOffsets.get(last) || 0)) /
             2
           : unitWidth(next.id) / 2;
         const padding = Math.max(0, unitWidth(next.id) / 2 - anchor);

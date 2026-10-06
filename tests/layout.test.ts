@@ -108,3 +108,33 @@ it('centres children around their parents even when descendant branches differ i
   expect(centre('older')).toBeLessThan(centre('younger'));
   expect((centre('a') + centre('d')) / 2).toBe(centre('older'));
 });
+
+it('centres the actual child under both parents without centring on their spouse', () => {
+  for (const spouseDob of ['1960', '1990']) {
+    const data = graph(0),
+      prototype = data.people[0];
+    data.people = [
+      { ...prototype, id: 'father', dob: '1940' },
+      { ...prototype, id: 'mother', dob: '1942' },
+      { ...prototype, id: 'child', dob: '1970' },
+      { ...prototype, id: 'spouse', dob: spouseDob },
+      { ...prototype, id: 'grandchild', dob: '2000' },
+    ];
+    data.partners = [
+      { id: 'parents', a: 'father', b: 'mother', former: false },
+      { id: 'descendants', a: 'child', b: 'spouse', former: false },
+    ];
+    data.parents = [
+      { id: 'a', parent: 'father', child: 'child', type: 'biological' },
+      { id: 'b', parent: 'mother', child: 'child', type: 'biological' },
+      { id: 'c', parent: 'child', child: 'grandchild', type: 'biological' },
+      { id: 'd', parent: 'spouse', child: 'grandchild', type: 'biological' },
+    ];
+    const positions = layoutFullTree(data),
+      centre = (id: string) => positions.get(id)!.x + 160;
+    expect(centre('child')).toBe((centre('father') + centre('mother')) / 2);
+    expect(Math.abs(centre('child') - centre('spouse'))).toBe(356);
+    expect(centre('grandchild')).toBe((centre('child') + centre('spouse')) / 2);
+    expect(layoutFullTree({ ...data, parents: [...data.parents].reverse() })).toEqual(positions);
+  }
+});

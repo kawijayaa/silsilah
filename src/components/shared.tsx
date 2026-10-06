@@ -10,6 +10,7 @@ import { usePreferences } from './Preferences';
 import { Children, isValidElement, useEffect, useId, useRef, useState } from 'react';
 import { Search, X, ArrowRight, LoaderCircle } from 'lucide-react';
 import type { Summary } from '@/lib/types';
+import { photoSource } from '@/lib/photo-reference';
 export async function api<T = Record<string, unknown>>(
   url: string,
   options?: RequestInit,
@@ -59,7 +60,7 @@ export function Avatar({
   person,
   size = 'normal',
 }: {
-  person: Pick<Summary, 'id' | 'name' | 'hasPhoto' | 'version'>;
+  person: Pick<Summary, 'id' | 'name' | 'hasPhoto' | 'version' | 'photoRef'>;
   size?: 'small' | 'normal' | 'large';
 }) {
   const initials = person.name
@@ -73,10 +74,14 @@ export function Avatar({
       {person.hasPhoto ? (
         <img
           alt=""
-          key={`${person.id}:${person.version}`}
+          key={`${person.id}:${person.photoRef || person.version}:${size}`}
           onLoad={(e) => e.currentTarget.classList.add('loaded')}
           onError={(e) => e.currentTarget.classList.add('loaded')}
-          src={`/api/family?kind=photo&id=${encodeURIComponent(person.id)}&v=${person.version}&size=${size === 'large' ? 'profile' : 'thumbnail'}`}
+          src={
+            person.photoRef
+              ? `${photoSource(person.photoRef)}&size=${size === 'large' ? 'profile' : 'thumbnail'}`
+              : `/api/family?kind=photo&id=${encodeURIComponent(person.id)}&v=${person.version}&size=${size === 'large' ? 'profile' : 'thumbnail'}`
+          }
           loading="lazy"
           draggable={false}
         />

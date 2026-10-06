@@ -4,12 +4,15 @@ import { databaseClient } from './supabase';
 import { HttpError } from './http';
 import { isStoredPhoto, photoPath } from './photo-reference';
 import type { Family, Person, Session } from './types';
+import { PhotoCache } from './photo-cache';
+import { timed } from './request-data';
 
 export const PHOTO_BUCKET = 'family-photos';
 export const PHOTO_URL_SECONDS = 120;
 export const photoStorageEnabled = () =>
   !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+const images = new WeakMap<ReturnType<typeof databaseClient>, PhotoCache>();
 const states = new WeakMap<
   ReturnType<typeof databaseClient>,
   {
@@ -140,6 +143,23 @@ export async function signedPhotoUrl(reference: string, thumbnail = false) {
   state.signed.set(path, { url: data.signedUrl, expires: now + PHOTO_URL_SECONDS * 1000 });
   if (state.signed.size > 512) state.signed.delete(state.signed.keys().next().value!);
   return data.signedUrl;
+}
+
+/** Immutable paths isolate photo changes and credentials. Never caches authorization. */
+export async function readStoredPhoto(reference: string, thumbnail = false) {
+  const client = databaseClient();
+  let cache = images.get(client);
+  if (!cache) images.set(client, (cache = new PhotoCache()));
+  const path = photoPath(reference, thumbnail);
+  return cache.read(path, async () => {
+    const { bucket } = await privateBucket();
+    const { data, error } = await timed('storage_download', () => bucket.download(path));
+    if (error || !data) throw new HttpError(503, 'Foto tidak tersedia. Coba lagi.');
+    const content = Buffer.from(await data.arrayBuffer());
+    if (!thumbnail && digest(content) !== path.slice('profiles/'.length, -'.webp'.length))
+      throw new HttpError(503, 'Verifikasi foto gagal.');
+    return content;
+  });
 }
 
 export function canViewPhoto(family: Family, session: Session, reference: string) {

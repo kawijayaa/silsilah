@@ -1,3 +1,4 @@
+import { familyMeta } from '@/lib/family-meta';
 import { redirect } from 'next/navigation';
 import { getSession, isDemo } from '@/lib/auth';
 import FamilyApp from '@/components/FamilyApp';
@@ -21,6 +22,7 @@ export default async function Home({
     if (session.role === 'family' && !person) redirect('/masuk/siapa');
     return (
       <FamilyApp
+        initialMeta={familyMeta(family, session)}
         initialPage={
           params.tool === 'requests' && session.role === 'admin'
             ? 'requests'

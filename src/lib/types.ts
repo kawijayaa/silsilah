@@ -1,3 +1,4 @@
+import { isStoredPhoto } from './photo-reference';
 export type Gender = 'male' | 'female' | 'unknown';
 export type LinkType = 'biological' | 'adoptive' | 'unspecified' | 'guardian';
 export type Role = 'family' | 'admin';
@@ -102,6 +103,7 @@ export interface Summary {
   gender: Gender;
   deceased: boolean;
   hasPhoto: boolean;
+  photoRef?: string;
   version: number;
 }
 export interface GraphPerson extends Summary {
@@ -129,5 +131,6 @@ export const summary = (p: Person): Summary => ({
   gender: p.gender,
   deceased: p.deceased,
   hasPhoto: !!p.photo,
+  photoRef: isStoredPhoto(p.photo) ? p.photo : undefined,
   version: p.version,
 });

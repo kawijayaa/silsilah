@@ -1,3 +1,4 @@
+import { familyMeta } from '@/lib/family-meta';
 import { redirect, notFound } from 'next/navigation';
 import { getSession, isDemo } from '@/lib/auth';
 import FamilyApp from '@/components/FamilyApp';
@@ -16,6 +17,7 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
     const person = family.people.find((p) => p.id === session.personId && !p.archived);
     return (
       <FamilyApp
+        initialMeta={familyMeta(family, session)}
         initialPage="requests"
         requestId={id}
         ownPersonId={session.personId}

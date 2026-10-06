@@ -1,7 +1,9 @@
+import { storedPhotoResponse } from '../src/lib/photo-response';
 import { afterEach, expect, test, vi } from 'vitest';
 import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import {
+  readStoredPhoto,
   preparePhoto,
   signedPhotoUrl,
   exportPhoto,
@@ -268,4 +270,29 @@ test('exports abort rather than silently dropping missing or corrupt photos', as
   state.corrupt = false;
   objects.clear();
   await expect(exportPhoto(ref)).rejects.toThrow('salinan JSON');
+});
+
+test('serves stable private cached photos and revalidates without another Storage download', async () => {
+  const { state } = setup();
+  const ref = await preparePhoto(await image());
+  const before = state.downloads;
+  const [a, b] = await Promise.all([readStoredPhoto(ref, true), readStoredPhoto(ref, true)]);
+  expect(a.equals(b)).toBe(true);
+  expect(state.downloads).toBe(before + 1);
+  const response = await storedPhotoResponse(ref, true, new Headers());
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toBe('private, max-age=60, must-revalidate');
+  expect(response.headers.get('vary')).toBe('Cookie');
+  expect(Buffer.from(await response.arrayBuffer()).equals(a)).toBe(true);
+  const etag = response.headers.get('etag')!;
+  const unchanged = await storedPhotoResponse(
+    ref,
+    true,
+    new Headers({ 'if-none-match': `W/${etag}` }),
+  );
+  expect(unchanged.status).toBe(304);
+  expect(state.downloads).toBe(before + 1);
+  const profile = await storedPhotoResponse(ref, false, new Headers({ 'if-none-match': etag }));
+  expect(profile.status).toBe(200);
+  expect(profile.headers.get('etag')).not.toBe(etag);
 });

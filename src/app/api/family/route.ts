@@ -1,13 +1,15 @@
+import { familyMeta } from '@/lib/family-meta';
 import { timed, withRequestData } from '@/lib/request-data';
 import { cachedGraph } from '@/lib/graph-cache';
 import { NextRequest } from 'next/server';
 import { authorized, errorResponse, HttpError, json } from '@/lib/http';
-import { readFamily, storageLabel, writable } from '@/lib/store';
+import { readFamily } from '@/lib/store';
 import { summary } from '@/lib/types';
 import { generationLabel, Kinship, searchPeople, visiblePeople } from '@/lib/kinship';
 import { sessionValid } from '@/lib/auth';
 import { isStoredPhoto } from '@/lib/photo-reference';
-import { signedPhotoUrl, exportPeopleWithPhotos } from '@/lib/photo-store';
+import { exportPeopleWithPhotos } from '@/lib/photo-store';
+import { storedPhotoResponse } from '@/lib/photo-response';
 export const runtime = 'nodejs';
 export const GET = withRequestData(async (req: NextRequest) => {
   try {
@@ -54,15 +56,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
       const p = active.find((p) => p.id === q.get('id'));
       if (!p?.photo) throw new HttpError(404, 'Foto belum tersedia.');
       if (isStoredPhoto(p.photo)) {
-        const url = await signedPhotoUrl(p.photo, q.get('size') === 'thumbnail');
-        return new Response(null, {
-          status: 302,
-          headers: {
-            Location: url,
-            'Cache-Control': 'private, no-store',
-            'Referrer-Policy': 'no-referrer',
-          },
-        });
+        return await storedPhotoResponse(p.photo, q.get('size') === 'thumbnail', req.headers);
       }
       const match = p.photo.match(/^data:image\/(webp|png|jpeg);base64,(.+)$/);
       if (!match) throw new HttpError(404, 'Foto tidak tersedia.');
@@ -93,40 +87,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
         b: summary(active.find((p) => p.id === b)!),
       });
     }
-    if (kind === 'meta')
-      return json({
-        branches: (f.branches || []).map((branch) => ({
-          ...branch,
-          startingPerson: active.find((person) => person.branchIds?.includes(branch.id))
-            ? summary(active.find((person) => person.branchIds?.includes(branch.id))!)
-            : null,
-          founders: branch.founderIds
-            .map((id) => f.people.find((person) => person.id === id))
-            .filter((person) => !!person)
-            .map(summary),
-          count: active.filter((person) => person.branchIds?.includes(branch.id)).length,
-        })),
-        count: active.length,
-        archived: f.people.filter((p) => p.archived).length,
-        revision: f.revision,
-        role: session.role,
-        writable: writable(),
-        storage: storageLabel(),
-        startingPerson: active.length
-          ? summary(
-              active.find((p) => p.id === session.personId) ||
-                active.find((p) => p.id === 'siti') ||
-                active[0],
-            )
-          : null,
-        referencePerson: active.find((p) => p.id === q.get('ref'))
-          ? summary(active.find((p) => p.id === q.get('ref'))!)
-          : null,
-        focusPerson: active.find((p) => p.id === q.get('focus'))
-          ? summary(active.find((p) => p.id === q.get('focus'))!)
-          : null,
-        audit: session.role === 'admin' ? f.audit.slice(-30).reverse() : [],
-      });
+    if (kind === 'meta') return json(familyMeta(f, session, q.get('ref'), q.get('focus')));
     if (kind === 'archived') {
       if (session.role !== 'admin') throw new HttpError(403, 'Hanya pengelola.');
       return json({ people: f.people.filter((p) => p.archived).map(summary) });
@@ -168,7 +129,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
       mode,
       mode === 'all' ? null : focus,
       mode === 'all' ? null : depth,
-      extra,
+      mode === 'all' ? null : extra,
       branch,
     ]);
     const graph = await timed('graph', async () =>

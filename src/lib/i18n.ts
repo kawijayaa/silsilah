@@ -1,5 +1,8 @@
 import { english } from './translations';
 export type Locale = 'id' | 'en';
+export function formatFamilyName(name: string, locale: Locale): string {
+  return locale === 'en' ? `${name} Family` : `Keluarga ${name}`;
+}
 const patterns = Object.entries(english)
   .filter(([key]) => /\{\d+\}/.test(key))
   .sort(([a], [b]) => b.replace(/\{\d+\}/g, '').length - a.replace(/\{\d+\}/g, '').length)

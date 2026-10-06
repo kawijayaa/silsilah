@@ -71,6 +71,14 @@ test('admin migration shows batch progress, failure and resumable completion', a
     await route.fulfill({ json: { migrated: 3, remaining } });
   });
   await page.goto('/kelola');
+  // Initial metadata is server-rendered. Exercise a normal refresh with a mocked
+  // branch save, then provide hosted Storage capabilities through the metadata API.
+  await page.route('**/api/branches', (route) => route.fulfill({ json: { ok: true } }));
+  await page.getByRole('button', { name: 'Tambah cabang', exact: true }).click();
+  await page.getByLabel('Nama cabang', { exact: true }).fill('Storage test');
+  await page.getByRole('combobox', { name: 'Cari anggota pendiri…' }).fill('Siti Nurhaliza');
+  await page.getByRole('option').filter({ hasText: 'Siti Nurhaliza' }).first().click();
+  await page.getByRole('button', { name: 'Simpan cabang', exact: true }).click();
   const card = page
     .locator('.management-card')
     .filter({ has: page.getByRole('heading', { name: 'Penyimpanan foto' }) });
