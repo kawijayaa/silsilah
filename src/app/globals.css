@@ -5472,3 +5472,33 @@ textarea {
 .relationship-tool .path-item button span {
   overflow-wrap: anywhere;
 }
+
+.mobile-toolbar-control {
+  display: none;
+}
+.tree-toolbar[hidden] {
+  display: none !important;
+}
+@media (max-width: 760px) {
+  .mobile-toolbar-control {
+    display: flex;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--paper);
+  }
+  .mobile-toolbar-toggle {
+    width: 100%;
+    min-height: 44px;
+    justify-content: flex-start;
+    color: var(--muted);
+  }
+  .mobile-toolbar-toggle > svg:last-child {
+    margin-left: auto;
+    transition: transform 160ms ease;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-toolbar-toggle > svg:last-child {
+    transition: none;
+  }
+}

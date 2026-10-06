@@ -116,6 +116,8 @@ export const english: Record<string, string> = {
     'Enter both the education start year and end year.',
   'Pilih jenjang pendidikan.': 'Choose the education level.',
   'Sembunyikan navigasi': 'Hide navigation',
+  'Tampilkan menu silsilah': 'Show tree menu',
+  'Sembunyikan menu silsilah': 'Hide tree menu',
   'Tampilkan navigasi': 'Show navigation',
   Konfirmasi: 'Confirm',
   'Tutup konfirmasi': 'Close confirmation',

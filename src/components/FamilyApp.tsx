@@ -196,6 +196,7 @@ export default function FamilyApp({
     [settings, setSettings] = useState(false),
     [sidebarHidden, setSidebarHidden] = useState(false);
   const [mobileNavigation, setMobileNavigation] = useState(false);
+  const [mobileToolbarHidden, setMobileToolbarHidden] = useState(false);
   useEffect(() => {
     const media = window.matchMedia('(max-width: 760px)');
     const update = () => setMobileNavigation(media.matches);
@@ -602,7 +603,28 @@ export default function FamilyApp({
         )}
         <div className="workspace-content">
           <section className="tree-section">
-            <div className="tree-toolbar">
+            <div className="mobile-toolbar-control">
+              <Button
+                variant="ghost"
+                className="mobile-toolbar-toggle"
+                aria-expanded={!mobileToolbarHidden}
+                aria-controls="graph-menu-bar"
+                onClick={() => setMobileToolbarHidden((hidden) => !hidden)}
+              >
+                <Settings2 size={18} aria-hidden="true" />
+                {t(mobileToolbarHidden ? 'Tampilkan menu silsilah' : 'Sembunyikan menu silsilah')}
+                <ChevronDown
+                  size={18}
+                  aria-hidden="true"
+                  className={mobileToolbarHidden ? '' : 'rotate-180'}
+                />
+              </Button>
+            </div>
+            <div
+              id="graph-menu-bar"
+              className="tree-toolbar"
+              hidden={mobileNavigation && mobileToolbarHidden}
+            >
               <div className="segmented" aria-label={t('Jenis tampilan')}>
                 {[
                   ['all', t('Semua anggota')],

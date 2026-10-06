@@ -302,3 +302,39 @@ test('outside clicks protect unfinished relationships while X closes directly', 
   await expect(page.locator('.confirmation-modal')).toHaveCount(0);
   await expect(page.locator('.link-form')).toHaveCount(0);
 });
+
+test('mobile tree menu can collapse and reopen without losing filters or the graph', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.request.post('/api/auth', {
+    headers: { Origin: origin },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  await page.goto('/');
+  const toolbar = page.locator('.app-shell:visible #graph-menu-bar');
+  await expect(toolbar).toBeVisible();
+  await toolbar.getByRole('button', { name: 'Hanya garis keluarga ini', exact: true }).click();
+  const graph = page.locator('.react-flow');
+  await expect(graph).toBeVisible();
+  await graph.evaluate((node) => node.setAttribute('data-preserved', 'mobile-toolbar'));
+  const graphHeight = (await graph.boundingBox())!.height;
+  await page.getByRole('button', { name: 'Sembunyikan menu silsilah', exact: true }).click();
+  await expect(toolbar).toBeHidden();
+  await expect(
+    page.getByRole('button', { name: 'Tampilkan menu silsilah', exact: true }),
+  ).toHaveAttribute('aria-expanded', 'false');
+  await expect(graph).toHaveAttribute('data-preserved', 'mobile-toolbar');
+  await expect.poll(async () => (await graph.boundingBox())!.height).toBeGreaterThan(graphHeight);
+  await page.getByRole('button', { name: 'Tampilkan menu silsilah', exact: true }).click();
+  await expect(toolbar).toBeVisible();
+  await expect(
+    toolbar.getByRole('button', { name: 'Tampilkan semua garis', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: 'Sembunyikan menu silsilah', exact: true }).click();
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await expect(toolbar).toBeVisible();
+  await expect(page.locator('.mobile-toolbar-control')).toBeHidden();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(toolbar).toBeHidden();
+});
