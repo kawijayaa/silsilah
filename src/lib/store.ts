@@ -1,12 +1,19 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { createClient } from '@supabase/supabase-js';
+import { databaseClient } from './supabase';
+import { RevisionCache } from './revision-cache';
+import { timed } from './request-data';
 import { seedFamily } from './seed';
 import type { Family } from './types';
 import { scopedFamilyRead } from './request-data';
+import { updateBranchMembership } from './branches';
 import { normalizePerson } from './profile-fields';
 function normalizeFamily(f: Family): Family {
-  return { ...f, people: f.people.map(normalizePerson) };
+  return updateBranchMembership({
+    ...f,
+    branches: f.branches || [],
+    people: f.people.map(normalizePerson),
+  });
 }
 const dataDir = () => process.env.SILSILAH_DATA_DIR || path.join(process.cwd(), '.data');
 const hosted = () => !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
@@ -22,20 +29,38 @@ function initialFamily(): Family {
     ? { ...seedFamily(0), people: [], parents: [], partners: [], audit: [] }
     : seedFamily();
 }
-function client() {
-  return createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+const client = databaseClient;
+let snapshot: { client: ReturnType<typeof client>; cache: RevisionCache<Family> } | undefined;
+function snapshotCache() {
+  const c = client();
+  if (snapshot?.client !== c) snapshot = { client: c, cache: new RevisionCache((f) => f.revision) };
+  return snapshot!.cache;
 }
 export function readFamily(fresh = false): Promise<Family> {
-  return scopedFamilyRead(loadFamily, fresh);
+  return scopedFamilyRead(() => loadFamily(fresh), fresh);
 }
-async function loadFamily(): Promise<Family> {
+async function loadFamily(fresh = false): Promise<Family> {
   if (hosted()) {
     const c = client();
-    const { data, error } = await c.from('family_data').select('data').eq('id', 1).maybeSingle();
+    if (!fresh) {
+      const cache = snapshotCache();
+      // Cold instances need the data anyway; avoid an extra database round trip.
+      if (!cache.populated) return cache.read(-1, () => loadFamily(true));
+      const { data: head, error: headError } = await timed('db_revision', () =>
+        c.from('family_data').select('version').eq('id', 1).maybeSingle(),
+      );
+      if (headError) throw new Error('Penyimpanan belum tersedia. Periksa konfigurasi Supabase.');
+      if (head) return cache.read(head.version, () => loadFamily(true));
+    }
+    const { data, error } = await timed('db_snapshot', () =>
+      c.from('family_data').select('data').eq('id', 1).maybeSingle(),
+    );
     if (error) throw new Error('Penyimpanan belum tersedia. Periksa konfigurasi Supabase.');
-    if (data) return normalizeFamily(data.data as Family);
+    if (data) {
+      const family = normalizeFamily(data.data as Family);
+      snapshotCache().remember(family);
+      return family;
+    }
     const initial = initialFamily();
     const { error: insertError } = await c
       .from('family_data')
@@ -50,7 +75,9 @@ async function loadFamily(): Promise<Family> {
       .eq('id', 1)
       .single();
     if (rowError) throw new Error('Tidak dapat membaca data keluarga.');
-    return normalizeFamily(row.data as Family);
+    const family = normalizeFamily(row.data as Family);
+    snapshotCache().remember(family);
+    return family;
   }
   if (process.env.VERCEL || process.env.NETLIFY) throw new Error('Penyimpanan belum tersedia.');
   try {
@@ -67,6 +94,7 @@ export async function mutateFamily<T>(change: (family: Family) => T): Promise<T>
       const family = structuredClone(await readFamily(true)),
         revision = family.revision,
         result = change(family);
+      updateBranchMembership(family);
       family.revision = revision + 1;
       const { data, error } = await client()
         .from('family_data')
@@ -75,7 +103,10 @@ export async function mutateFamily<T>(change: (family: Family) => T): Promise<T>
         .eq('version', revision)
         .select('id');
       if (error) throw new Error('Perubahan tidak dapat disimpan.');
-      if (data?.length) return result;
+      if (data?.length) {
+        snapshotCache().remember(family);
+        return result;
+      }
     }
     throw new Error('Data sedang diubah pengelola lain. Silakan coba lagi.');
   }
@@ -96,6 +127,7 @@ export async function mutateFamily<T>(change: (family: Family) => T): Promise<T>
   try {
     const family = structuredClone(await readFamily(true)),
       result = change(family);
+    updateBranchMembership(family);
     family.revision++;
     const temp = path.join(dataDir(), `family-${crypto.randomUUID()}.tmp`);
     await writeFile(temp, JSON.stringify(family), { mode: 0o600 });

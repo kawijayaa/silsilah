@@ -1,10 +1,13 @@
-import { withRequestData } from '@/lib/request-data';
+import { timed, withRequestData } from '@/lib/request-data';
+import { cachedGraph } from '@/lib/graph-cache';
 import { NextRequest } from 'next/server';
 import { authorized, errorResponse, HttpError, json } from '@/lib/http';
 import { readFamily, storageLabel, writable } from '@/lib/store';
 import { summary } from '@/lib/types';
 import { generationLabel, Kinship, searchPeople, visiblePeople } from '@/lib/kinship';
 import { sessionValid } from '@/lib/auth';
+import { isStoredPhoto } from '@/lib/photo-reference';
+import { signedPhotoUrl, exportPeopleWithPhotos } from '@/lib/photo-store';
 export const runtime = 'nodejs';
 export const GET = withRequestData(async (req: NextRequest) => {
   try {
@@ -50,14 +53,31 @@ export const GET = withRequestData(async (req: NextRequest) => {
     if (kind === 'photo') {
       const p = active.find((p) => p.id === q.get('id'));
       if (!p?.photo) throw new HttpError(404, 'Foto belum tersedia.');
+      if (isStoredPhoto(p.photo)) {
+        const url = await signedPhotoUrl(p.photo, q.get('size') === 'thumbnail');
+        return new Response(null, {
+          status: 302,
+          headers: {
+            Location: url,
+            'Cache-Control': 'private, no-store',
+            'Referrer-Policy': 'no-referrer',
+          },
+        });
+      }
       const match = p.photo.match(/^data:image\/(webp|png|jpeg);base64,(.+)$/);
       if (!match) throw new HttpError(404, 'Foto tidak tersedia.');
+      const etag = `"${f.revision}-${p.version}"`;
+      const headers = {
+        'Content-Type': `image/${match[1]}`,
+        'Cache-Control': 'private, no-cache',
+        ETag: etag,
+        'X-Content-Type-Options': 'nosniff',
+      };
+      // Authentication and live revision checks happen before conditional responses.
+      if (req.headers.get('if-none-match') === etag)
+        return new Response(null, { status: 304, headers });
       return new Response(Buffer.from(match[2], 'base64'), {
-        headers: {
-          'Content-Type': `image/${match[1]}`,
-          'Cache-Control': 'private, no-store',
-          'X-Content-Type-Options': 'nosniff',
-        },
+        headers,
       });
     }
     if (kind === 'relation') {
@@ -75,6 +95,17 @@ export const GET = withRequestData(async (req: NextRequest) => {
     }
     if (kind === 'meta')
       return json({
+        branches: (f.branches || []).map((branch) => ({
+          ...branch,
+          startingPerson: active.find((person) => person.branchIds?.includes(branch.id))
+            ? summary(active.find((person) => person.branchIds?.includes(branch.id))!)
+            : null,
+          founders: branch.founderIds
+            .map((id) => f.people.find((person) => person.id === id))
+            .filter((person) => !!person)
+            .map(summary),
+          count: active.filter((person) => person.branchIds?.includes(branch.id)).length,
+        })),
         count: active.length,
         archived: f.people.filter((p) => p.archived).length,
         revision: f.revision,
@@ -106,7 +137,8 @@ export const GET = withRequestData(async (req: NextRequest) => {
         JSON.stringify(
           {
             revision: f.revision,
-            people: f.people,
+            branches: f.branches || [],
+            people: await exportPeopleWithPhotos(f.people),
             parents: f.parents,
             partners: f.partners,
             audit: f.audit,
@@ -127,27 +159,47 @@ export const GET = withRequestData(async (req: NextRequest) => {
       ref = q.get('ref') || 'siti',
       depth = Math.max(1, Math.min(6, Number(q.get('depth')) || 2)),
       mode = q.get('mode') || 'all';
-    const extra = (q.get('path') || '').split(',').slice(0, 100),
-      { ids, truncated } = visiblePeople(f, focus, mode, depth, extra),
-      kinship = new Kinship(f);
-    return json({
-      people: active
-        .filter((p) => ids.has(p.id))
-        .map((p) => {
-          const r = kinship.relate(ref, p.id);
-          return {
-            ...summary(p),
-            generation: p.id === ref ? 'Orang acuan' : r.label,
-            level: r.level,
-            levels: r.levels,
-          };
-        }),
-      parents: f.parents.filter((e) => ids.has(e.parent) && ids.has(e.child)),
-      partners: f.partners.filter((e) => ids.has(e.a) && ids.has(e.b)),
-      count: active.length,
-      shown: ids.size,
-      truncated,
-      revision: f.revision,
+    const extra = (q.get('path') || '').split(',').slice(0, 100);
+    const branch = q.get('branch');
+    if (branch && !(f.branches || []).some((item) => item.id === branch))
+      throw new HttpError(404, 'Cabang keluarga tidak ditemukan.');
+    const key = JSON.stringify([
+      ref,
+      mode,
+      mode === 'all' ? null : focus,
+      mode === 'all' ? null : depth,
+      extra,
+      branch,
+    ]);
+    const graph = await timed('graph', async () =>
+      cachedGraph(f, key, () => {
+        const { ids, truncated } = visiblePeople(f, focus, mode, depth, extra),
+          kinship = new Kinship(f);
+        if (branch)
+          for (const id of ids) if (!byId.get(id)?.branchIds?.includes(branch)) ids.delete(id);
+        return {
+          people: active
+            .filter((p) => ids.has(p.id))
+            .map((p) => {
+              const r = kinship.relate(ref, p.id);
+              return {
+                ...summary(p),
+                generation: p.id === ref ? 'Orang acuan' : r.label,
+                level: r.level,
+                levels: r.levels,
+              };
+            }),
+          parents: f.parents.filter((e) => ids.has(e.parent) && ids.has(e.child)),
+          partners: f.partners.filter((e) => ids.has(e.a) && ids.has(e.b)),
+          count: active.length,
+          shown: ids.size,
+          truncated,
+          revision: f.revision,
+        };
+      }),
+    );
+    return new Response(graph, {
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' },
     });
   } catch (e) {
     return errorResponse(e);

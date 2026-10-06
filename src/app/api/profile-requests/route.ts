@@ -1,7 +1,7 @@
 import { withRequestData } from '@/lib/request-data';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
-import sharp from 'sharp';
+import { preparePhoto } from '@/lib/photo-store';
 import { randomUUID } from 'node:crypto';
 import { authorized, body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { readFamily, mutateFamily } from '@/lib/store';
@@ -55,20 +55,8 @@ export const POST = withRequestData(async (req: NextRequest) => {
     if (input) {
       validateLifeDates(input);
       validateEducation(input.education);
-      if (input.photo) {
-        const m = input.photo.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
-        if (!m) throw new HttpError(400, 'Gunakan foto JPG, PNG, atau WebP.');
-        try {
-          const photo = await sharp(Buffer.from(m[2], 'base64'), { limitInputPixels: 20000000 })
-            .rotate()
-            .resize(600, 600, { fit: 'inside', withoutEnlargement: true })
-            .webp({ quality: 78 })
-            .toBuffer();
-          input.photo = `data:image/webp;base64,${photo.toString('base64')}`;
-        } catch {
-          throw new HttpError(400, 'Foto tidak dapat dibaca. Gunakan gambar yang lebih kecil.');
-        }
-      }
+      const current = (await readFamily()).people.find((p) => p.id === id && !p.archived);
+      input.photo = await preparePhoto(input.photo, { allowedReference: current?.photo });
     }
     const result = await mutateFamily((f) => {
       if (!sessionValid(session, f))

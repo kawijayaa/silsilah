@@ -1,16 +1,17 @@
 import { withRequestData } from '@/lib/request-data';
 import { NextRequest } from 'next/server';
 import { randomUUID } from 'node:crypto';
-import sharp from 'sharp';
 import { z } from 'zod';
 import { authorized, body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
-import { mutateFamily } from '@/lib/store';
+import { mutateFamily, readFamily } from '@/lib/store';
+import { preparePhoto } from '@/lib/photo-store';
 import {
   assertParentLink,
   personSchema,
   validateLifeDates,
   validateEducation,
 } from '@/lib/validation';
+import { validateBranchAssignments } from '@/lib/branches';
 import { sessionValid } from '@/lib/auth';
 export const runtime = 'nodejs';
 export const POST = withRequestData(async (req: NextRequest) => {
@@ -23,20 +24,8 @@ export const POST = withRequestData(async (req: NextRequest) => {
       input = personSchema.parse(b.person);
       validateLifeDates(input);
       validateEducation(input.education);
-      if (input.photo) {
-        const m = input.photo.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
-        if (!m) throw new HttpError(400, 'Gunakan foto JPG, PNG, atau WebP.');
-        try {
-          const buffer = await sharp(Buffer.from(m[2], 'base64'), { limitInputPixels: 20000000 })
-            .rotate()
-            .resize(600, 600, { fit: 'inside', withoutEnlargement: true })
-            .webp({ quality: 78 })
-            .toBuffer();
-          input.photo = `data:image/webp;base64,${buffer.toString('base64')}`;
-        } catch {
-          throw new HttpError(400, 'Foto tidak dapat dibaca. Gunakan gambar yang lebih kecil.');
-        }
-      }
+      const current = (await readFamily()).people.find((p) => p.id === b.id && !p.archived);
+      input.photo = await preparePhoto(input.photo, { allowedReference: current?.photo });
     }
     const result = await mutateFamily((f) => {
       if (!sessionValid(session, f))
@@ -44,6 +33,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
       let personId = String(b.id || ''),
         action = '';
       if (b.action === 'save' && input) {
+        validateBranchAssignments(f, input.branchIds);
         if (personId) {
           const p = f.people.find((p) => p.id === personId && !p.archived);
           if (!p) throw new HttpError(404, 'Anggota tidak ditemukan.');

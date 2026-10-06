@@ -25,6 +25,7 @@ export const personSchema = z.object({
   name: text(120).min(1),
   nickname: text(80),
   nicknames: z.array(text(80).min(1)).max(20).default([]),
+  branchIds: z.array(text(100).min(1)).max(50).default([]),
   gender: z.enum(['male', 'female', 'unknown']),
   dob: text(10).refine(
     (v) => !v || /^\d{4}(-\d{2}(-\d{2})?)?$/.test(v),

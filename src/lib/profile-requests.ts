@@ -33,10 +33,10 @@ export function submitProfileRequest(
   if (requests.some((r) => r.personId === personId && r.status === 'pending'))
     throw new HttpError(409, 'Profil ini sudah memiliki permintaan yang menunggu tinjauan.');
   const { id: _id, version: _version, archived: _archived, ...before } = normalizePerson(person);
-  const candidate = normalizePerson({ ...person, ...input });
+  const candidate = normalizePerson({ ...person, ...input, branchIds: person.branchIds || [] });
   const changes: Partial<ProfileValues> = {};
   for (const key of Object.keys(before) as (keyof ProfileValues)[])
-    if (JSON.stringify(before[key]) !== JSON.stringify(candidate[key]))
+    if (key !== 'branchIds' && JSON.stringify(before[key]) !== JSON.stringify(candidate[key]))
       Object.assign(changes, { [key]: candidate[key] });
   if (!Object.keys(changes).length) throw new HttpError(400, 'Belum ada perubahan profil.');
   const request: ProfileRequest = {

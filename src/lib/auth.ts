@@ -6,6 +6,7 @@ import { cookies } from 'next/headers';
 import type { NextRequest } from 'next/server';
 import type { Role, Session, Family } from './types';
 import { readFamily } from './store';
+import { timed } from './request-data';
 import { accountVersion, findAccount } from './accounts';
 export const COOKIE = 'silsilah_session';
 export function isDemo() {
@@ -83,8 +84,11 @@ export function sessionValid(s: Session | null, f: Family) {
 export async function getSession(): Promise<Session | null> {
   const s = decodeSession((await cookies()).get(COOKIE)?.value);
   if (!s) return null;
+  const [account, family] = await Promise.all([
+    s.userId ? timed('db_account', () => findAccount(s.userId!)) : Promise.resolve(null),
+    readFamily(),
+  ]);
   if (s.userId) {
-    const account = await findAccount(s.userId);
     if (
       !account ||
       !account.active ||
@@ -94,7 +98,7 @@ export async function getSession(): Promise<Session | null> {
     )
       return null;
   }
-  return sessionValid(s, await readFamily()) ? s : null;
+  return sessionValid(s, family) ? s : null;
 }
 export function newSession(role: Role, epoch: number, remember: boolean): Session {
   return {

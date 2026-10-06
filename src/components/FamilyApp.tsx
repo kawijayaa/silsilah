@@ -1,5 +1,9 @@
 'use client';
 import { Badge } from '@/components/ui/badge';
+import BranchManager from './BranchManager';
+import PhotoStorageManager from './PhotoStorageManager';
+import { photoSource } from '@/lib/photo-reference';
+import type { BranchView } from '@/lib/branches';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
@@ -92,6 +96,7 @@ const FamilyGraph = dynamic(() => import('./FamilyGraph'), {
 });
 type Page = 'tree' | 'relations' | 'manage' | 'requests';
 type Meta = {
+  branches: BranchView[];
   count: number;
   archived: number;
   revision: number;
@@ -177,6 +182,7 @@ export default function FamilyApp({
     [profileBusy, setProfileBusy] = useState(false),
     [profileError, setProfileError] = useState('');
   const [linkTarget, setLinkTarget] = useState<Summary | undefined>();
+  const [branchId, setBranchId] = useState('');
   const [mode, setMode] = useState('all'),
     [depth, setDepth] = useState(0),
     [centerRequest, setCenterRequest] = useState(0),
@@ -204,6 +210,9 @@ export default function FamilyApp({
       .then((data) => {
         if (stale) return;
         setMeta(data);
+        setBranchId((current) =>
+          current && !data.branches.some((branch) => branch.id === current) ? '' : current,
+        );
         if (data.referencePerson || data.startingPerson)
           setReference(data.referencePerson || data.startingPerson!);
         if (data.focusPerson || data.startingPerson)
@@ -222,7 +231,7 @@ export default function FamilyApp({
     setGraphBusy(true);
     setError('');
     api<GraphResult>(
-      `/api/family?focus=${focus.id}&ref=${reference.id}&mode=${mode}&depth=${depth}&path=${path.join(',')}`,
+      `/api/family?focus=${focus.id}&ref=${reference.id}&mode=${mode}&depth=${depth}&branch=${encodeURIComponent(branchId)}&path=${path.join(',')}`,
     )
       .then((g) => {
         if (!stale) {
@@ -239,7 +248,15 @@ export default function FamilyApp({
     return () => {
       stale = true;
     };
-  }, [mode === 'all' && depth === 0 ? '' : focus.id, reference.id, mode, depth, path, revision]);
+  }, [
+    mode === 'all' && depth === 0 ? '' : focus.id,
+    reference.id,
+    mode,
+    depth,
+    branchId,
+    path,
+    revision,
+  ]);
   useEffect(() => {
     if (!selected) {
       setProfile(null);
@@ -303,6 +320,7 @@ export default function FamilyApp({
       return;
     }
     setFocus(p);
+    if (branchId && !p.branchIds?.includes(branchId)) setBranchId('');
     setCenterRequest((n) => n + 1);
     setPage('tree');
     setSelected(null);
@@ -312,6 +330,7 @@ export default function FamilyApp({
     if (!(await confirmDiscard())) return;
     setReference(p);
     setFocus(p);
+    if (branchId && !p.branchIds?.includes(branchId)) setBranchId('');
     setCenterRequest((n) => n + 1);
     setSelected(null);
     setRefPicker(false);
@@ -499,6 +518,7 @@ export default function FamilyApp({
                 setFocus(p);
                 setCenterRequest((n) => n + 1);
                 setSelected(p.id);
+                if (branchId && !p.branchIds?.includes(branchId)) setBranchId('');
               }}
             />
           </div>
@@ -549,6 +569,32 @@ export default function FamilyApp({
                 ))}
               </div>
               <div className="tree-options">
+                {!!meta?.branches.length && (
+                  <Label className="depth-select branch-select">
+                    <span>{t('Cabang keluarga')}</span>
+                    <NativeSelect
+                      aria-label={t('Cabang keluarga')}
+                      value={branchId}
+                      onChange={(event) => {
+                        setBranchId(event.target.value);
+                        const branch = meta.branches.find(
+                          (branch) => branch.id === event.target.value,
+                        );
+                        if (branch?.startingPerson && !focus.branchIds?.includes(branch.id))
+                          setFocus(branch.startingPerson);
+                        setPath([]);
+                        setCenterRequest((value) => value + 1);
+                      }}
+                    >
+                      <option value="">{t('Semua cabang')}</option>
+                      {meta.branches.map((branch) => (
+                        <option key={branch.id} value={branch.id}>
+                          {branch.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </Label>
+                )}
                 <Label className="depth-select">
                   <span>{t('Jangkauan')}</span>
                   <NativeSelect
@@ -599,6 +645,7 @@ export default function FamilyApp({
                 className="text-button"
                 onClick={() => {
                   setFocus(reference);
+                  if (branchId && !reference.branchIds?.includes(branchId)) setBranchId('');
                   setCenterRequest((n) => n + 1);
                   setPath([]);
                 }}
@@ -756,6 +803,7 @@ export default function FamilyApp({
                     setFocus(result.a);
                     setReference(result.a);
                     setCenterRequest((n) => n + 1);
+                    setBranchId('');
                     setPath(result.path);
                     setPage('tree');
                   }}
@@ -808,8 +856,10 @@ export default function FamilyApp({
                     <Avatar person={summary(profile.person)} size="large" />
                     <h2>{profile.person.name}</h2>
                     <p>
-                      {profile.person.nickname
-                        ? t(`Dikenal sebagai ${profile.person.nickname}`)
+                      {profile.person.nickname || profile.person.nicknames?.[0]
+                        ? t(
+                            `Dikenal sebagai ${profile.person.nickname || profile.person.nicknames?.[0]}`,
+                          )
                         : t('Anggota keluarga kita')}
                     </p>
                     {profile.person.deceased && (
@@ -818,6 +868,20 @@ export default function FamilyApp({
                   </div>
                   {!!profile.person.nicknames?.length && (
                     <p className="profile-nicknames">{profile.person.nicknames.join(' · ')}</p>
+                  )}
+                  {!!profile.person.branchIds?.length && (
+                    <section className="profile-branches">
+                      <h3>{t('Cabang keluarga')}</h3>
+                      <div>
+                        {meta?.branches
+                          .filter((branch) => profile.person.branchIds?.includes(branch.id))
+                          .map((branch) => (
+                            <Badge variant="secondary" key={branch.id}>
+                              {branch.name}
+                            </Badge>
+                          ))}
+                      </div>
+                    </section>
                   )}
                   <div className="generation-box">
                     <span className="eyebrow">
@@ -1531,7 +1595,7 @@ function Editor({
         <div className="photo-editor">
           <div>
             {values.photo ? (
-              <img alt={t('Pratinjau foto anggota')} src={values.photo} />
+              <img alt={t('Pratinjau foto anggota')} src={photoSource(values.photo)} />
             ) : (
               <ImagePlus size={31} />
             )}
@@ -2145,8 +2209,15 @@ function Management({
           )}
         </p>
       )}
+      <BranchManager
+        branches={meta?.branches || []}
+        writable={!!meta?.writable}
+        onRefresh={onRefresh}
+        notify={notify}
+      />
       <AccountManager writable={!!meta?.writable} notify={notify} />
       <ImportPanel writable={!!meta?.writable} onRefresh={onRefresh} notify={notify} />
+      {meta?.storage === 'Supabase' && <PhotoStorageManager onRefresh={onRefresh} />}
       <div className="management-grid">
         <Card className="management-card">
           <span className="card-icon">

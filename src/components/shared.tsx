@@ -76,7 +76,7 @@ export function Avatar({
           key={`${person.id}:${person.version}`}
           onLoad={(e) => e.currentTarget.classList.add('loaded')}
           onError={(e) => e.currentTarget.classList.add('loaded')}
-          src={`/api/family?kind=photo&id=${encodeURIComponent(person.id)}&v=${person.version}`}
+          src={`/api/family?kind=photo&id=${encodeURIComponent(person.id)}&v=${person.version}&size=${size === 'large' ? 'profile' : 'thumbnail'}`}
           loading="lazy"
           draggable={false}
         />
@@ -257,6 +257,7 @@ export function PersonPicker({
         ) : query ? (
           <Button
             variant="ghost"
+            type="button"
             aria-label={t('Hapus pencarian')}
             className="small-icon"
             onClick={() => setQuery('')}
@@ -289,6 +290,7 @@ export function PersonPicker({
             results.map((p, i) => (
               <Button
                 variant="ghost"
+                type="button"
                 key={p.id}
                 id={`${listId}-${i}`}
                 role="option"

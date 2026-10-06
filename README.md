@@ -56,6 +56,29 @@ Approval applies only changed fields and increments the profile version. If the 
 
 All graph views use a fast deterministic layout that groups partners and family branches, including filtered views. React Flow renders cards near the viewport, and indexes avoid repeatedly scanning the whole dataset. Local checks include a 5,000-member fixture.
 
+## Family branches
+
+Admins create a branch in **Kelola keluarga → Cabang keluarga → Tambah cabang**.
+Give it an ancestor's surname or another family name, then select one founding
+ancestor or a founding couple. Founders and descendants become members automatically
+as parent relationships are added or removed. Adoption is included; guardian links
+are excluded. Membership can overlap between branches.
+
+**Sertakan pasangan saat ini** optionally includes current spouses of founders and
+descendants. It starts unchecked. It does not include a spouse's separate ancestors
+or children, and former partnerships do not add membership. Archived ancestors can
+still connect their descendants to a branch.
+
+Profiles show branch badges, and the graph's **Cabang keluarga** selector filters
+members while keeping relationship calculations based on the complete family.
+Search can still find everyone; selecting someone outside the current branch clears
+the branch filter. Membership is derived automatically rather than edited in profiles.
+
+JSON backups include the `branches` definitions (`id`, `name`, `founderIds`,
+`includeSpouses`, `version`). Exported member `branchIds` are recomputed from these
+founders and family relationships. Existing Supabase JSONB storage supports branches
+without a schema migration or new environment variables.
+
 ## JSON import and export
 
 Use **Kelola keluarga → Impor JSON**. Select a file up to **10 MB**, choose a mode, preview it, then apply it. Preview does not save changes. If the tree changes after preview, preview again before applying.
@@ -65,21 +88,34 @@ Use **Kelola keluarga → Impor JSON**. Select a file up to **10 MB**, choose a 
 
 Format: `{ "people": [...], "parents": [...], "partners": [...] }`. Members require `id` and `name`; other profile fields are optional. Parent links require `parent` and `child`, and optionally `type` (`biological`, `adoptive`, `unspecified`, `guardian`). Partners require `a` and `b`, and optionally `former`. Relationship IDs are generated if omitted. Download the example from the import panel or see [public/contoh-impor.json](public/contoh-impor.json).
 
-The server validates dates, IDs, references, duplicate/self links, ancestry cycles, and photos. Imports commit as one family revision. Limits: **5,000 resulting members**, **15,000 parent links**, and **15,000 partner links**. Profile photo uploads include a square crop preview with dragging, zoom, position sliders, and cancel/confirm controls. JPG/PNG/WebP data-URL photos are resized and re-encoded as WebP. Imported data cannot overwrite login settings, account roles, password hashes, or session state.
+The server validates dates, IDs, references, duplicate/self links, ancestry cycles, and photos. Imports commit as one family revision. Limits: **5,000 resulting members**, **15,000 parent links**, and **15,000 partner links**. Profile photo uploads include a square crop preview with dragging, zoom, position sliders, and cancel/confirm controls. JPG/PNG/WebP data-URL photos are optimized as WebP; already optimized WebP photos retain their original bytes. Hosted imports upload photos to private Storage on apply, not during preview. Imported data cannot overwrite login settings, account roles, password hashes, or session state.
 
-Use **Unduh salinan JSON** for a member/relationship/photo export. It excludes account credentials and session records. For a complete local backup, stop the application and back up the entire data directory, including SQLite files. For hosted recovery, back up both Supabase tables. JSON family import is not an account/database recovery backup.
+Use **Unduh salinan JSON** for a member/relationship/photo export. Stored photos are downloaded and embedded in the JSON, making it portable across projects; internal Storage references and expiring URLs are not a portable backup. Export fails visibly if any photo is missing or fails verification. It excludes account credentials, edit requests and session records. The existing 10 MB import-file limit still applies to photo-inclusive JSON backups. For a complete local backup, stop the application and back up the entire data directory, including SQLite files. For hosted recovery, back up both Supabase tables **and the `family-photos` bucket**, including photos referenced by edit-request history. JSON family import is not an account/database recovery backup.
 
 ## Production deployment
 
 For Netlify or Vercel, use the Next.js integration and Node.js 22+:
 
-1. Create a Supabase project and run [supabase/schema.sql](supabase/schema.sql).
+1. Create a Supabase project and run [supabase/schema.sql](supabase/schema.sql), then [supabase/photo-storage.sql](supabase/photo-storage.sql).
 2. Configure `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the server. Never use `NEXT_PUBLIC_*` for the service key.
 3. Set `SESSION_SECRET` (at least 32 characters), `ADMIN_USERNAME`, and `ADMIN_PASSWORD`. Optionally configure the shared family login.
 4. Deploy with `npm run build`.
 5. Sign in with the configured default admin, import/create members, then create family accounts.
 
 A new production database starts empty. Missing credentials disable login; Netlify and Vercel require configured durable storage. Existing data is preserved. The schema script can upgrade the earlier table names without discarding records.
+
+### Move existing photos to private Storage
+
+For an existing deployment:
+
+1. Run [supabase/photo-storage.sql](supabase/photo-storage.sql) in Supabase SQL Editor. It creates the private `family-photos` bucket and blocks direct `anon`/`authenticated` client access, including access through existing broad policies. Keep this bucket private. Existing server-only `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` variables are sufficient.
+2. Deploy this version. Existing embedded photos continue displaying; new uploads and proposed profile photos use Storage automatically.
+3. Sign in as admin, open **Kelola keluarga → Penyimpanan foto**, and choose **Pindahkan foto lama**. Each request moves up to three distinct images, including archived profiles and edit-request snapshots. Both the profile image and thumbnail are read back and compared before the embedded value is replaced. Existing optimized WebP photos are preserved byte for byte.
+4. Wait for **Semua foto sudah menggunakan Storage.** You can stop after a batch, leave the page, or retry after an error; completed batches remain saved. Concurrent profile edits are preserved. Migration does not change profile versions or invalidate pending edit requests.
+
+Profile photos are at most 600×600; graph thumbnails are at most 160×160, generated with Sharp without relying on paid Storage image transformations. The snapshot stores only immutable content-addressed references such as `storage:profiles/<hash>.webp`. The application authorizes every photo-link request, then redirects to a [private Storage signed URL](https://supabase.com/docs/guides/storage/buckets/fundamentals) valid for at most two minutes. A previously issued link can remain usable until expiry after logout/revocation. Browser caching is disabled on stored objects; redirect responses are private/no-store.
+
+Old and unreferenced objects are retained to protect review history and concurrent writers, including uploads whose database commit failed. No automatic deletion runs during migration, replacement imports, photo removal, or request rejection. Include the bucket in backups; manual cleanup must preserve all current and historical references. If the bucket is missing or public, photo writes fail rather than embedding new hosted photos as a silent fallback.
 
 For Netlify, import the Git repository. The checked-in `netlify.toml` sets `npm run build`, `.next`, and Node.js 22. Set credentials in the dashboard environment variables for both builds and functions, then deploy. Netlify automatically supplies its Next.js adapter; do not use static export or a catch-all SPA redirect. Keep production database credentials out of deploy previews.
 
@@ -109,9 +145,9 @@ Browser tests run on port 3100 using `.data/e2e`, independently of development d
 
 ## Implementation notes
 
-Sessions use signed HttpOnly cookies, bcrypt password verification, origin checks, credential-version checks, global family-session revocation, and device-specific logout. Login throttling is currently per server process; shared distributed throttling and MFA/OAuth are not implemented. Photos and family APIs require authenticated access and return no-store responses.
+Sessions use signed HttpOnly cookies, bcrypt password verification, origin checks, credential-version checks, global family-session revocation, and device-specific logout. Login throttling is currently per server process; shared distributed throttling and MFA/OAuth are not implemented. Photos and family APIs require authenticated access. Family JSON and Storage redirects are private/no-store; embedded/local photos use private/no-cache with ETags and authenticate every revalidation.
 
-Hosted family data uses a single JSON snapshot with optimistic revision checks; local writes are serialized and atomic. Accounts use separate database records. Snapshot reads include stored photos, so a larger media collection will benefit from private object storage and normalized family tables. Hosted Supabase behavior still requires verification against the configured deployment.
+Hosted family data uses a single JSON snapshot with optimistic revision checks; local writes are serialized and atomic. Accounts use separate database records. Hosted photos use private Supabase Storage; embedded photos remain supported for local development and migration. Normalized family tables remain a possible next optimization for large snapshots. Hosted behavior is tested with simulated Storage operations; the configured deployment still needs a real upload/migration/export smoke test.
 
 Complex relationships use recorded paths rather than guessed names. Video, arbitrary historical undo, and pedigree-route enumeration are not implemented. See [PLAN.md](PLAN.md) for the longer-term architecture and release checks.
 
@@ -123,7 +159,20 @@ Complex relationships use recorded paths rather than guessed names. Video, arbit
 - The main sidebar starts open on desktop and can be hidden using the header button, which retains the logo and wordmark while collapsed. Settings alone is highlighted while open.
 - A first-visit dialog asks for Indonesian or English and saves the choice in the `silsilah_locale` cookie for one year. Indonesian remains the default before selection. Language and appearance preferences sit at the bottom of login and in the **Pengaturan** sidebar; the identity picker stays focused on member selection.
 - Unsaved edits prompt before outside clicks, Escape, cancellation, or navigation. The explicit modal X button closes directly. Required controls display an asterisk. Discard, archive, remove, and replace actions use dialogs styled to the current theme; refresh/tab-close warnings remain browser-controlled. API calls, image preparation, imports, and downloads show loading feedback; list and route loading use placeholders. Motion follows the reduced-motion preference.
-- Snapshot reads are deduplicated within each server request, including authentication and data reads. Mutations always read fresh snapshots. This does not cache authentication across requests. The complete graph no longer reloads just because the target changes.
+- Snapshot reads are deduplicated within each server request, including authentication and data reads. Hosted snapshots are also reused across requests after checking the live database revision. Mutations always read fresh snapshots. This does not cache authentication across requests. The complete graph no longer reloads just because the target changes.
+
+### Production performance
+
+Snapshot-cache optimizations need no new environment variables or schema changes. Storage photos require the bucket setup described above:
+
+- Each warm server instance keeps one normalized family snapshot. Reads query only `family_data.version` before reusing it; a changed revision reloads the snapshot, including updated revocations. Concurrent cold reads share one full download. Successful writes publish their committed snapshot locally; other instances detect the new revision on their next request. Database failures fail the request rather than serving an unchecked cached snapshot.
+- Up to eight graph variants are cached per snapshot, including serialized JSON and relationship calculations. A new snapshot invalidates them automatically. These are internal server caches; authenticated pages and JSON responses are never put in a public CDN cache.
+- Database-account validation and family reads run concurrently. Account credentials, roles and active status are still checked on every request. Supabase clients are reused, with framework fetch caching explicitly disabled for database checks.
+- Embedded/local photos can return `304 Not Modified` after authentication. Stored photos use separate graph thumbnails and short-lived signed URLs, avoiding image transfers through Next.js.
+
+Inspect an authenticated API request in browser developer tools → Network → response headers. `Server-Timing` reports `db_revision`, `db_snapshot` (only on full loads), `db_account` (database accounts), `graph`, and total `request`, in milliseconds. Compare initial requests and repeated requests, then repeat after editing a member. Warm unchanged reads should omit `db_snapshot`. These headers contain durations only.
+
+The existing primary keys index family and account lookups; extra indexes do not solve large JSON transfers. Cold instances and writes still transfer the family JSON snapshot, but migrated media no longer contributes to its size. For persistent cold-load/write delays, the next structural change is separate member/relationship/request tables. If revision/account timings dominate, check the hosting-function region against the Supabase region. Server-instance caches are opportunistic and disappear on restart; no cross-instance TTL is used to delay revocation.
 
 ### UI components
 

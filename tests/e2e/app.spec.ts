@@ -681,6 +681,7 @@ test('family requests profile edits and admin reviews without premature changes'
 
 test('date entry and picker use day/month/year and photo cropping is explicit', async ({
   page,
+  browser,
 }) => {
   await login(page, true);
   await page.getByRole('button', { name: 'Tambah anggota', exact: true }).click();
@@ -730,11 +731,29 @@ test('date entry and picker use day/month/year and photo cropping is explicit', 
   expect(metadata.width).toBe(600);
   expect(metadata.height).toBe(600);
   expect(metadata.format).toBe('webp');
+  const etag = response.headers()['etag'];
+  expect(etag).toBeTruthy();
+  expect(response.headers()['cache-control']).toBe('private, no-cache');
+  expect(response.headers()['server-timing']).toContain('request;dur=');
+  const unchanged = await page.request.get(url!, { headers: { 'If-None-Match': etag } });
+  expect(unchanged.status()).toBe(304);
+  const anonymous = await browser.newContext();
+  try {
+    const denied = await anonymous.request.get(`http://127.0.0.1:3100${url}`, {
+      headers: { 'If-None-Match': etag },
+    });
+    expect(denied.status()).toBe(401);
+  } finally {
+    await anonymous.close();
+  }
   await page.getByRole('button', { name: 'Edit profil', exact: true }).click();
   await expect(page.getByLabel('Tanggal lahir', { exact: true })).toHaveValue('02/01/1941');
   await page.getByLabel('Tanggal lahir', { exact: true }).fill('1840');
   await page.getByRole('button', { name: 'Simpan profil', exact: true }).click();
   await expect(page.locator('.profile-panel').getByText('1840', { exact: true })).toBeVisible();
+  const changed = await page.request.get(url!, { headers: { 'If-None-Match': etag } });
+  expect(changed.status()).toBe(200);
+  expect(changed.headers()['etag']).not.toBe(etag);
 });
 
 test('dedicated admin pages show loading feedback and protect unfinished edits', async ({

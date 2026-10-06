@@ -1,4 +1,52 @@
 export const english: Record<string, string> = {
+  'Penyimpanan foto': 'Photo storage',
+  'Foto lama': 'Embedded photos',
+  'Pindahkan foto lama': 'Move embedded photos',
+  'Memindahkan foto…': 'Moving photos…',
+  'Hentikan setelah kelompok ini': 'Stop after this batch',
+  'Semua foto sudah menggunakan Storage.': 'All photos now use Storage.',
+  'Memindahkan foto ke Supabase Storage': 'Moved photos to Supabase Storage',
+  'Supabase Storage belum tersedia.': 'Supabase Storage is not available.',
+  'Siapkan bucket foto dengan supabase/photo-storage.sql.':
+    'Set up the photo bucket with supabase/photo-storage.sql.',
+  'Bucket foto harus bersifat privat.': 'The photo bucket must be private.',
+  'Foto tidak dapat disimpan ke Supabase Storage.':
+    'The photo could not be saved to Supabase Storage.',
+  'Verifikasi foto gagal. Foto lama tetap tersimpan.':
+    'Photo verification failed. The original photo is preserved.',
+  'Verifikasi foto gagal.': 'Photo verification failed.',
+  'Referensi foto tidak valid. Unggah foto atau gunakan salinan JSON lengkap.':
+    'Invalid photo reference. Upload a photo or use a complete JSON backup.',
+  'Foto tidak tersedia. Coba lagi.': 'Photo unavailable. Try again.',
+  'Foto tidak dapat disertakan dalam salinan JSON. Coba lagi.':
+    'The photo could not be included in the JSON backup. Try again.',
+  'Cabang keluarga': 'Family branches',
+  'Nama cabang': 'Branch name',
+  'Anggota pendiri': 'Founding members',
+  'Tambah cabang': 'Add branch',
+  'Edit cabang': 'Edit branch',
+  'Hapus cabang': 'Delete branch',
+  'Hapus pendiri': 'Remove founder',
+  'Simpan cabang': 'Save branch',
+  'Semua cabang': 'All branches',
+  'Belum ada cabang keluarga.': 'No family branches yet.',
+  'Sertakan pasangan saat ini': 'Include current spouses',
+  'Cari anggota pendiri…': 'Search founding members…',
+  'Pilih leluhur atau pasangan leluhur. Keturunan menjadi anggota secara otomatis.':
+    'Choose an ancestor or ancestral couple. Descendants become members automatically.',
+  'Pilih setidaknya satu anggota pendiri.': 'Choose at least one founding member.',
+  'Hapus cabang keluarga ini? Anggota dan hubungan tetap tersimpan.':
+    'Delete this family branch? Members and relationships will remain saved.',
+  'Cabang keluarga dihapus.': 'Family branch deleted.',
+  'Cabang keluarga disimpan.': 'Family branch saved.',
+  'Cabang keluarga tidak valid.': 'Invalid family branch.',
+  'Cabang keluarga tidak ditemukan.': 'Family branch not found.',
+  'Cabang keluarga telah berubah. Muat ulang sebelum mengedit.':
+    'The family branch has changed. Reload before editing.',
+  'Maksimal 100 cabang keluarga.': 'A maximum of 100 family branches is allowed.',
+  'Nama cabang keluarga sudah digunakan.': 'This family branch name is already in use.',
+  'Anggota pendiri tidak ditemukan.': 'Founding member not found.',
+
   'Pilih bulan': 'Choose month',
   'Pilih tahun': 'Choose year',
   'Bulan berikutnya': 'Next month',

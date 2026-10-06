@@ -9,11 +9,19 @@ export interface Education {
   startYear?: string;
   endYear?: string;
 }
+export interface FamilyBranch {
+  id: string;
+  name: string;
+  founderIds: string[];
+  includeSpouses: boolean;
+  version: number;
+}
 export interface Person {
   id: string;
   name: string;
   nickname: string;
   nicknames?: string[];
+  branchIds?: string[];
   gender: Gender;
   dob: string;
   residence: string;
@@ -24,6 +32,7 @@ export interface Person {
   occupation: string;
   expertise: string[];
   interests: string[];
+  /** Embedded data URL (legacy/local) or private Storage reference. Never a signed URL. */
   photo: string;
   biography: string;
   deceased: boolean;
@@ -51,6 +60,7 @@ export interface Audit {
   person: string;
 }
 export interface Family {
+  branches?: FamilyBranch[];
   revision: number;
   profileRequests?: import('./profile-requests').ProfileRequest[];
   people: Person[];
@@ -86,6 +96,7 @@ export interface Summary {
   name: string;
   nickname: string;
   nicknames?: string[];
+  branchIds?: string[];
   dob: string;
   residence: string;
   gender: Gender;
@@ -112,6 +123,7 @@ export const summary = (p: Person): Summary => ({
   name: p.name,
   nickname: p.nickname,
   nicknames: p.nicknames,
+  branchIds: p.branchIds || [],
   dob: p.dob,
   residence: p.residence,
   gender: p.gender,

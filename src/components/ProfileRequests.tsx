@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { ProfileRequest, ProfileValues } from '@/lib/profile-requests';
 import { api } from './shared';
+import { photoSource } from '@/lib/photo-reference';
 import {
   CalendarDays,
   Users,
@@ -42,6 +43,7 @@ const labels: Record<keyof ProfileValues, string> = {
   nickname: 'Nama panggilan pilihan',
   nicknames: 'Nama panggilan lainnya',
   gender: 'Jenis kelamin',
+  branchIds: 'Cabang keluarga',
   dob: 'Tanggal lahir',
   dod: 'Tanggal meninggal',
   residence: 'Domisili saat ini',
@@ -123,7 +125,7 @@ export default function ProfileRequests({
       return formatDisplayDate(String(v || ''), locale) || t('Belum dicatat');
     if (key === 'photo')
       return v ? (
-        <img className="request-photo" src={String(v)} alt={t('Foto')} />
+        <img className="request-photo" src={photoSource(String(v))} alt={t('Foto')} />
       ) : (
         t('Belum dicatat')
       );

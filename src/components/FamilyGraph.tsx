@@ -76,7 +76,9 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
             {data.name}
           </strong>
           <span>
-            {data.nickname || (data.deceased ? t('Dalam kenangan') : t('Anggota keluarga'))}
+            {data.nickname ||
+              data.nicknames?.[0] ||
+              (data.deceased ? t('Dalam kenangan') : t('Anggota keluarga'))}
           </span>
         </div>
         {data.reference && <span className="reference-dot" aria-label={t('Orang acuan')} />}

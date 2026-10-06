@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
-import sharp from 'sharp';
+import { preparePhoto } from './photo-store';
 import type { Family } from './types';
 import { personSchema, validateLifeDates } from './validation';
+import { branchSchema, validateBranchAssignments } from './branches';
 import { HttpError } from './http';
 const id = z.string().trim().min(1).max(100);
 const importPerson = personSchema.extend({
@@ -21,6 +22,7 @@ const importPerson = personSchema.extend({
   archived: z.boolean().default(false),
 });
 export const importSchema = z.object({
+  branches: z.array(branchSchema).max(100).default([]),
   people: z.array(importPerson).min(1).max(5000),
   parents: z
     .array(
@@ -48,6 +50,7 @@ export function prepareImport(input: unknown, family: Family, mode: 'merge' | 'r
   const parents = parsed.parents.map((e) => ({ ...e, id: e.id || randomUUID() }));
   const partners = parsed.partners.map((e) => ({ ...e, id: e.id || randomUUID() }));
   const candidate = {
+    branches: [...(mode === 'merge' ? family.branches || [] : []), ...parsed.branches],
     people: [...(mode === 'merge' ? family.people : []), ...people],
     parents: [...(mode === 'merge' ? family.parents : []), ...parents],
     partners: [...(mode === 'merge' ? family.partners : []), ...partners],
@@ -64,6 +67,23 @@ export function prepareImport(input: unknown, family: Family, mode: 'merge' | 'r
     if (personIds.has(p.id)) throw new HttpError(409, 'ID anggota duplikat: ' + p.id);
     personIds.add(p.id);
   }
+  const branchIds = new Set<string>(),
+    branchNames = new Set<string>();
+  for (const branch of candidate.branches) {
+    const name = branch.name.toLocaleLowerCase('id-ID');
+    if (branchIds.has(branch.id) || branchNames.has(name))
+      throw new HttpError(409, 'Nama cabang keluarga sudah digunakan.');
+    if (
+      new Set(branch.founderIds).size !== branch.founderIds.length ||
+      branch.founderIds.some((id) => !personIds.has(id))
+    )
+      throw new HttpError(400, 'Anggota pendiri tidak ditemukan.');
+    branchIds.add(branch.id);
+    branchNames.add(name);
+  }
+  if (candidate.branches.length > 100) throw new HttpError(400, 'Maksimal 100 cabang keluarga.');
+  for (const person of candidate.people)
+    validateBranchAssignments(candidate, person.branchIds || []);
   const pairs = new Set<string>();
   const lineage = new Map<string, string[]>(),
     guardians = new Map<string, string[]>();
@@ -113,20 +133,25 @@ export function prepareImport(input: unknown, family: Family, mode: 'merge' | 'r
 export async function optimizeImportPhotos(
   candidate: ReturnType<typeof prepareImport>,
   importedIds: Set<string>,
+  persist = false,
 ) {
-  for (const p of candidate.people) {
-    if (!importedIds.has(p.id) || !p.photo) continue;
-    const match = p.photo.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
-    if (!match) throw new HttpError(400, 'Gunakan foto JPG, PNG, atau WebP.');
-    try {
-      const photo = await sharp(Buffer.from(match[2], 'base64'), { limitInputPixels: 20000000 })
-        .rotate()
-        .resize(600, 600, { fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 78 })
-        .toBuffer();
-      p.photo = `data:image/webp;base64,${photo.toString('base64')}`;
-    } catch {
-      throw new HttpError(400, 'Foto tidak dapat dibaca. Gunakan gambar yang lebih kecil.');
+  const groups = new Map<string, typeof candidate.people>();
+  for (const person of candidate.people)
+    if (importedIds.has(person.id) && person.photo) {
+      const members = groups.get(person.photo) || [];
+      members.push(person);
+      groups.set(person.photo, members);
     }
-  }
+  const entries = [...groups];
+  let index = 0;
+  // Bound upload concurrency and process duplicate photos once per import.
+  await Promise.all(
+    Array.from({ length: Math.min(4, entries.length) }, async () => {
+      while (index < entries.length) {
+        const [photo, people] = entries[index++];
+        const prepared = await preparePhoto(photo, { persist });
+        for (const person of people) person.photo = prepared;
+      }
+    }),
+  );
 }

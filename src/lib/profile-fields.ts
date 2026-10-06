@@ -42,6 +42,7 @@ export function educationYears(e: Education) {
 export function normalizePerson(person: Person): Person {
   return {
     ...person,
+    branchIds: [...new Set(person.branchIds || [])],
     dod: person.deceased ? person.dod || '' : '',
     nicknames: [...new Set([...(person.nicknames || []), person.nickname].filter(Boolean))],
     email: person.email || '',

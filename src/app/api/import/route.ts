@@ -16,9 +16,11 @@ export const POST = withRequestData(async (req: NextRequest) => {
       throw new HttpError(400, 'Tindakan tidak dikenali.');
     const family = await readFamily();
     if (!sessionValid(session, family)) throw new HttpError(401, 'Silakan masuk kembali.');
+    if (input.action === 'apply' && family.revision !== input.revision)
+      throw new HttpError(409, 'Data berubah setelah pratinjau. Periksa impor kembali.');
     const candidate = prepareImport(input.data, family, input.mode);
     const importedIds = new Set(importSchema.parse(input.data).people.map((p) => p.id));
-    await optimizeImportPhotos(candidate, importedIds);
+    await optimizeImportPhotos(candidate, importedIds, input.action === 'apply');
     if (input.action === 'preview')
       return json({
         revision: family.revision,
@@ -42,6 +44,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
             request.reviewedAt = new Date().toISOString();
           }
         }
+      f.branches = candidate.branches;
       f.people = candidate.people;
       f.parents = candidate.parents;
       f.partners = candidate.partners;

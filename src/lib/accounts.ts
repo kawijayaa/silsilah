@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, chmod } from 'node:fs/promises';
 import path from 'node:path';
-import { createClient } from '@supabase/supabase-js';
+import { databaseClient } from './supabase';
 import type { Role } from './types';
 import { HttpError } from './http';
 export interface Account {
@@ -27,10 +27,7 @@ export function accountVersion(user: Account) {
     .slice(0, 24);
 }
 const hosted = () => !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
-const client = () =>
-  createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+const client = databaseClient;
 async function local<T>(fn: (db: import('node:sqlite').DatabaseSync) => T): Promise<T> {
   const directory = process.env.SILSILAH_DATA_DIR || path.join(process.cwd(), '.data');
   await mkdir(directory, { recursive: true, mode: 0o700 });
