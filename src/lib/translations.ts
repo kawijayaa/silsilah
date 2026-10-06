@@ -369,6 +369,7 @@ export const english: Record<string, string> = {
   'Cari orang acuan…': 'Search reference person…',
   'Tukar kedua anggota': 'Swap people',
   'ANGGOTA YANG DIBANDINGKAN': 'PERSON TO COMPARE',
+  'Anggota yang dibandingkan': 'Person to compare',
   'Pilih anggota keluarga': 'Choose family member',
   'Cari anggota yang dibandingkan…': 'Search person to compare…',
   'Menelusuri hubungan…': 'Finding relationship…',

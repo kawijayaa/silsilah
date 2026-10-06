@@ -93,15 +93,17 @@ test('family users discover cousins and similar ages; connections stay on the to
   await expect(card.locator('.member-age')).toContainText('tahun');
   const toggle = page
     .locator('.tree-toolbar')
-    .getByRole('button', { name: 'Tampilkan semua garis', exact: true });
+    .getByRole('button', { name: 'Hanya garis keluarga ini', exact: true });
   await expect(toggle).toBeVisible();
-  const focused = await page.locator('.react-flow__edge').count();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  const allConnections = await page.locator('.react-flow__edge').count();
   await toggle.click();
-  await expect.poll(() => page.locator('.react-flow__edge').count()).toBeGreaterThan(focused);
+  await expect.poll(() => page.locator('.react-flow__edge').count()).toBeLessThan(allConnections);
   await page
     .locator('.tree-toolbar')
-    .getByRole('button', { name: 'Hanya garis keluarga ini', exact: true })
+    .getByRole('button', { name: 'Tampilkan semua garis', exact: true })
     .click();
+  await expect.poll(() => page.locator('.react-flow__edge').count()).toBe(allConnections);
   await page.getByRole('button', { name: 'Cari hubungan', exact: true }).click();
   await page.getByRole('button', { name: 'Cari kerabat', exact: true }).click();
   const finder = page.locator('.relative-finder');

@@ -2,6 +2,7 @@
 import { Avatar as PhotoAvatar, AvatarImage, AvatarFallback } from './ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import RelativeFinder from './RelativeFinder';
+import RelationMemberPicker from './RelationMemberPicker';
 import BranchManager from './BranchManager';
 import PhotoStorageManager from './PhotoStorageManager';
 import { photoSource } from '@/lib/photo-reference';
@@ -204,7 +205,7 @@ export default function FamilyApp({
   }, []);
   const navigationHidden = mobileNavigation ? !menu : sidebarHidden;
   const [relationTool, setRelationTool] = useState<'pair' | 'group'>('pair');
-  const [showAllConnections, setShowAllConnections] = useState(false);
+  const [showAllConnections, setShowAllConnections] = useState(true);
   const notify = useCallback((text: string) => {
     setToast(text);
   }, []);
@@ -1415,26 +1416,14 @@ function Relations({
     setResult(null);
   };
   return (
-    <section className="relations-section">
+    <section className="relations-section relationship-tool">
       <div className="relation-picker-grid">
-        <div>
-          <span className="eyebrow">{t('ORANG ACUAN')}</span>
-          {a ? (
-            <div className="chosen-person">
-              <Avatar person={a} />
-              <span>
-                <strong>{a.name}</strong>
-                <small>{a.nickname || t('Anggota keluarga')}</small>
-              </span>
-            </div>
-          ) : (
-            <div className="chosen-person placeholder">
-              <Users size={28} />
-              <span>{t('Pilih anggota keluarga')}</span>
-            </div>
-          )}
-          <PersonPicker onSelect={(p) => choose('a', p)} placeholder={t('Cari orang acuan…')} />
-        </div>
+        <RelationMemberPicker
+          label="Orang acuan"
+          person={a}
+          placeholder="Cari orang acuan…"
+          onSelect={(p) => choose('a', p)}
+        />
         <Button
           variant="ghost"
           className="swap-button"
@@ -1447,27 +1436,12 @@ function Relations({
         >
           <ArrowLeftRight size={21} />
         </Button>
-        <div>
-          <span className="eyebrow">{t('ANGGOTA YANG DIBANDINGKAN')}</span>
-          {b ? (
-            <div className="chosen-person">
-              <Avatar person={b} />
-              <span>
-                <strong>{b.name}</strong>
-                <small>{b.nickname || t('Anggota keluarga')}</small>
-              </span>
-            </div>
-          ) : (
-            <div className="chosen-person placeholder">
-              <Users size={28} />
-              <span>{t('Pilih anggota keluarga')}</span>
-            </div>
-          )}
-          <PersonPicker
-            onSelect={(p) => choose('b', p)}
-            placeholder={t('Cari anggota yang dibandingkan…')}
-          />
-        </div>
+        <RelationMemberPicker
+          label="Anggota yang dibandingkan"
+          person={b}
+          placeholder="Cari anggota yang dibandingkan…"
+          onSelect={(p) => choose('b', p)}
+        />
       </div>
       <Button
         variant="default"

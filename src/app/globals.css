@@ -5247,6 +5247,11 @@ textarea {
 }
 .relation-tool-tabs {
   margin: 20px 24px 0;
+  width: auto;
+  min-width: 0;
+}
+.relation-tool-tabs button {
+  flex: 1;
 }
 .relative-finder {
   padding: 24px;
@@ -5358,4 +5363,112 @@ textarea {
     top: 24px;
     right: 8px;
   }
+}
+
+/* Both relationship tools share the same sidebar field and result rhythm. */
+.workspace-panel .relationship-tool {
+  display: grid;
+  gap: 20px;
+  margin: 0;
+  padding: 24px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  min-width: 0;
+}
+.relation-member-field,
+.relation-filter-fields {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.relation-field-label,
+.relation-filter-fields [data-slot='label'] {
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--ink);
+}
+.workspace-panel .relationship-tool .chosen-person {
+  margin: 0;
+  min-height: 76px;
+  gap: 12px;
+  flex-wrap: nowrap;
+  background: var(--paper);
+}
+.relationship-tool .chosen-person > span:not(.avatar) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.relationship-tool .chosen-person .avatar {
+  flex-shrink: 0;
+}
+.relationship-tool .chosen-person strong {
+  font-size: 15px;
+  line-height: 1.5;
+}
+.relationship-tool .chosen-person small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.workspace-panel .relationship-tool .swap-button {
+  margin: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.workspace-panel .relationship-tool .relation-submit {
+  margin: 0;
+  min-width: 0;
+}
+.relationship-tool p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.workspace-panel .relationship-tool .relation-explainer {
+  margin: 0;
+  padding: 14px;
+}
+.workspace-panel .relationship-tool .relation-result {
+  margin: 0;
+  padding: 20px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.relationship-tool .relative-results li {
+  background: var(--paper);
+}
+.relationship-tool .relative-result-profile strong {
+  font-size: 15px;
+  line-height: 1.5;
+}
+.relationship-tool .relative-result-profile small {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.relationship-tool .relation-result > small,
+.relationship-tool .path-step {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.relationship-tool .relation-result h3 {
+  font-size: 14px;
+}
+.relationship-tool .path-item button {
+  font-size: 14px;
+  white-space: normal;
+  height: auto;
+  text-align: left;
+  color: var(--ink);
+}
+.relationship-tool .path-item {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.relationship-tool .path-item button span {
+  overflow-wrap: anywhere;
 }

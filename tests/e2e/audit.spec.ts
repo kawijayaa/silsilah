@@ -99,10 +99,13 @@ for (const theme of ['light', 'dark'])
           ]),
         );
       const toggleStarted = performance.now();
-      await page.getByRole('button', { name: 'Tampilkan semua garis', exact: true }).click();
       await expect(
         page.getByRole('button', { name: 'Hanya garis keluarga ini', exact: true }),
       ).toHaveAttribute('aria-pressed', 'true');
+      await page.getByRole('button', { name: 'Hanya garis keluarga ini', exact: true }).click();
+      await expect(
+        page.getByRole('button', { name: 'Tampilkan semua garis', exact: true }),
+      ).toHaveAttribute('aria-pressed', 'false');
       await info.attach('connection-toggle-ms', {
         body: String(Math.round(performance.now() - toggleStarted)),
         contentType: 'text/plain',
@@ -137,6 +140,18 @@ for (const theme of ['light', 'dark'])
       await expect(page.locator('.relative-finder [role="status"]')).toContainText(
         'anggota ditemukan',
       );
+      await expect
+        .poll(() =>
+          page
+            .locator('.workspace-panel:visible')
+            .evaluate((panel) => panel.scrollWidth <= panel.clientWidth + 1),
+        )
+        .toBe(true);
+      const referenceAvatar = await page
+        .locator('.relative-finder .chosen-person .avatar')
+        .boundingBox();
+      expect(referenceAvatar).not.toBeNull();
+      expect(referenceAvatar!.width).toBeCloseTo(referenceAvatar!.height, 0);
       await snapshot(page, info, 'discovery');
       await page.request.post('/api/auth', {
         headers: { Origin: origin },

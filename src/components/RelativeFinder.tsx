@@ -7,7 +7,8 @@ import { Button } from './ui/button';
 import { Label } from './ui/label';
 import { NativeSelect } from './ui/native-select';
 import { Skeleton } from './ui/skeleton';
-import { api, Avatar, PersonPicker } from './shared';
+import { api, Avatar } from './shared';
+import RelationMemberPicker from './RelationMemberPicker';
 import { usePreferences } from './Preferences';
 
 export default function RelativeFinder({
@@ -53,59 +54,58 @@ export default function RelativeFinder({
     return () => controller.abort();
   }, [person.id, kind, years, offset, retry]);
   return (
-    <section className="relative-finder">
-      <Label>{t('Orang acuan')}</Label>
-      <div className="chosen-person">
-        <Avatar person={person} />
-        <strong>{person.name}</strong>
-      </div>
-      <PersonPicker
-        placeholder={t('Cari acuan kerabat…')}
+    <section className="relative-finder relationship-tool">
+      <RelationMemberPicker
+        label="Orang acuan"
+        person={person}
+        placeholder="Cari acuan kerabat…"
         onSelect={(value) => {
           setPerson(value);
           setOffset(0);
         }}
       />
-      <Label htmlFor="relative-kind">{t('Cari kerabat')}</Label>
-      <NativeSelect
-        id="relative-kind"
-        value={kind}
-        onChange={(e) => {
-          setKind(e.target.value as RelativeKind);
-          setOffset(0);
-        }}
-      >
-        {Object.entries(relativeKinds).map(([value, label]) => (
-          <option key={value} value={value}>
-            {t(label)}
-          </option>
-        ))}
-      </NativeSelect>
-      {kind === 'cousins' && (
-        <p className="muted">{t('Termasuk sepupu jauh dalam generasi yang sama.')}</p>
-      )}
-      {kind === 'age' && (
-        <>
-          <Label htmlFor="relative-years">{t('Selisih usia maksimal')}</Label>
-          <NativeSelect
-            id="relative-years"
-            value={years}
-            onChange={(e) => {
-              setYears(Number(e.target.value));
-              setOffset(0);
-            }}
-          >
-            {[1, 3, 5, 10, 15, 20, 30].map((value) => (
-              <option key={value} value={value}>
-                {t(`${value} tahun`)}
-              </option>
-            ))}
-          </NativeSelect>
-          <p className="muted">
-            {t('Anggota hidup saja. Tanggal lahir parsial menghasilkan perkiraan usia.')}
-          </p>
-        </>
-      )}
+      <div className="relation-filter-fields">
+        <Label htmlFor="relative-kind">{t('Cari kerabat')}</Label>
+        <NativeSelect
+          id="relative-kind"
+          value={kind}
+          onChange={(e) => {
+            setKind(e.target.value as RelativeKind);
+            setOffset(0);
+          }}
+        >
+          {Object.entries(relativeKinds).map(([value, label]) => (
+            <option key={value} value={value}>
+              {t(label)}
+            </option>
+          ))}
+        </NativeSelect>
+        {kind === 'cousins' && (
+          <p className="muted">{t('Termasuk sepupu jauh dalam generasi yang sama.')}</p>
+        )}
+        {kind === 'age' && (
+          <>
+            <Label htmlFor="relative-years">{t('Selisih usia maksimal')}</Label>
+            <NativeSelect
+              id="relative-years"
+              value={years}
+              onChange={(e) => {
+                setYears(Number(e.target.value));
+                setOffset(0);
+              }}
+            >
+              {[1, 3, 5, 10, 15, 20, 30].map((value) => (
+                <option key={value} value={value}>
+                  {t(`${value} tahun`)}
+                </option>
+              ))}
+            </NativeSelect>
+            <p className="muted">
+              {t('Anggota hidup saja. Tanggal lahir parsial menghasilkan perkiraan usia.')}
+            </p>
+          </>
+        )}
+      </div>
       {busy && (
         <div role="status" aria-label={t('Mencari kerabat…')}>
           <p>
