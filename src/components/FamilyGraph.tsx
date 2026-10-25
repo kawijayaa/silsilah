@@ -3,6 +3,7 @@ import { memberAge } from '@/lib/dates';
 import { namedRelationshipLabel } from '@/lib/i18n';
 import { graphFamily } from '@/lib/graph-family';
 import { parentRoutes } from '@/lib/parent-routes';
+import { lateralLanes } from '@/lib/graph-lanes';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { usePreferences } from './Preferences';
@@ -146,7 +147,31 @@ function ParentEdge(props: EdgeProps) {
     />
   );
 }
-const edgeTypes = { parent: ParentEdge };
+function PartnerEdge(props: EdgeProps) {
+  if (props.data?.route) return <ParentEdge {...props} />;
+  const routeY = props.data?.routeY as number | undefined;
+  const direction = props.sourceX < props.targetX ? 1 : -1;
+  // Side handles sit in the 24px card gap. Leave/enter inside
+  // that gap, then travel above the row instead of through intervening cards.
+  const sourceStub = props.sourceX + direction * 8;
+  const targetStub = props.targetX - direction * 8;
+  const path =
+    routeY === undefined
+      ? `M ${props.sourceX} ${props.sourceY} L ${props.targetX} ${props.targetY}`
+      : `M ${props.sourceX} ${props.sourceY} H ${sourceStub} V ${routeY} H ${targetStub} V ${props.targetY} H ${props.targetX}`;
+  return (
+    <BaseEdge
+      id={props.id}
+      path={path}
+      style={props.style}
+      label={props.label}
+      labelStyle={props.labelStyle}
+      labelX={(props.sourceX + props.targetX) / 2}
+      labelY={routeY ?? (props.sourceY + props.targetY) / 2}
+    />
+  );
+}
+const edgeTypes = { parent: ParentEdge, partner: PartnerEdge };
 
 function Graph({
   graph,
@@ -250,6 +275,7 @@ function Graph({
     cleanupDrag.current = cleanup;
   }
   const [routes, setRoutes] = useState<ReturnType<typeof parentRoutes>>(new Map());
+  const [partnerRoutes, setPartnerRoutes] = useState<Map<string, number>>(new Map());
   const latest = useRef({ graph, reference, focus, selected, path });
   latest.current = { graph, reference, focus, selected, path };
   const names = useMemo(() => new Map(graph.people.map((p) => [p.id, p.name])), [graph.people]);
@@ -258,27 +284,41 @@ function Graph({
     [graph.people],
   );
   const nodePositions = useMemo(
-    () => new Map(nodes.map((node) => [node.id, node.position.x])),
+    () => new Map(nodes.map((node) => [node.id, node.position])),
     [nodes],
   );
   const leftPartner = (a: string, b: string) =>
     nodePositions.has(a) && nodePositions.has(b)
-      ? nodePositions.get(a)! < nodePositions.get(b)!
+      ? nodePositions.get(a)!.x < nodePositions.get(b)!.x
       : ((birthDates.get(a) || '').localeCompare(birthDates.get(b) || '') || a.localeCompare(b)) <=
         0;
+  const reverseVertical = (a: string, b: string) =>
+    (nodePositions.get(a)?.y ?? 0) > (nodePositions.get(b)?.y ?? 0);
+  const sameRow = (a: string, b: string) =>
+    nodePositions.has(a) &&
+    nodePositions.has(b) &&
+    nodePositions.get(a)!.y === nodePositions.get(b)!.y;
   const edges: Edge[] = useMemo(
     () => [
       ...graph.parents.map((e) => ({
         id: e.id,
-        source: e.parent,
-        target: e.child,
-        sourceHandle: 'parent-out',
-        targetHandle: 'parent-in',
+        source: reverseVertical(e.parent, e.child) ? e.child : e.parent,
+        target: reverseVertical(e.parent, e.child) ? e.parent : e.child,
+        sourceHandle: sameRow(e.parent, e.child)
+          ? leftPartner(e.parent, e.child)
+            ? 'partner-right-out'
+            : 'partner-left-out'
+          : 'parent-out',
+        targetHandle: sameRow(e.parent, e.child)
+          ? leftPartner(e.parent, e.child)
+            ? 'partner-left-in'
+            : 'partner-right-in'
+          : 'parent-in',
         ariaLabel: t(
           `Hubungan orang tua dan anak: ${names.get(e.parent)} dan ${names.get(e.child)}`,
         ),
-        type: 'parent',
-        data: { route: routes.get(e.id) },
+        type: sameRow(e.parent, e.child) ? 'partner' : 'parent',
+        data: { route: routes.get(e.id), routeY: partnerRoutes.get(e.id) },
         hidden:
           !showAllConnections &&
           !family.edgeIds.has(e.id) &&
@@ -310,16 +350,25 @@ function Graph({
       })),
       ...graph.partners.map((e) => ({
         id: e.id,
-        source: e.a,
-        target: e.b,
+        source: routes.has(e.id) && reverseVertical(e.a, e.b) ? e.b : e.a,
+        target: routes.has(e.id) && reverseVertical(e.a, e.b) ? e.a : e.b,
         ariaLabel: t(`Hubungan pasangan: ${names.get(e.a)} dan ${names.get(e.b)}`),
-        type: 'straight',
+        type: 'partner',
+        data: { routeY: partnerRoutes.get(e.id), route: routes.get(e.id) },
         hidden:
           !showAllConnections &&
           !family.edgeIds.has(e.id) &&
           !(path.includes(e.a) && path.includes(e.b)),
-        sourceHandle: leftPartner(e.a, e.b) ? 'partner-right-out' : 'partner-left-out',
-        targetHandle: leftPartner(e.a, e.b) ? 'partner-left-in' : 'partner-right-in',
+        sourceHandle: routes.has(e.id)
+          ? 'parent-out'
+          : leftPartner(e.a, e.b)
+            ? 'partner-right-out'
+            : 'partner-left-out',
+        targetHandle: routes.has(e.id)
+          ? 'parent-in'
+          : leftPartner(e.a, e.b)
+            ? 'partner-left-in'
+            : 'partner-right-in',
         style: {
           stroke: dark ? '#d4b795' : '#987047',
           strokeWidth: family.edgeIds.has(e.id) && !showAllConnections ? 2.5 : 1.5,
@@ -337,6 +386,7 @@ function Graph({
       t,
       dark,
       routes,
+      partnerRoutes,
       nodePositions,
       family,
       showAllConnections,
@@ -346,14 +396,15 @@ function Graph({
     let cancelled = false;
     setLayoutBusy(true);
     setLayoutError('');
-    // Geometry depends on family data, not connection visibility. Reserve all
+    // Geometry depends on family data and reference, not connection visibility. Reserve all
     // routing lanes once so showing a connection never rebuilds/moves the tree.
-    const layout = Promise.resolve(layoutFullTree(graph));
+    const layout = Promise.resolve(layoutFullTree(graph, graph.parents, reference));
     layout
       .then((rawPositions: Map<string, Point>) => {
         const positions = rawPositions;
         if (cancelled) return;
         setRoutes(parentRoutes(graph, positions));
+        setPartnerRoutes(lateralLanes(graph, positions, CARD_WIDTH).edges);
         setNodes(
           latest.current.graph.people.map((p) => ({
             id: p.id,
@@ -417,6 +468,7 @@ function Graph({
     // Selection is updated without recomputing layout below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    reference,
     graph.people.map((p) => `${p.id}:${p.dob}`).join(','),
     graph.parents.map((p) => `${p.id}:${p.parent}:${p.child}:${p.type}`).join(','),
     graph.partners.map((p) => `${p.id}:${p.a}:${p.b}`).join(','),

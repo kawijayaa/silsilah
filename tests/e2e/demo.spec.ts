@@ -1,4 +1,127 @@
 import { expect, test } from '@playwright/test';
+import type { GraphResult } from '../../src/lib/types';
+
+test('large partnership groups route around cards and keep reference siblings in birthday order', async ({
+  page,
+  context,
+}) => {
+  await context.addCookies([
+    { name: 'silsilah_locale', value: 'id', url: 'http://127.0.0.1:3100' },
+  ]);
+  await page.request.post('/api/auth', {
+    headers: { Origin: 'http://127.0.0.1:3100' },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  await page.route(
+    (url) => url.pathname === '/api/family' && !url.searchParams.has('kind'),
+    async (route) => {
+      const response = await route.fetch();
+      const graph: GraphResult = await response.json();
+      const template = graph.people.find((person) => person.id === 'siti')!;
+      const dates: Record<string, string> = {
+        parent: '1940',
+        older: '1960',
+        siti: '1970',
+        younger: '1980',
+        spouse0: '1955',
+        spouse1: '1965',
+        spouse2: '1975',
+        spouse3: '1985',
+        child: '2000',
+        ancestor: '1900',
+        middle: '1930',
+        descendant: '1960',
+      };
+      graph.people = Object.entries(dates).map(([id, dob]) => ({
+        ...template,
+        id,
+        dob,
+        name: id === 'siti' ? template.name : id,
+        nickname: '',
+        generation: '',
+        level: null,
+        levels: [],
+        hasPhoto: false,
+      }));
+      graph.parents = ['older', 'siti', 'younger'].map((child) => ({
+        id: `parent-${child}`,
+        parent: 'parent',
+        child,
+        type: 'biological',
+      }));
+      graph.parents.push({ id: 'child', parent: 'siti', child: 'child', type: 'adoptive' });
+      graph.parents.push(
+        { id: 'care', parent: 'older', child: 'siti', type: 'guardian' },
+        { id: 'ancestor-middle', parent: 'ancestor', child: 'middle', type: 'biological' },
+        { id: 'middle-descendant', parent: 'middle', child: 'descendant', type: 'biological' },
+      );
+      graph.partners = [0, 1, 2, 3].map((index) => ({
+        id: `partner-${index}`,
+        a: 'siti',
+        b: `spouse${index}`,
+        former: index < 3,
+      }));
+      graph.partners.push({ id: 'cycle-partner', a: 'descendant', b: 'ancestor', former: true });
+      graph.shown = graph.count = graph.people.length;
+      await route.fulfill({ response, json: graph });
+    },
+  );
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  await page.goto('/?target=siti');
+  await expect(page.locator('.member-card.reference')).toContainText('Siti');
+  await expect(page.locator('.graph-loading')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Sesuaikan tampilan', exact: true }).click();
+  await expect(page.locator('.react-flow__node')).toHaveCount(12);
+  const cards = await page.locator('.react-flow__node').evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const matrix = new DOMMatrix(getComputedStyle(node).transform);
+      return { id: node.getAttribute('data-id')!, x: matrix.m41, y: matrix.m42 };
+    }),
+  );
+  const reference = cards.find((card) => card.id === 'siti')!;
+  expect(cards.find((card) => card.id === 'older')!.x).toBeLessThan(reference.x);
+  expect(cards.find((card) => card.id === 'younger')!.x).toBeGreaterThan(reference.x);
+  const paths = await page
+    .locator('.react-flow__edge-partner .react-flow__edge-path')
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('d')!));
+  expect(paths).toHaveLength(6);
+  expect(paths.filter((path) => path.includes('V'))).toHaveLength(4);
+  expect(paths.every((path) => /^[MLHV\d.e+\s-]+$/.test(path))).toBe(true);
+  // Every rendered segment must avoid the interior of every card, including
+  // the intermediate partners that previously hid long straight connections.
+  for (const path of paths) {
+    const commands = [...path.matchAll(/([MLHV])\s*([\d.e+-]+)(?:\s+([\d.e+-]+))?/g)];
+    let point = { x: 0, y: 0 };
+    for (const [, command, first, second] of commands) {
+      const next =
+        command === 'H'
+          ? { x: Number(first), y: point.y }
+          : command === 'V'
+            ? { x: point.x, y: Number(first) }
+            : { x: Number(first), y: Number(second) };
+      if (command !== 'M')
+        for (const card of cards) {
+          if (point.y === next.y) {
+            const crosses =
+              point.y > card.y + 0.1 &&
+              point.y < card.y + 199.9 &&
+              Math.max(point.x, next.x) > card.x + 0.1 &&
+              Math.min(point.x, next.x) < card.x + 319.9;
+            expect(crosses, `${path} crosses ${card.id}`).toBe(false);
+          } else if (point.x === next.x) {
+            const crosses =
+              point.x > card.x + 0.1 &&
+              point.x < card.x + 319.9 &&
+              Math.max(point.y, next.y) > card.y + 0.1 &&
+              Math.min(point.y, next.y) < card.y + 199.9;
+            expect(crosses, `${path} crosses ${card.id}`).toBe(false);
+          }
+        }
+      point = next;
+    }
+  }
+  await page.screenshot({ path: 'test-results/complex-reference-layout.png', fullPage: true });
+});
 
 test('fictional extended family exercises ancestry routing, profiles, photos and branches', async ({
   page,
@@ -74,6 +197,27 @@ test('fictional extended family exercises ancestry routing, profiles, photos and
   await expect(unnamedCard).toBeVisible();
   await expect(unnamedCard.locator('.level-badge')).toHaveCount(0);
   await expect(page.locator('.level-badge').filter({ hasText: '→' })).toHaveCount(0);
+  const layoutVersion = Number(
+    await page.locator('.graph-area').getAttribute('data-layout-version'),
+  );
+  await search.fill('Aditya Pratama');
+  await page.getByRole('option').filter({ hasText: 'Aditya Pratama' }).first().click();
+  await page.getByRole('button', { name: 'Jadikan acuan', exact: true }).click();
+  await expect
+    .poll(async () => Number(await page.locator('.graph-area').getAttribute('data-layout-version')))
+    .toBeGreaterThan(layoutVersion);
+  await expect(page.locator('.member-card.reference')).toContainText('Aditya Pratama');
+  await expect(page.locator('.graph-loading')).toHaveCount(0);
+  const referenceVersion = await page.locator('.graph-area').getAttribute('data-layout-version');
+  await page
+    .locator('.tree-toolbar')
+    .getByRole('button', { name: 'Hanya garis keluarga ini', exact: true })
+    .click();
+  await expect(page.locator('.graph-area')).toHaveAttribute(
+    'data-layout-version',
+    referenceVersion!,
+  );
+  await page.screenshot({ path: 'test-results/reference-layout.png', fullPage: true });
   const before = graph.shown;
   await page.getByLabel('Cabang keluarga', { exact: true }).selectOption('demo-branch-0');
   await expect

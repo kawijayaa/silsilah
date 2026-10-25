@@ -1,13 +1,22 @@
-import { connectionLanes, CONNECTION_LANE_GAP, CONNECTION_MARGIN } from './graph-lanes';
+import {
+  connectionLanes,
+  routingConnections,
+  CONNECTION_LANE_GAP,
+  CONNECTION_MARGIN,
+} from './graph-lanes';
 import type { GraphResult } from './types';
 import { CARD_WIDTH, CARD_HEIGHT, type Point } from './graph-layout';
 
 /** Separate overlapping family buses; siblings with the same parents share a bus. */
-export function parentRoutes(graph: Pick<GraphResult, 'parents'>, positions: Map<string, Point>) {
+export function parentRoutes(
+  graph: Pick<GraphResult, 'parents'> & Partial<Pick<GraphResult, 'partners'>>,
+  positions: Map<string, Point>,
+) {
+  const routingGraph = { ...graph, parents: routingConnections(graph, positions) };
   const result = new Map<string, { centerY: number; detourX?: number; departureY?: number }>();
-  const edges = new Map(graph.parents.map((edge) => [edge.id, edge]));
+  const edges = new Map(routingGraph.parents.map((edge) => [edge.id, edge]));
   const obstacleCache = new Map<string, [number, number][]>();
-  const lanes = connectionLanes(graph, positions, CARD_WIDTH);
+  const lanes = connectionLanes(routingGraph, positions, CARD_WIDTH);
   const detourColumns: { x: number; owner: string; top: number; bottom: number }[] = [];
   for (const [id, lanePlan] of lanes.edges) {
     const familyId = lanes.familyIds.get(id)!;
@@ -92,7 +101,10 @@ export function parentRoutes(graph: Pick<GraphResult, 'parents'>, positions: Map
       });
     }
     result.set(id, {
-      centerY: target.y - CONNECTION_MARGIN - lanePlan.lane * CONNECTION_LANE_GAP,
+      centerY:
+        target.y -
+        CONNECTION_MARGIN -
+        (lanePlan.lane + (lanes.partnerships.laneCounts.get(target.y) || 0)) * CONNECTION_LANE_GAP,
       detourX,
       departureY:
         lanePlan?.departureLane !== undefined

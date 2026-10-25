@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { CARD_HEIGHT, ROW_GAP } from '../src/lib/graph-layout';
 import { parentRoutes } from '../src/lib/parent-routes';
+import { connectionLanes, lateralLanes, routingConnections } from '../src/lib/graph-lanes';
 
 test('overlapping ancestry branches use separate routes while co-parents share a route', () => {
   const parents = [
@@ -53,4 +54,83 @@ test('unrelated long connections do not share departure lanes or detour trunks',
     expect(route.departureY).toBeGreaterThan(CARD_HEIGHT);
     expect(route.departureY).toBeLessThan(CARD_HEIGHT + ROW_GAP);
   }
+});
+
+test('non-adjacent partners use distinct lanes above cards and below incoming family buses', () => {
+  const graph = {
+    parents: [{ id: 'parent', parent: 'p', child: 'reference', type: 'biological' as const }],
+    partners: [
+      { id: 'left', a: 'reference', b: 'a', former: true },
+      { id: 'adjacent', a: 'reference', b: 'b', former: false },
+      { id: 'right', a: 'reference', b: 'd', former: false },
+      { id: 'overlap', a: 'a', b: 'c', former: true },
+    ],
+  };
+  const positions = new Map([
+    ['p', { x: 688, y: 0 }],
+    ...['a', 'b', 'reference', 'c', 'd'].map(
+      (id, index) => [id, { x: index * 344, y: 600 }] as const,
+    ),
+  ]);
+  const partners = lateralLanes(graph, positions, 320);
+  expect(partners.edges.has('adjacent')).toBe(false);
+  expect(partners.edges.get('left')).not.toBe(partners.edges.get('overlap'));
+  const parent = parentRoutes(graph, positions).get('parent')!;
+  for (const routeY of partners.edges.values()) {
+    expect(routeY).toBeLessThan(600);
+    expect(routeY).toBeGreaterThan(parent.centerY);
+  }
+  expect(parent.centerY).toBeGreaterThan(CARD_HEIGHT);
+  expect(connectionLanes(graph, positions, 320).gapLaneCounts.get(600)).toBe(3);
+  const reversed = { ...graph, partners: [...graph.partners].reverse() };
+  expect(lateralLanes(reversed, positions, 320)).toEqual(partners);
+});
+
+test('partners separated by ancestry cycles route around intervening cards', () => {
+  const graph = {
+    parents: [],
+    partners: [{ id: 'cross-generation', a: 'lower', b: 'upper', former: false }],
+  };
+  const positions = new Map([
+    ['upper', { x: 0, y: 0 }],
+    ['middle', { x: 0, y: 320 }],
+    ['lower', { x: 0, y: 640 }],
+  ]);
+  const connections = routingConnections(graph, positions);
+  expect(connections).toEqual([
+    { id: 'cross-generation', parent: 'upper', child: 'lower', type: 'unspecified' },
+  ]);
+  const route = parentRoutes(graph, positions).get('cross-generation')!;
+  expect(route.departureY).toBeGreaterThan(CARD_HEIGHT);
+  expect(route.centerY).toBeLessThan(640);
+  expect(route.detourX).toBeDefined();
+  expect(route.detourX! < 0 || route.detourX! > 320).toBe(true);
+});
+
+test('care links can route above their row or around intervening generations without changing lineage', () => {
+  const graph = {
+    parents: [
+      { id: 'same-row', parent: 'left', child: 'right', type: 'guardian' as const },
+      { id: 'upward', parent: 'lower', child: 'upper', type: 'guardian' as const },
+    ],
+    partners: [],
+  };
+  const positions = new Map([
+    ['left', { x: 344, y: 320 }],
+    ['right', { x: 688, y: 320 }],
+    ['upper', { x: 0, y: 0 }],
+    ['middle', { x: 0, y: 320 }],
+    ['lower', { x: 0, y: 640 }],
+  ]);
+  expect(lateralLanes(graph, positions, 320).edges.get('same-row')).toBeLessThan(320);
+  const route = parentRoutes(graph, positions).get('upward')!;
+  expect(route.departureY).toBeGreaterThan(CARD_HEIGHT);
+  expect(route.centerY).toBeLessThan(640);
+  expect(route.detourX).toBeDefined();
+  expect(graph.parents[1]).toEqual({
+    id: 'upward',
+    parent: 'lower',
+    child: 'upper',
+    type: 'guardian',
+  });
 });

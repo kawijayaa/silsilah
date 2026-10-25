@@ -1,5 +1,11 @@
-import { connectionLanes, CONNECTION_LANE_GAP, CONNECTION_MARGIN } from './graph-lanes';
+import {
+  connectionLanes,
+  routingConnections,
+  CONNECTION_LANE_GAP,
+  CONNECTION_MARGIN,
+} from './graph-lanes';
 import type { GraphResult } from './types';
+import { referenceLayoutPriority } from './graph-priority';
 export type Point = { x: number; y: number };
 export function birthDateKey(dob: string) {
   if (!dob) return '9999-99-99';
@@ -12,6 +18,56 @@ export const COLUMN_GAP = 24,
   ROW_GAP = 120;
 const GAP = COLUMN_GAP,
   ROW_HEIGHT = CARD_HEIGHT + ROW_GAP;
+
+/** Iterative SCC search: deep pedigrees must not depend on the call-stack limit. */
+function cyclicUnits(edges: Map<string, Set<string>>) {
+  const reverse = new Map<string, string[]>();
+  for (const [parent, children] of edges) {
+    if (!reverse.has(parent)) reverse.set(parent, []);
+    for (const child of children) {
+      const parents = reverse.get(child) || [];
+      parents.push(parent);
+      reverse.set(child, parents);
+    }
+  }
+  const seen = new Set<string>(),
+    finished: string[] = [];
+  for (const start of reverse.keys()) {
+    const stack: { id: string; exit: boolean }[] = [{ id: start, exit: false }];
+    while (stack.length) {
+      const { id, exit } = stack.pop()!;
+      if (exit) {
+        finished.push(id);
+        continue;
+      }
+      if (seen.has(id)) continue;
+      seen.add(id);
+      stack.push({ id, exit: true });
+      for (const child of edges.get(id) || [])
+        if (!seen.has(child)) stack.push({ id: child, exit: false });
+    }
+  }
+  seen.clear();
+  const result = new Set<string>();
+  for (const start of finished.reverse()) {
+    if (seen.has(start)) continue;
+    const component: string[] = [],
+      stack = [start];
+    seen.add(start);
+    while (stack.length) {
+      const id = stack.pop()!;
+      component.push(id);
+      for (const parent of reverse.get(id) || [])
+        if (!seen.has(parent)) {
+          seen.add(parent);
+          stack.push(parent);
+        }
+    }
+    if (component.length > 1 || edges.get(start)?.has(start))
+      for (const id of component) result.add(id);
+  }
+  return result;
+}
 /** A deterministic full-tree layout with grouped partners and family branches.
  * All records receive a position. Secondary parents remain edges in the graph.
  * If grouping partners would introduce a cycle, use separate cards instead.
@@ -19,9 +75,20 @@ const GAP = COLUMN_GAP,
 export function layoutFullTree(
   graph: Pick<GraphResult, 'people' | 'parents' | 'partners'>,
   routingParents = graph.parents,
+  reference?: string,
 ): Map<string, Point> {
   const people = new Map(graph.people.map((p) => [p.id, p])),
     representatives = new Map(graph.people.map((p) => [p.id, p.id]));
+  // Parse dates and collate IDs once. Repeated alignment/cohort comparisons
+  // should only compare numbers, including on large trees with equal years.
+  const birthDates = new Map(graph.people.map((person) => [person.id, birthDateKey(person.dob)]));
+  const orderedMembers = [...people.keys()].sort((a, b) => {
+    const first = birthDates.get(a)!,
+      second = birthDates.get(b)!;
+    return first < second ? -1 : first > second ? 1 : a.localeCompare(b);
+  });
+  const memberOrder = new Map(orderedMembers.map((id, index) => [id, index]));
+  const compareMembers = (a: string, b: string) => memberOrder.get(a)! - memberOrder.get(b)!;
   const root = (id: string): string => {
     let current = id;
     while (representatives.get(current) !== current) current = representatives.get(current)!;
@@ -104,22 +171,47 @@ export function layoutFullTree(
   let groupOf = root,
     projected = generations(groupOf);
   if (!projected) {
-    groupOf = (id) => id;
+    // Only dissolve partnership components participating in an ancestry cycle.
+    // One inter-generation marriage must not split every unrelated couple.
+    const edges = new Map<string, Set<string>>();
+    for (const link of lineage) {
+      const parent = root(link.parent),
+        children = edges.get(parent) || new Set<string>();
+      children.add(root(link.child));
+      edges.set(parent, children);
+    }
+    const cyclic = cyclicUnits(edges);
+    groupOf = (id) => (cyclic.has(root(id)) ? id : root(id));
     projected = generations(groupOf);
   }
   if (!projected) {
-    return new Map(graph.people.map((p, i) => [p.id, { x: i * (CARD_WIDTH + GAP), y: 0 }]));
+    const origin = reference && people.has(reference) ? memberOrder.get(reference)! : 0;
+    return new Map(
+      orderedMembers.map((id, i) => [id, { x: (i - origin) * (CARD_WIDTH + GAP), y: 0 }]),
+    );
   }
   const { groups, rank } = projected;
+  const memberPriority = referenceLayoutPriority(graph, reference);
+  const groupPriority = new Map(
+    [...groups].map(([id, members]) => [
+      id,
+      Math.max(...members.map((member) => memberPriority.get(member) || 1)),
+    ]),
+  );
+  const blockPriority = (ids: string[]) => Math.max(...ids.map((id) => groupPriority.get(id)!));
   // Give siblings the same generation even when one spouse has a deeper
   // recorded ancestry. Keep these rank groups separate from couple/card units.
   const rankRepresentatives = new Map([...groups.keys()].map((id) => [id, id]));
   const rankRoot = (id: string): string => {
-    const parent = rankRepresentatives.get(id)!;
-    if (parent === id) return id;
-    const result = rankRoot(parent);
-    rankRepresentatives.set(id, result);
-    return result;
+    let current = id;
+    while (rankRepresentatives.get(current) !== current)
+      current = rankRepresentatives.get(current)!;
+    while (id !== current) {
+      const next = rankRepresentatives.get(id)!;
+      rankRepresentatives.set(id, current);
+      id = next;
+    }
+    return current;
   };
   for (const children of projected.edges.values()) {
     const ids = [...children];
@@ -170,15 +262,6 @@ export function layoutFullTree(
     }
   }
   const primaryParent = new Map<string, string>();
-  for (const link of lineage) {
-    const a = groupOf(link.parent),
-      b = groupOf(link.child);
-    if (primaryParent.has(b)) continue;
-    primaryParent.set(b, a);
-  }
-  const compareMembers = (a: string, b: string) =>
-    birthDateKey(people.get(a)!.dob).localeCompare(birthDateKey(people.get(b)!.dob)) ||
-    a.localeCompare(b);
   for (const members of groups.values()) members.sort(compareMembers);
   const oldestMembers = new Map([...groups].map(([id, members]) => [id, members[0]]));
   // Cache the DOB order once; layout sweeps compare thousands of groups.
@@ -188,15 +271,20 @@ export function layoutFullTree(
       .map((id, index) => [id, index]),
   );
   const compareGroups = (a: string, b: string) => groupOrder.get(a)! - groupOrder.get(b)!;
-  // A couple can belong to either spouse's birth family. Prefer the parent
-  // family with more sibling units so marriage does not split that sibling set.
+  // A couple can belong to either spouse's family. Reference proximity wins,
+  // then the number of siblings, so marriage does not split that sibling set.
   const parentCandidates = new Map<string, Set<string>>();
+  const childrenByParent = new Map<string, Map<string, string>>();
   for (const link of lineage) {
     const child = groupOf(link.child),
       parent = groupOf(link.parent);
     const candidates = parentCandidates.get(child) || new Set<string>();
     candidates.add(parent);
     parentCandidates.set(child, candidates);
+    const children = childrenByParent.get(parent) || new Map<string, string>();
+    const previous = children.get(child);
+    if (!previous || compareMembers(link.child, previous) < 0) children.set(child, link.child);
+    childrenByParent.set(parent, children);
   }
   const siblingCounts = new Map<string, number>();
   for (const candidates of parentCandidates.values())
@@ -206,18 +294,57 @@ export function layoutFullTree(
     primaryParent.set(
       child,
       [...candidates].sort(
-        (a, b) => siblingCounts.get(b)! - siblingCounts.get(a)! || compareGroups(a, b),
+        (a, b) =>
+          groupPriority.get(b)! - groupPriority.get(a)! ||
+          siblingCounts.get(b)! - siblingCounts.get(a)! ||
+          compareGroups(a, b),
       )[0],
     );
+  // Within a family, compare the actual children, never their spouses' dates.
+  // Cache keys after choosing the owner; the repeated sweeps must use the same
+  // order even for unknown birthdays and couples connected to both families.
+  const siblingMembers = new Map(
+    [...primaryParent].map(([child, parent]) => [child, childrenByParent.get(parent)!.get(child)!]),
+  );
+  // The reference can have siblings through several unpartnered parent sets
+  // (half-siblings, biological and adoptive families). Keep that immediate
+  // sibling circle together without inventing parent links for ownership.
+  const referenceParents = new Set(
+    lineage
+      .filter((link) => link.child === reference && link.type !== 'guardian')
+      .map((link) => link.parent),
+  );
+  const referenceSiblings = new Map<string, string>();
+  for (const link of lineage) {
+    if (link.type === 'guardian' || !referenceParents.has(link.parent)) continue;
+    const child = groupOf(link.child),
+      previous = referenceSiblings.get(child);
+    if (!previous || compareMembers(link.child, previous) < 0)
+      referenceSiblings.set(child, link.child);
+  }
+  for (const [id, member] of referenceSiblings) siblingMembers.set(id, member);
+  const referenceOwner =
+    reference && people.has(reference) ? primaryParent.get(groupOf(reference)) : undefined;
+  const siblingOrder = new Map(
+    [...groups.keys()]
+      .sort((a, b) =>
+        compareMembers(
+          siblingMembers.get(a) || oldestMembers.get(a)!,
+          siblingMembers.get(b) || oldestMembers.get(b)!,
+        ),
+      )
+      .map((id, index) => [id, index]),
+  );
+  const compareSiblings = (a: string, b: string) => siblingOrder.get(a)! - siblingOrder.get(b)!;
   const siblingCohorts = (ids: string[]) => {
     const cohorts = new Map<string, string[]>();
     for (const id of ids) {
-      const owner = primaryParent.get(id) || id;
+      const owner = (referenceSiblings.has(id) && referenceOwner) || primaryParent.get(id) || id;
       const members = cohorts.get(owner) || [];
       members.push(id);
       cohorts.set(owner, members);
     }
-    for (const members of cohorts.values()) members.sort(compareGroups);
+    for (const members of cohorts.values()) members.sort(compareSiblings);
     return cohorts;
   };
   // A remarried member sits between former/current partners when the partnership
@@ -241,8 +368,21 @@ export function layoutFullTree(
       if (
         endpoints.length !== 2 ||
         members.some((member) => (partnerNeighbors.get(member)?.size || 0) > 2)
-      )
+      ) {
+        // More than two partners cannot all be adjacent to one shared member.
+        // Put the busiest member in the middle to shorten the longest links;
+        // reference proximity and birthdays resolve equal-degree choices.
+        const hub = [...members].sort(
+          (a, b) =>
+            (partnerNeighbors.get(b)?.size || 0) - (partnerNeighbors.get(a)?.size || 0) ||
+            (memberPriority.get(b) || 1) - (memberPriority.get(a) || 1) ||
+            compareMembers(a, b),
+        )[0];
+        const ordered = members.filter((member) => member !== hub);
+        ordered.splice(Math.floor(members.length / 2), 0, hub);
+        groups.set(id, ordered);
         continue;
+      }
       const ordered: string[] = [],
         seen = new Set<string>();
       let next: string | undefined = endpoints[0];
@@ -317,7 +457,13 @@ export function layoutFullTree(
       pools: { first: number; last: number; sum: number; count: number }[] = [];
     blocks.forEach((block, index) => {
       bases.push(base);
-      pools.push({ first: index, last: index, sum: block.desired - base, count: 1 });
+      const weight = blockPriority(block.ids);
+      pools.push({
+        first: index,
+        last: index,
+        sum: (block.desired - base) * weight,
+        count: weight,
+      });
       while (pools.length > 1) {
         const right = pools.at(-1)!,
           left = pools.at(-2)!;
@@ -385,7 +531,7 @@ export function layoutFullTree(
       const cohorts = siblingCohorts(rows.get(y)!);
       const blocks = [...cohorts]
         .map(([owner, ids]) => {
-          ids.sort(compareGroups);
+          ids.sort(compareSiblings);
           let width = 0;
           const offsets = ids.map((id) => {
             const offset = width + (slotWidth(id) - unitWidth(id)) / 2;
@@ -442,8 +588,11 @@ export function layoutFullTree(
           : leftOf(id),
       );
     }
-    const blocks = [...siblingCohorts(rows.get(y)!).values()]
-      .map((ids) => {
+    const blocks = [...siblingCohorts(rows.get(y)!)]
+      .map(([owner, ids]) => {
+        // Nearby family must read in birthday order on a single row. Remote
+        // ancestry may follow descendant anchors to avoid very long lines.
+        const keepSiblingOrder = (groupPriority.get(owner) || 1) >= 16;
         // A sibling without descendants is free to move beside the family.
         // Its stale position must not force a new vertical tier or displace
         // siblings whose children already provide their horizontal anchors.
@@ -454,7 +603,7 @@ export function layoutFullTree(
         }));
         if (anchored.length)
           for (const id of ids.filter((id) => !childIdsByGroup.get(id)?.size)) {
-            const next = anchored.find((other) => compareGroups(id, other) < 0);
+            const next = anchored.find((other) => compareSiblings(id, other) < 0);
             const anchor = next || anchored.at(-1)!;
             const direction = next ? -1 : 1;
             let left =
@@ -474,7 +623,11 @@ export function layoutFullTree(
           }
         // Follow descendant anchors when their branches already occupy a row;
         // DOB remains the tie-breaker and the order for siblings without children.
-        ids.sort((a, b) => desiredByGroup.get(a)! - desiredByGroup.get(b)! || compareGroups(a, b));
+        ids.sort(
+          keepSiblingOrder
+            ? compareSiblings
+            : (a, b) => desiredByGroup.get(a)! - desiredByGroup.get(b)! || compareSiblings(a, b),
+        );
         place(
           ids.map((id) => ({
             ids: [id],
@@ -484,9 +637,12 @@ export function layoutFullTree(
           })),
           y,
         );
-        const needsInternalTiers = ids.some(
-          (id) => Math.abs(leftOf(id) - desiredByGroup.get(id)!) > CARD_WIDTH / 2 + GAP / 2 + 0.001,
-        );
+        const needsInternalTiers =
+          !keepSiblingOrder &&
+          ids.some(
+            (id) =>
+              Math.abs(leftOf(id) - desiredByGroup.get(id)!) > CARD_WIDTH / 2 + GAP / 2 + 0.001,
+          );
         const desired = needsInternalTiers ? desiredByGroup.get(ids[0])! : leftOf(ids[0]);
         const offsets = ids.map(
           (id) => (needsInternalTiers ? desiredByGroup.get(id)! : leftOf(id)) - desired,
@@ -516,20 +672,46 @@ export function layoutFullTree(
       tierRows.set(y, [blocks.flatMap((block) => block.ids)]);
       continue;
     }
-    const tiers: string[][] = [],
-      ends: number[] = [];
-    for (const block of blocks) {
-      // Reserve the cohort's whole footprint so unrelated families cannot be
-      // threaded between siblings even when ancestry needs a second tier.
+    const tiers: string[][] = [];
+    const occupiedTiers: { left: number; right: number }[][] = [];
+    // The reference's lineage gets the first (closest) vertical lane when
+    // unrelated ancestry competes for the same horizontal space.
+    const insertionIndex = (slots: { left: number; right: number }[], left: number) => {
+      let low = 0,
+        high = slots.length;
+      while (low < high) {
+        const middle = (low + high) >>> 1;
+        if (slots[middle].left < left) low = middle + 1;
+        else high = middle;
+      }
+      return low;
+    };
+    for (const block of [...blocks].sort(
+      (a, b) =>
+        blockPriority(b.ids) - blockPriority(a.ids) ||
+        a.desired - b.desired ||
+        compareGroups(a.ids[0], b.ids[0]),
+    )) {
       let tier = 0;
+      const overlaps = (slots: { left: number; right: number }[]) => {
+        const index = insertionIndex(slots, block.desired);
+        return (
+          (index > 0 && slots[index - 1].right + GAP > block.desired + 0.001) ||
+          (index < slots.length && slots[index].left < block.desired + block.width + GAP - 0.001)
+        );
+      };
       while (
-        Array.from({ length: block.height }, (_, index) => ends[tier + index]).some(
-          (end) => end !== undefined && end + GAP > block.desired + 0.001,
+        Array.from({ length: block.height }, (_, index) => occupiedTiers[tier + index] || []).some(
+          overlaps,
         )
       )
         tier++;
       for (let index = 0; index < block.height; index++) {
-        ends[tier + index] = block.desired + block.width;
+        const slots = (occupiedTiers[tier + index] ||= []);
+        slots.splice(insertionIndex(slots, block.desired), 0, {
+          left: block.desired,
+          right: block.desired + block.width,
+        });
         tiers[tier + index] ||= [];
       }
       block.ids.forEach((id, index) => {
@@ -540,15 +722,25 @@ export function layoutFullTree(
     tierRows.set(y, tiers);
   }
   let band = 0;
+  const referenceRow =
+    reference && people.has(reference) ? rank.get(groupOf(reference))! * ROW_HEIGHT : undefined;
   for (const y of orderedRows) {
     const tiers = tierRows.get(y)!;
+    // Closely related ancestors sit at the bottom of their generation band,
+    // nearest the reference/children; close descendants get the top tier.
+    if (referenceRow !== undefined && y < referenceRow) tiers.reverse();
     tiers.forEach((ids, tier) =>
       ids.forEach((id) => put(id, leftOf(id), (band + tier) * ROW_HEIGHT)),
     );
     band += tiers.length;
   }
   // Reserve readable lanes instead of squeezing every relationship into a fixed gap.
-  const lanes = connectionLanes({ parents: routingParents }, positions, CARD_WIDTH);
+  const routingGraph = { parents: routingParents, partners: graph.partners };
+  const lanes = connectionLanes(
+    { ...routingGraph, parents: routingConnections(routingGraph, positions) },
+    positions,
+    CARD_WIDTH,
+  );
   const vertical = new Map<number, number>();
   let top = 0;
   lanes.rows.forEach((y, index) => {
@@ -561,7 +753,11 @@ export function layoutFullTree(
         );
     vertical.set(y, top);
   });
-  for (const point of positions.values()) point.y = vertical.get(point.y)!;
+  const origin = reference ? (positions.get(reference)?.x ?? 0) : 0;
+  for (const point of positions.values()) {
+    point.y = vertical.get(point.y)!;
+    point.x -= origin;
+  }
   return positions;
 }
 

@@ -4,9 +4,96 @@ export const CONNECTION_LANE_GAP = 20;
 export const CONNECTION_MARGIN = 24;
 type Point = { x: number; y: number };
 
+/** Route vertical connections from upper to lower, including care links that
+ * cannot determine placement and partnerships separated by cycle recovery. */
+export function routingConnections(
+  graph: Pick<GraphResult, 'parents'> & Partial<Pick<GraphResult, 'partners'>>,
+  positions: Map<string, Point>,
+): GraphResult['parents'] {
+  const links = graph.parents.map((edge) => {
+    const parent = positions.get(edge.parent),
+      child = positions.get(edge.child);
+    return parent && child && parent.y > child.y
+      ? { ...edge, parent: edge.child, child: edge.parent }
+      : edge;
+  });
+  for (const edge of graph.partners || []) {
+    const a = positions.get(edge.a),
+      b = positions.get(edge.b);
+    if (!a || !b || a.y === b.y) continue;
+    links.push({
+      id: edge.id,
+      parent: a.y < b.y ? edge.a : edge.b,
+      child: a.y < b.y ? edge.b : edge.a,
+      type: 'unspecified',
+    });
+  }
+  return links;
+}
+
+/** Non-adjacent partners and same-row care links travel above the cards. */
+export function lateralLanes(
+  graph: Partial<Pick<GraphResult, 'parents' | 'partners'>>,
+  positions: Map<string, Point>,
+  cardWidth: number,
+) {
+  const links = [
+    ...(graph.partners || []).map((edge) => ({ ...edge, forceLane: false })),
+    ...(graph.parents || [])
+      .filter((edge) => {
+        const parent = positions.get(edge.parent),
+          child = positions.get(edge.child);
+        return parent && child && parent.y === child.y;
+      })
+      .map((edge) => ({ id: edge.id, a: edge.parent, b: edge.child, forceLane: true })),
+  ];
+  if (!links.length)
+    return { edges: new Map<string, number>(), laneCounts: new Map<number, number>() };
+  const rows = new Map<number, { id: string; left: number; right: number }[]>();
+  const orderedRows = new Map<number, number[]>();
+  const indices = new Map<string, number>();
+  for (const point of positions.values()) {
+    const row = orderedRows.get(point.y) || [];
+    row.push(point.x);
+    orderedRows.set(point.y, row);
+  }
+  for (const [y, xs] of orderedRows) {
+    xs.sort((a, b) => a - b);
+    xs.forEach((x, index) => indices.set(`${y}:${x}`, index));
+  }
+  for (const edge of links) {
+    const a = positions.get(edge.a),
+      b = positions.get(edge.b);
+    if (!a || !b || a.y !== b.y) continue;
+    // Adjacent cards keep the familiar short, straight partnership connection.
+    if (
+      !edge.forceLane &&
+      Math.abs(indices.get(`${a.y}:${a.x}`)! - indices.get(`${b.y}:${b.x}`)!) <= 1
+    )
+      continue;
+    const row = rows.get(a.y) || [];
+    row.push({ id: edge.id, left: Math.min(a.x, b.x) + cardWidth, right: Math.max(a.x, b.x) });
+    rows.set(a.y, row);
+  }
+  const edges = new Map<string, number>(),
+    laneCounts = new Map<number, number>();
+  for (const [y, row] of rows) {
+    row.sort((a, b) => a.left - b.left || a.right - b.right || a.id.localeCompare(b.id));
+    const ends: number[] = [];
+    for (const edge of row) {
+      let lane = ends.findIndex((end) => end + 8 < edge.left);
+      if (lane < 0) lane = ends.length;
+      ends[lane] = edge.right;
+      edges.set(edge.id, y - CONNECTION_MARGIN - lane * CONNECTION_LANE_GAP);
+    }
+    laneCounts.set(y, ends.length);
+  }
+  return { edges, laneCounts };
+}
+
 /** One arrival bus per recorded parent set; unrelated buses never share a lane. */
 export function connectionLanes(
-  graph: Pick<GraphResult, 'parents'>,
+  graph: Pick<GraphResult, 'parents'> & Partial<Pick<GraphResult, 'partners'>>,
   positions: Map<string, Point>,
   cardWidth: number,
 ) {
@@ -76,10 +163,13 @@ export function connectionLanes(
         .indexOf(familyIds.get(edge.id)!);
   }
   const gapLaneCounts = new Map<number, number>();
+  const partnerships = lateralLanes(graph, positions, cardWidth);
   for (let i = 1; i < rows.length; i++)
     gapLaneCounts.set(
       rows[i],
-      (arrivalCounts.get(rows[i]) || 0) + (departures.get(rows[i - 1])?.size || 0),
+      (arrivalCounts.get(rows[i]) || 0) +
+        (departures.get(rows[i - 1])?.size || 0) +
+        (partnerships.laneCounts.get(rows[i]) || 0),
     );
-  return { edges: result, familyIds, gapLaneCounts, rows, rowIndex };
+  return { edges: result, familyIds, gapLaneCounts, rows, rowIndex, partnerships };
 }
