@@ -283,7 +283,7 @@ test('language and appearance persist, full tree filters, tools preserve graph, 
   await expect.poll(background).toBe('rgb(21, 35, 28)');
   await page.getByRole('button', { name: 'Pengaturan', exact: true }).click();
   await page.getByLabel('Tampilan', { exact: true }).selectOption('light');
-  await expect.poll(background).toBe('rgb(250, 251, 246)');
+  await expect.poll(background).toBe('rgb(244, 247, 240)');
   await page.getByLabel('Bahasa', { exact: true }).selectOption('en');
   await expect(page.getByRole('heading', { name: 'Family tree', exact: true })).toBeVisible();
   await page.getByLabel('Appearance', { exact: true }).selectOption('dark');
