@@ -126,7 +126,7 @@ test('collapsed navigation retains branding, settings alone is active, roles tra
   await expect(page.locator('.collapsed-brand')).toHaveText('silsilah.');
   await page.screenshot({ path: '/tmp/silsilah-collapsed-brand.png', animations: 'disabled' });
   await page.getByRole('button', { name: 'Show navigation', exact: true }).click();
-  await expect(page.locator('.sidebar')).toBeVisible();
+  await expect(page.locator('.app-shell:visible .sidebar')).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileDepth = await page.locator('.depth-select:not(.branch-select)').boundingBox();
   const mobileReference = await page.locator('.reference-select').boundingBox();
@@ -146,18 +146,22 @@ test('shadcn controls support calendar keyboard dismissal and reduced motion', a
     data: { username: 'admin', password: 'admin12345' },
   });
   await page.goto('/');
-  await expect(page.locator('.sidebar')).toBeVisible();
+  await expect(page.locator('.app-shell:visible .sidebar')).toBeVisible();
   expect(
-    await page.locator('.sidebar').evaluate((el) => getComputedStyle(el).transitionDuration),
+    await page
+      .locator('.app-shell:visible .sidebar')
+      .evaluate((el) => getComputedStyle(el).transitionDuration),
   ).toContain('0.18s');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(
-    await page.locator('.sidebar').evaluate((el) => getComputedStyle(el).transitionDuration),
+    await page
+      .locator('.app-shell:visible .sidebar')
+      .evaluate((el) => getComputedStyle(el).transitionDuration),
   ).toBe('0s');
   await page.getByRole('button', { name: 'Sembunyikan navigasi', exact: true }).click();
-  await expect(page.locator('.sidebar')).toBeHidden();
+  await expect(page.locator('.app-shell:visible .sidebar')).toBeHidden();
   await page.getByRole('button', { name: 'Tampilkan navigasi', exact: true }).click();
-  await expect(page.locator('.sidebar')).toBeVisible();
+  await expect(page.locator('.app-shell:visible .sidebar')).toBeVisible();
   await page.getByRole('button', { name: 'Tambah anggota', exact: true }).click();
   await expect(page.locator('.editor-form [data-slot="input"]').first()).toBeVisible();
   await page.getByLabel('Tanggal lahir', { exact: true }).fill('1900');
