@@ -118,13 +118,35 @@ Use **Unduh salinan JSON** for a member/relationship/photo export. Stored photos
 
 For Netlify or Vercel, use the Next.js integration and Node.js 22+:
 
-1. Create a Supabase project and run [supabase/schema.sql](supabase/schema.sql), then [supabase/photo-storage.sql](supabase/photo-storage.sql).
+1. Create a Supabase project and run [supabase/schema.sql](supabase/schema.sql), [supabase/photo-storage.sql](supabase/photo-storage.sql), then [supabase/login-rate-limits.sql](supabase/login-rate-limits.sql).
 2. Configure `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the server. Never use `NEXT_PUBLIC_*` for the service key.
 3. Set `SESSION_SECRET` (at least 32 characters), `ADMIN_USERNAME`, and `ADMIN_PASSWORD`. Optionally configure the shared family login.
 4. Deploy with `npm run build`.
 5. Sign in with the configured default admin, import/create members, then create family accounts.
 
 A new production database starts empty. Missing credentials disable login; Netlify and Vercel require configured durable storage. Existing data is preserved. The schema script can upgrade the earlier table names without discarding records.
+
+### Shared login limits
+
+For an existing deployment, run [supabase/login-rate-limits.sql](supabase/login-rate-limits.sql)
+in Supabase SQL Editor **before deploying this version**. It adds a private counter
+table and service-role-only functions without changing family data. No new service
+or environment variables are needed. Until the migration is installed, or if the
+counter database is unavailable, login returns `503` rather than bypassing limits.
+
+All Vercel instances share an atomic five-minute window: ten failed/in-flight
+attempts per client IP and twenty per normalized username across IPs. Successful
+logins release only their own reservation. Blocked logins return `429` with
+`Retry-After`; blocked requests do not extend the window. Counter identifiers are
+HMAC digests; usernames and IP addresses are not stored in the counter table.
+Expired rows are removed in bounded batches during login traffic.
+
+Vercel requests use its edge-set `x-vercel-forwarded-for` header and fail closed if
+it is absent or invalid. Direct/local and other non-Vercel deployments conservatively
+share one IP bucket rather than trusting supplied forwarding headers. Local counters
+live in `login-limits.sqlite` in the data directory and survive process restarts.
+This limits password guessing; an attacker can still temporarily exhaust a known
+account's allowance, so keep strong passwords and monitor login abuse.
 
 ### Move existing photos to private Storage
 

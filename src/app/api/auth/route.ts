@@ -17,8 +17,8 @@ import {
 } from '@/lib/auth';
 import { body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { mutateFamily, readFamily, writable } from '@/lib/store';
+import { LoginRateLimitError, reserveLoginAttempt } from '@/lib/login-rate-limit';
 export const runtime = 'nodejs';
-const failures = new Map<string, { count: number; until: number }>();
 export const POST = withRequestData(async (req: NextRequest) => {
   try {
     originCheck(req);
@@ -32,12 +32,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
       b.password.length > 256
     )
       throw new HttpError(400, 'Isi nama pengguna dan kata sandi.');
-    // Per-process throttling bounds repeated failed login attempts.
-    const key = req.headers.get('x-forwarded-for')?.split(',')[0] || 'local',
-      now = Date.now();
-    const hit = failures.get(key);
-    if (hit && hit.until > now && hit.count >= 10)
-      throw new HttpError(429, 'Terlalu banyak percobaan. Coba lagi dalam beberapa menit.');
+    const releaseAttempt = await reserveLoginAttempt(req.headers, b.username, c.secret);
     const family = await readFamily();
     const normalized = b.username.trim().toLowerCase();
     const explicitRole = b.role === 'admin' || b.role === 'family' ? b.role : null;
@@ -72,12 +67,6 @@ export const POST = withRequestData(async (req: NextRequest) => {
                 ? 'role_mismatch'
                 : 'password_mismatch',
       });
-      failures.set(key, {
-        count: hit && hit.until > now ? hit.count + 1 : 1,
-        until: now + 5 * 60000,
-      });
-      if (failures.size > 5000)
-        for (const [k, v] of failures) if (v.until < now) failures.delete(k);
       throw new HttpError(401, 'Nama pengguna atau kata sandi belum benar.');
     }
     if (!isBcryptHash(candidateHash) && Buffer.byteLength(b.password, 'utf8') <= 72) {
@@ -90,7 +79,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
           f.viewerPasswordHash = upgraded;
         });
     }
-    failures.delete(key);
+    await releaseAttempt();
     const s = {
         ...newSession(role, family.viewerEpoch, !!b.remember),
         remember: !!b.remember,
@@ -122,6 +111,11 @@ export const POST = withRequestData(async (req: NextRequest) => {
     });
     return res;
   } catch (e) {
+    if (e instanceof LoginRateLimitError) {
+      const response = errorResponse(e);
+      response.headers.set('Retry-After', String(e.retryAfter));
+      return response;
+    }
     return errorResponse(e);
   }
 });
