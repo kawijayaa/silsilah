@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest';
-import { FAMILY_LINE_COLORS, familyConnectionColors } from '../src/lib/graph-colors';
+import {
+  FAMILY_LINE_COLORS,
+  MUTED_LINE_OPACITY,
+  familyConnectionColors,
+} from '../src/lib/graph-colors';
 import type { GraphResult } from '../src/lib/types';
 
 test('co-parents, their children and their partnership share a color while care links stay separate', () => {
@@ -92,20 +96,33 @@ test('color assignment remains bounded for 5,000 family groups', () => {
   expect(performance.now() - started).toBeLessThan(500);
 });
 
-test('both palettes have at least 3:1 contrast against their graph backgrounds', () => {
-  const luminance = (hex: string) => {
-    const rgb = [1, 3, 5].map((offset) => {
-      const value = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+test('normal lines exceed 5.5:1 contrast and muted lines retain 3:1 on actual theme surfaces', () => {
+  const rgb = (hex: string) =>
+    [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255);
+  const luminance = (color: number[]) => {
+    const linear = color.map((value) => {
       return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
     });
-    return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+    return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
   };
   for (const palette of FAMILY_LINE_COLORS)
     for (const [color, background] of [
+      [palette.light, '#fafbf6'],
       [palette.light, '#fffefa'],
+      [palette.dark, '#15231c'],
       [palette.dark, '#1b2d23'],
     ]) {
-      const values = [luminance(color), luminance(background)].sort((a, b) => b - a);
-      expect((values[0] + 0.05) / (values[1] + 0.05), color).toBeGreaterThanOrEqual(3);
+      const foreground = rgb(color),
+        surface = rgb(background);
+      for (const opacity of [1, MUTED_LINE_OPACITY]) {
+        const composited = foreground.map(
+          (value, channel) => value * opacity + surface[channel] * (1 - opacity),
+        );
+        const values = [luminance(composited), luminance(surface)].sort((a, b) => b - a);
+        expect(
+          (values[0] + 0.05) / (values[1] + 0.05),
+          `${color} at ${opacity} on ${background}`,
+        ).toBeGreaterThanOrEqual(opacity === 1 ? 5.5 : 3);
+      }
     }
 });

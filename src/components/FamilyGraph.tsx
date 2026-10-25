@@ -4,7 +4,7 @@ import { namedRelationshipLabel } from '@/lib/i18n';
 import { graphFamily } from '@/lib/graph-family';
 import { parentRoutes } from '@/lib/parent-routes';
 import { lateralLanes } from '@/lib/graph-lanes';
-import { FAMILY_LINE_COLORS, familyConnectionColors } from '@/lib/graph-colors';
+import { FAMILY_LINE_COLORS, MUTED_LINE_OPACITY, familyConnectionColors } from '@/lib/graph-colors';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { usePreferences } from './Preferences';
@@ -209,6 +209,7 @@ function Graph({
   const flow = useReactFlow();
   const canvasWidth = useStore((state) => state.width);
   const canvasHeight = useStore((state) => state.height);
+  const zoom = useStore((state) => Math.max(state.transform[2], 0.00001));
   const canvas = useRef<HTMLDivElement>(null);
   const suppressClick = useRef(0);
   const [connector, setConnector] = useState<{
@@ -306,8 +307,12 @@ function Graph({
     const color = FAMILY_LINE_COLORS[connectionColors.get(id) ?? 0];
     return {
       stroke: dark ? color.dark : color.light,
-      strokeWidth: traced ? 3.5 : nearby && (selected || !showAllConnections) ? 2.75 : 1.75,
-      opacity: (selected || path.length > 0) && !nearby && !traced ? 0.25 : 1,
+      strokeWidth: traced
+        ? 'var(--graph-path-width)'
+        : nearby && (selected || !showAllConnections)
+          ? 'var(--graph-active-width)'
+          : 'var(--graph-line-width)',
+      opacity: (selected || path.length > 0) && !nearby && !traced ? MUTED_LINE_OPACITY : 1,
     };
   };
   const edges: Edge[] = useMemo(
@@ -338,7 +343,11 @@ function Graph({
         style: {
           ...connectionStyle(e.id, e.parent, e.child),
           strokeDasharray:
-            e.type === 'adoptive' ? '5 4' : e.type === 'guardian' ? '2 4' : undefined,
+            e.type === 'adoptive'
+              ? 'var(--graph-adoptive-dash)'
+              : e.type === 'guardian'
+                ? 'var(--graph-care-dash)'
+                : undefined,
         },
         label: e.type === 'adoptive' ? t('Adopsi') : e.type === 'guardian' ? t('Wali') : undefined,
         labelStyle: { fontSize: 12, fill: dark ? '#cedfd4' : '#586c60' },
@@ -366,7 +375,7 @@ function Graph({
             : 'partner-right-in',
         style: {
           ...connectionStyle(e.id, e.a, e.b),
-          strokeDasharray: '6 5',
+          strokeDasharray: 'var(--graph-partner-dash)',
         },
         label: e.former ? t('Mantan pasangan') : undefined,
       })),
@@ -527,6 +536,18 @@ function Graph({
   return (
     <div
       ref={canvas}
+      style={
+        {
+          // React Flow zooms an HTML ancestor. Compensate through inherited CSS
+          // variables so strokes/dashes keep their screen size without rebuilding edges.
+          '--graph-line-width': `${2.5 / zoom}px`,
+          '--graph-active-width': `${3.5 / zoom}px`,
+          '--graph-path-width': `${4.5 / zoom}px`,
+          '--graph-adoptive-dash': `${5 / zoom} ${4 / zoom}`,
+          '--graph-care-dash': `${2 / zoom} ${4 / zoom}`,
+          '--graph-partner-dash': `${6 / zoom} ${5 / zoom}`,
+        } as React.CSSProperties
+      }
       className={`graph-area ${connector ? 'relation-dragging' : ''}`}
       data-target={focus}
       data-layout-version={layoutVersion}

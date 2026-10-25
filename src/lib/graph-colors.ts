@@ -3,13 +3,23 @@ import type { GraphResult } from './types';
 
 // Matching hues in both themes; relationship types retain their dash patterns.
 export const FAMILY_LINE_COLORS = [
-  { light: '#3566a8', dark: '#85b5ef' },
-  { light: '#39785a', dark: '#89c7a5' },
-  { light: '#8653a0', dark: '#c5a0e0' },
-  { light: '#956422', dark: '#dfb16d' },
-  { light: '#b24f71', dark: '#ed9bb6' },
-  { light: '#277d88', dark: '#79c8d3' },
+  { light: '#1649c9', dark: '#75aeff' },
+  { light: '#006b3c', dark: '#62e1a2' },
+  { light: '#7c23b0', dark: '#d6a0ff' },
+  { light: '#a64600', dark: '#ffb350' },
+  { light: '#b51e48', dark: '#ff8fa3' },
+  { light: '#006579', dark: '#61def3' },
 ] as const;
+export const MUTED_LINE_OPACITY = 0.72;
+
+const paletteRgb = FAMILY_LINE_COLORS.map(({ light }) =>
+  [1, 3, 5].map((offset) => parseInt(light.slice(offset, offset + 2), 16)),
+);
+const colorSeparation = (a: number, b: number) =>
+  paletteRgb[a].reduce(
+    (sum, value, channel) => sum + [2, 4, 3][channel] * (value - paletteRgb[b][channel]) ** 2,
+    0,
+  );
 
 type Family = {
   key: string;
@@ -88,11 +98,18 @@ export function familyConnectionColors(
       hash = Math.imul(hash ^ family.key.charCodeAt(i), 16777619);
     const preferred = (hash >>> 0) % FAMILY_LINE_COLORS.length;
     let color = preferred;
+    let separation = -1;
     for (let offset = 0; offset < FAMILY_LINE_COLORS.length; offset++) {
       const candidate = (preferred + offset) % FAMILY_LINE_COLORS.length;
-      if (!used.has(candidate)) {
+      if (used.has(candidate)) continue;
+      // Prefer the most distinct remaining hue over the next palette entry:
+      // nearby green/teal or purple/red lines should be a last resort.
+      const distance = used.size
+        ? Math.min(...[...used].map((other) => colorSeparation(candidate, other)))
+        : 0;
+      if (distance > separation) {
         color = candidate;
-        break;
+        separation = distance;
       }
     }
     active.push({ family, color });
