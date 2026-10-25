@@ -23,11 +23,11 @@ export default function Login({ demo, configured }: { demo: boolean; configured:
     setBusy(true);
     setError('');
     try {
-      const result = await api<{ role: 'admin' | 'family' }>('/api/auth', {
+      const result = await api<{ role: 'admin' | 'family'; skipIdentity?: boolean }>('/api/auth', {
         method: 'POST',
         body: JSON.stringify({ username, password, remember }),
       });
-      window.location.href = result.role === 'admin' ? '/' : '/masuk/siapa';
+      window.location.href = result.role === 'admin' || result.skipIdentity ? '/' : '/masuk/siapa';
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);

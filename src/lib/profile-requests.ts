@@ -1,3 +1,4 @@
+import { canRequestProfileChange } from './member-access';
 import { randomUUID } from 'node:crypto';
 import type { Family, Person, Session } from './types';
 import { HttpError } from './http';
@@ -23,7 +24,7 @@ export function submitProfileRequest(
   personId: string,
   input: ProfileValues & { version?: number },
 ) {
-  if (session.role !== 'family' || session.personId !== personId)
+  if (!canRequestProfileChange(session, personId))
     throw new HttpError(403, 'Anda hanya dapat mengajukan perubahan profil sendiri.');
   const person = f.people.find((p) => p.id === personId && !p.archived);
   if (!person) throw new HttpError(404, 'Anggota tidak ditemukan.');

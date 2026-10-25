@@ -28,7 +28,7 @@ export default function Identify({ initialPerson }: { initialPerson?: Summary })
         <TreePine size={40} />
         <h1>{t('Siapa Anda dalam keluarga?')}</h1>
         <p>{t('Pilih profil Anda sebagai acuan awal.')}</p>
-        <PersonPicker onSelect={setPerson} />
+        <PersonPicker scope="identity" onSelect={setPerson} />
         {person && (
           <div className="chosen-person">
             <Avatar person={person} />

@@ -1,3 +1,4 @@
+import { canChooseIdentity } from '@/lib/member-access';
 import { withRequestData } from '@/lib/request-data';
 import { accountVersion, findAccount, updateAccount } from '@/lib/accounts';
 import { NextRequest } from 'next/server';
@@ -98,11 +99,20 @@ export const POST = withRequestData(async (req: NextRequest) => {
               userId: account.id,
               username: account.username,
               credentialVersion: accountVersion(account),
-              personId: account.member_id || undefined,
+              personId:
+                account.member_ids?.length === 1
+                  ? account.member_ids[0]
+                  : account.member_id || undefined,
             }
           : {}),
       },
-      res = json({ role });
+      res = json({
+        role,
+        skipIdentity:
+          role === 'family' &&
+          account?.member_ids?.length === 1 &&
+          family.people.some((person) => person.id === account!.member_ids![0] && !person.archived),
+      });
     res.cookies.set(COOKIE, signSession(s), {
       httpOnly: true,
       secure: req.nextUrl.protocol === 'https:',
@@ -154,6 +164,8 @@ export const PATCH = withRequestData(async (req: NextRequest) => {
       !family.people.some((p) => p.id === input.personId && !p.archived)
     )
       throw new HttpError(400, 'Anggota tidak ditemukan.');
+    if (!canChooseIdentity(session, input.personId))
+      throw new HttpError(403, 'Anda hanya dapat memilih anggota yang ditugaskan.');
     if (session.userId) {
       const account = await findAccount(session.userId);
       if (!account) throw new HttpError(401, 'Silakan masuk kembali.');

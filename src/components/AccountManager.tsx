@@ -6,10 +6,11 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Label } from '@/components/ui/label';
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Users } from 'lucide-react';
+import { Plus, Pencil, Users, Trash2, LoaderCircle } from 'lucide-react';
 import type { PublicAccount } from '@/lib/accounts';
 import type { Summary } from '@/lib/types';
 import { api, Field, Modal, PersonPicker } from './shared';
+import { confirmAction } from './Confirmation';
 import { confirmDiscard, useProgress } from './progress';
 import { usePreferences } from './Preferences';
 export default function AccountManager({
@@ -25,13 +26,38 @@ export default function AccountManager({
     [error, setError] = useState(''),
     [revision, setRevision] = useState(0),
     [loading, setLoading] = useState(true);
+  const [currentUserId, setCurrentUserId] = useState<string>();
+  const [deleting, setDeleting] = useState<string | null>(null);
+  async function remove(account: PublicAccount) {
+    if (
+      !(await confirmAction(t(`Hapus akun ${account.username}? Akun ini tidak dapat masuk lagi.`)))
+    )
+      return;
+    setDeleting(account.id);
+    setError('');
+    try {
+      await api('/api/accounts', {
+        method: 'DELETE',
+        body: JSON.stringify({ id: account.id, version: account.version }),
+      });
+      setRevision((value) => value + 1);
+      notify(t('Akun dihapus.'));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setDeleting(null);
+    }
+  }
   useEffect(() => {
     let stale = false;
     setLoading(true);
     setError('');
-    api<{ accounts: PublicAccount[] }>('/api/accounts')
+    api<{ accounts: PublicAccount[]; currentUserId?: string }>('/api/accounts')
       .then((result) => {
-        if (!stale) setAccounts(result.accounts);
+        if (!stale) {
+          setAccounts(result.accounts);
+          setCurrentUserId(result.currentUserId);
+        }
       })
       .catch((e) => {
         if (!stale) setError(e.message);
@@ -91,15 +117,31 @@ export default function AccountManager({
               </small>
             </div>
             {account.source === 'database' && (
-              <Button
-                variant="ghost"
-                className="icon-button"
-                disabled={!writable || loading}
-                aria-label={t(`Edit akun ${account.username}`)}
-                onClick={() => setEditing(account)}
-              >
-                <Pencil size={18} />
-              </Button>
+              <div className="account-row-actions">
+                <Button
+                  variant="ghost"
+                  className="icon-button"
+                  disabled={!writable || loading || !!deleting}
+                  aria-label={t(`Edit akun ${account.username}`)}
+                  onClick={() => setEditing(account)}
+                >
+                  <Pencil size={18} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="icon-button danger"
+                  disabled={!writable || loading || !!deleting || account.id === currentUserId}
+                  aria-label={t(`Hapus akun ${account.username}`)}
+                  aria-busy={deleting === account.id}
+                  onClick={() => remove(account)}
+                >
+                  {deleting === account.id ? (
+                    <LoaderCircle className="animate-spin" size={18} />
+                  ) : (
+                    <Trash2 size={18} />
+                  )}
+                </Button>
+              </div>
             )}
           </div>
         ))}
@@ -132,39 +174,52 @@ function AccountEditor({
     [password, setPassword] = useState(''),
     [role, setRole] = useState(account?.role || 'family'),
     [active, setActive] = useState(account?.active ?? true),
-    [member, setMember] = useState<Summary | null>(null),
+    [members, setMembers] = useState<{ id: string; name: string }[]>(
+      (account?.member_ids || []).map((id) => ({ id, name: t('Memuat profil…') })),
+    ),
     [memberTouched, setMemberTouched] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
-  const [memberBusy, setMemberBusy] = useState(!!account?.member_id);
+  const assignmentIds = account?.member_ids || [];
+  const [memberBusy, setMemberBusy] = useState(!!assignmentIds.length);
   useEffect(() => {
-    if (!account?.member_id || memberTouched) {
+    if (!assignmentIds.length || memberTouched) {
       setMemberBusy(false);
       return;
     }
     const controller = new AbortController();
     setMemberBusy(true);
-    api<{ person: Summary }>(
-      '/api/family?kind=profile&id=' + encodeURIComponent(account.member_id),
-      { signal: controller.signal },
+    Promise.allSettled(
+      assignmentIds.map((id) =>
+        api<{ person: Summary }>('/api/family?kind=profile&id=' + encodeURIComponent(id), {
+          signal: controller.signal,
+        }),
+      ),
     )
-      .then((result) => {
-        if (!controller.signal.aborted) setMember(result.person);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
+      .then((results) => {
+        if (controller.signal.aborted) return;
+        setMembers(
+          results.map((result, index) => ({
+            id: assignmentIds[index],
+            name:
+              result.status === 'fulfilled' ? result.value.person.name : t('Profil tidak tersedia'),
+          })),
+        );
+        const failed = results.find((result) => result.status === 'rejected');
+        if (failed?.status === 'rejected') setError(failed.reason.message);
       })
       .finally(() => {
         if (!controller.signal.aborted) setMemberBusy(false);
       });
     return () => controller.abort();
-  }, [account?.member_id, memberTouched]);
+  }, [account?.id, memberTouched]);
   useProgress(
     username !== (account?.username || '') ||
       !!password ||
       role !== (account?.role || 'family') ||
       active !== (account?.active ?? true) ||
-      (memberTouched && (member?.id || null) !== (account?.member_id || null)),
+      (memberTouched &&
+        JSON.stringify(members.map((member) => member.id)) !== JSON.stringify(assignmentIds)),
   );
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -183,7 +238,11 @@ function AccountEditor({
           active,
           // Omit an untouched assignment so the API preserves it, including an
           // archived member whose profile can no longer be loaded.
-          memberId: memberTouched ? member?.id || null : undefined,
+          memberIds: memberTouched
+            ? members.length
+              ? members.map((member) => member.id)
+              : null
+            : undefined,
         }),
       });
       onSaved();
@@ -228,34 +287,44 @@ function AccountEditor({
           </NativeSelect>
         </Field>
         <div className="field">
-          <span>{t('Anggota bawaan (opsional)')}</span>
+          <span>{t('Anggota yang ditugaskan (opsional)')}</span>
           <PersonPicker
-            onSelect={(p) => {
+            onSelect={(person) => {
+              if (members.some((member) => member.id === person.id)) return;
+              if (members.length >= 50) {
+                setError(t('Maksimal 50 anggota per akun.'));
+                return;
+              }
               setMemberTouched(true);
-              setMember(p);
+              setMembers((previous) => [...previous, { id: person.id, name: person.name }]);
             }}
           />
+          <small className="muted">
+            {t(
+              'Tanpa penugasan, pengguna memilih profil sendiri. Pengelola tetap memiliki akses penuh.',
+            )}
+          </small>
         </div>
         {memberBusy && (
           <Skeleton className="h-12 w-full" role="status" aria-label={t('Memuat profil…')} />
         )}
-        {(member || (!memberBusy && !memberTouched && account?.member_id)) && (
-          <div className="selected-account-member">
-            <strong>{member?.name || t('Profil tidak tersedia')}</strong>
+        {members.map((member) => (
+          <div className="selected-account-member" key={member.id}>
+            <strong>{member.name}</strong>
             <Button
               variant="ghost"
               type="button"
               className="text-button"
               onClick={() => {
                 setMemberTouched(true);
-                setMember(null);
+                setMembers((previous) => previous.filter((person) => person.id !== member.id));
                 setError('');
               }}
             >
               {t('Hapus')}
             </Button>
           </div>
-        )}
+        ))}
         <Label className="checkbox">
           <Checkbox checked={active} onCheckedChange={(value) => setActive(value === true)} />
           {t('Aktif')}

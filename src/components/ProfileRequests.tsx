@@ -64,8 +64,10 @@ export default function ProfileRequests({
   onRefresh,
   standalone = false,
   requestId,
+  personId,
 }: {
   requestId?: string;
+  personId?: string;
   standalone?: boolean;
   admin: boolean;
   revision?: number;
@@ -91,7 +93,7 @@ export default function ProfileRequests({
       const result = await api<{ requests: typeof requests }>(
         requestId
           ? `/api/profile-requests?id=${encodeURIComponent(requestId)}`
-          : '/api/profile-requests?compact=1',
+          : `/api/profile-requests?compact=1${personId ? '&person=' + encodeURIComponent(personId) : ''}`,
       );
       if (sequence !== loadSequence.current) return;
       setRequests(result.requests);
@@ -110,7 +112,7 @@ export default function ProfileRequests({
       clearInterval(timer);
       ++loadSequence.current;
     };
-  }, [revision, requestId, retry]);
+  }, [revision, requestId, personId, retry]);
   async function review(id: string, action: 'approve' | 'reject') {
     if (action === 'approve' && reason && !(await confirmDiscard())) return;
     setBusy(true);

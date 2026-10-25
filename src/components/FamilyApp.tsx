@@ -76,6 +76,7 @@ import { beginActivity } from './activity';
 import { confirmDiscard, useProgress } from './progress';
 import { educationLevels, educationYears, sortEducation } from '@/lib/profile-fields';
 import ImageCropper from './ImageCropper';
+import { canRequestProfileChange } from '@/lib/member-access';
 import { memberAge, formatDisplayDate, formatTimestamp } from '@/lib/dates';
 import ProfileRequests from './ProfileRequests';
 import {
@@ -125,6 +126,7 @@ function dateLabel(date: string, locale: string) {
 }
 export default function FamilyApp({
   ownPersonId,
+  memberIds,
   role,
   username,
   demo,
@@ -138,6 +140,7 @@ export default function FamilyApp({
   initialPage?: Page;
   requestId?: string;
   ownPersonId?: string;
+  memberIds?: string[] | null;
   role: Role;
   username: string;
   demo: boolean;
@@ -1181,18 +1184,26 @@ export default function FamilyApp({
                       ))}
                     </section>
                   </div>
-                  {role === 'family' && profile.person.id === ownPersonId && meta?.writable && (
-                    <section className="family-profile-requests">
-                      <Button
-                        variant="outline"
-                        className="button secondary full"
-                        onClick={() => setEdit(profile.person)}
-                      >
-                        {t('Ajukan perubahan profil')}
-                      </Button>
-                      <ProfileRequests admin={false} revision={meta?.revision} />
-                    </section>
-                  )}
+                  {canRequestProfileChange(
+                    { role, personId: ownPersonId, memberIds },
+                    profile.person.id,
+                  ) &&
+                    meta?.writable && (
+                      <section className="family-profile-requests">
+                        <Button
+                          variant="outline"
+                          className="button secondary full"
+                          onClick={() => setEdit(profile.person)}
+                        >
+                          {t('Ajukan perubahan profil')}
+                        </Button>
+                        <ProfileRequests
+                          admin={false}
+                          revision={meta?.revision}
+                          personId={profile.person.id}
+                        />
+                      </section>
+                    )}
                   {role === 'admin' && meta?.writable && (
                     <div className="admin-profile-actions">
                       <Button

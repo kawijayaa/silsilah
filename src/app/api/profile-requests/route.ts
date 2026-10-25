@@ -1,3 +1,4 @@
+import { canRequestProfileChange } from '@/lib/member-access';
 import { withRequestData } from '@/lib/request-data';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
@@ -16,7 +17,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
     const requests = (f.profileRequests || []).filter(
       (r) =>
         session.role === 'admin' ||
-        (r.personId === session.personId &&
+        (canRequestProfileChange(session, r.personId) &&
           (r.userId ? r.userId === session.userId : r.username === session.username)),
     );
     if (req.nextUrl.searchParams.get('summary') === '1')
@@ -27,7 +28,12 @@ export const GET = withRequestData(async (req: NextRequest) => {
     const compact = req.nextUrl.searchParams.get('compact') === '1';
     return json({
       requests: requests
-        .filter((r) => !id || r.id === id)
+        .filter(
+          (r) =>
+            (!id || r.id === id) &&
+            (!req.nextUrl.searchParams.get('person') ||
+              r.personId === req.nextUrl.searchParams.get('person')),
+        )
         .map((r) => {
           const personName = f.people.find((p) => p.id === r.personId)?.name || r.before.name;
           if (!compact) return { ...r, personName };
@@ -49,7 +55,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
     if (action !== 'submit' && session.role !== 'admin')
       throw new HttpError(403, 'Hanya pengelola yang dapat meninjau permintaan.');
     const id = z.string().min(1).max(100).parse(b.id);
-    if (action === 'submit' && (session.role !== 'family' || session.personId !== id))
+    if (action === 'submit' && !canRequestProfileChange(session, id))
       throw new HttpError(403, 'Anda hanya dapat mengajukan perubahan profil sendiri.');
     const input = action === 'submit' ? personSchema.parse(b.person) : null;
     if (input) {

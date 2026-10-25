@@ -73,6 +73,7 @@ export interface Family {
   revokedSessions: { id: string; expires: number }[];
 }
 export interface Session {
+  memberIds?: string[] | null;
   personId?: string;
   userId?: string;
   remember?: boolean;

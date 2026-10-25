@@ -10,6 +10,7 @@ export interface Account {
   password_hash: string;
   role: Role;
   member_id: string | null;
+  member_ids: string[] | null;
   active: boolean;
   version: number;
   created_at: string;
@@ -38,6 +39,26 @@ async function local<T>(fn: (db: import('node:sqlite').DatabaseSync) => T): Prom
     db.exec(
       "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('family','admin')), member_id TEXT, active INTEGER NOT NULL DEFAULT 1, version INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
     );
+    const columns = db.prepare('PRAGMA table_info(users)').all() as { name: string }[];
+    if (!columns.some((column) => column.name === 'member_ids')) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        // Recheck under the write lock in case another request migrated first.
+        const lockedColumns = db.prepare('PRAGMA table_info(users)').all() as { name: string }[];
+        if (!lockedColumns.some((column) => column.name === 'member_ids')) {
+          db.exec('ALTER TABLE users ADD COLUMN member_ids TEXT');
+          const update = db.prepare('UPDATE users SET member_ids=? WHERE id=?');
+          for (const row of db
+            .prepare('SELECT id,member_id FROM users WHERE member_id IS NOT NULL')
+            .all() as { id: string; member_id: string }[])
+            update.run(JSON.stringify([row.member_id]), row.id);
+        }
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    }
     await chmod(file, 0o600);
     return fn(db);
   } finally {
@@ -45,12 +66,23 @@ async function local<T>(fn: (db: import('node:sqlite').DatabaseSync) => T): Prom
   }
 }
 const fromRow = (row: unknown): Account | null =>
-  row ? { ...(row as Account), active: !!(row as Account).active } : null;
+  row
+    ? {
+        ...(row as Account),
+        active: !!(row as Account).active,
+        member_ids:
+          typeof (row as Account).member_ids === 'string'
+            ? JSON.parse((row as { member_ids: string }).member_ids)
+            : ((row as Account).member_ids ?? null),
+      }
+    : null;
 export async function listAccounts(): Promise<Account[]> {
   if (hosted()) {
     const { data, error } = await client()
       .from('family_users')
-      .select('*')
+      .select(
+        'id,username,password_hash,role,member_id,member_ids,active,version,created_at,updated_at',
+      )
       .order('username')
       .limit(1000);
     if (error) throw new HttpError(503, 'Penyimpanan akun belum tersedia.');
@@ -71,7 +103,9 @@ export async function findAccount(
   if (hosted()) {
     const { data, error } = await client()
       .from('family_users')
-      .select('*')
+      .select(
+        'id,username,password_hash,role,member_id,member_ids,active,version,created_at,updated_at',
+      )
       .eq(by, value)
       .maybeSingle();
     if (error) throw new HttpError(503, 'Penyimpanan akun belum tersedia.');
@@ -81,11 +115,20 @@ export async function findAccount(
   return local((db) => fromRow(db.prepare(`SELECT * FROM users WHERE ${by} = ?`).get(value)));
 }
 export async function createAccount(
-  input: Pick<Account, 'username' | 'password_hash' | 'role' | 'member_id'> & { active?: boolean },
+  input: Pick<Account, 'username' | 'password_hash' | 'role' | 'member_id'> & {
+    active?: boolean;
+    member_ids?: string[] | null;
+  },
 ): Promise<Account> {
   const now = new Date().toISOString(),
     account: Account = {
       ...input,
+      member_ids:
+        input.member_ids === undefined
+          ? input.member_id
+            ? [input.member_id]
+            : null
+          : input.member_ids,
       id: randomUUID(),
       active: input.active ?? true,
       version: 1,
@@ -106,7 +149,7 @@ export async function createAccount(
   return local((db) => {
     try {
       db.prepare(
-        'INSERT INTO users (id,username,password_hash,role,member_id,active,version,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO users (id,username,password_hash,role,member_id,active,version,created_at,updated_at,member_ids) VALUES (?,?,?,?,?,?,?,?,?,?)',
       ).run(
         account.id,
         account.username,
@@ -117,6 +160,7 @@ export async function createAccount(
         1,
         now,
         now,
+        account.member_ids ? JSON.stringify(account.member_ids) : null,
       );
       return account;
     } catch (error) {
@@ -128,7 +172,7 @@ export async function createAccount(
 }
 export async function updateAccount(
   previous: Account,
-  patch: Partial<Pick<Account, 'role' | 'member_id' | 'active' | 'password_hash'>>,
+  patch: Partial<Pick<Account, 'role' | 'member_id' | 'member_ids' | 'active' | 'password_hash'>>,
   invalidateSessions = true,
 ): Promise<Account> {
   const next = {
@@ -143,6 +187,7 @@ export async function updateAccount(
       .update({
         role: next.role,
         member_id: next.member_id,
+        member_ids: next.member_ids,
         active: next.active,
         password_hash: next.password_hash,
         version: next.version,
@@ -158,7 +203,7 @@ export async function updateAccount(
   return local((db) => {
     const result = db
       .prepare(
-        'UPDATE users SET role=?,member_id=?,active=?,password_hash=?,version=?,updated_at=? WHERE id=? AND version=?',
+        'UPDATE users SET role=?,member_id=?,active=?,password_hash=?,version=?,updated_at=?,member_ids=? WHERE id=? AND version=?',
       )
       .run(
         next.role,
@@ -167,10 +212,33 @@ export async function updateAccount(
         next.password_hash,
         next.version,
         next.updated_at,
+        next.member_ids ? JSON.stringify(next.member_ids) : null,
         next.id,
         previous.version,
       );
     if (!result.changes) throw new HttpError(409, 'Akun telah berubah. Muat ulang daftar akun.');
     return next;
+  });
+}
+
+export async function deleteAccount(previous: Account): Promise<void> {
+  if (hosted()) {
+    const { data, error } = await client()
+      .from('family_users')
+      .delete()
+      .eq('id', previous.id)
+      .eq('version', previous.version)
+      .select('id');
+    if (error) throw new HttpError(503, 'Akun tidak dapat dihapus.');
+    if (!data?.length) throw new HttpError(409, 'Akun telah berubah. Muat ulang daftar akun.');
+    return;
+  }
+  if (process.env.VERCEL || process.env.NETLIFY)
+    throw new HttpError(403, 'Demo ini hanya dapat dibaca.');
+  await local((db) => {
+    const result = db
+      .prepare('DELETE FROM users WHERE id=? AND version=?')
+      .run(previous.id, previous.version);
+    if (!result.changes) throw new HttpError(409, 'Akun telah berubah. Muat ulang daftar akun.');
   });
 }

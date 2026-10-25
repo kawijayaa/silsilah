@@ -32,6 +32,7 @@ export default async function Home({
         }
         initialTarget={target ? summary(target) : undefined}
         ownPersonId={session.personId}
+        memberIds={session.memberIds}
         role={session.role}
         username={session.username}
         demo={isDemo()}

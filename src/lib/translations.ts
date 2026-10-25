@@ -1,4 +1,18 @@
 export const english: Record<string, string> = {
+  'Anggota yang ditugaskan (opsional)': 'Assigned members (optional)',
+  'Tanpa penugasan, pengguna memilih profil sendiri. Pengelola tetap memiliki akses penuh.':
+    'Without assignments, users choose their own profile. Admins retain full access.',
+  'Maksimal 50 anggota per akun.': 'Maximum 50 members per account.',
+  'Hapus akun {0}? Akun ini tidak dapat masuk lagi.':
+    'Delete account {0}? This account will no longer be able to sign in.',
+  'Hapus akun {0}': 'Delete account {0}',
+  'Akun dihapus.': 'Account deleted.',
+  'Akun tidak dapat dihapus.': 'Account could not be deleted.',
+  'Anda tidak dapat menghapus akun sendiri.': 'You cannot delete your own account.',
+  'Akun ini dikelola melalui konfigurasi lingkungan.':
+    'This account is managed through environment configuration.',
+  'Anda hanya dapat memilih anggota yang ditugaskan.': 'You can only choose assigned members.',
+
   Sepupu: 'Cousins',
   Saudara: 'Siblings',
   'Kakek / nenek': 'Grandparents',

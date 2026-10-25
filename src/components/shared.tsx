@@ -156,11 +156,13 @@ export function Modal({
 export function PersonPicker({
   onSelect,
   placeholder = 'Cari nama atau nama panggilan…',
+  scope,
   autoFocus = false,
   compact = false,
 }: {
   onSelect: (p: Summary) => void;
   placeholder?: string;
+  scope?: 'identity';
   autoFocus?: boolean;
   compact?: boolean;
 }) {
@@ -201,7 +203,7 @@ export function PersonPicker({
     const controller = new AbortController();
     const timer = setTimeout(() => {
       api<{ people: Summary[]; total: number }>(
-        `/api/family?kind=search&q=${encodeURIComponent(query)}`,
+        `/api/family?kind=search${scope ? '&scope=identity' : ''}&q=${encodeURIComponent(query)}`,
         { signal: controller.signal },
       )
         .then((r) => {
@@ -222,7 +224,7 @@ export function PersonPicker({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, scope]);
   const choose = (p: Summary) => {
     onSelect(p);
     setOpen(false);

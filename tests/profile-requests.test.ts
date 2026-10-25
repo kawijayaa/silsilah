@@ -40,3 +40,19 @@ it('denies other profiles, family approval, duplicates, stale edits and empty ch
   expect(p.residence).not.toBe('New city');
   expect(r.status).toBe('rejected');
 });
+
+it('assigned accounts can request changes for a second assigned member without claiming that identity', () => {
+  const family = seedFamily(0);
+  const person = family.people.find((person) => person.id === 'naufal')!;
+  const session = { ...familySession, memberIds: ['siti', 'naufal'] };
+  const request = submitProfileRequest(family, session, person.id, {
+    ...person,
+    residence: 'Assigned profile city',
+  });
+  expect(request.personId).toBe('naufal');
+  expect(request.userId).toBe(session.userId);
+  const other = family.people.find((person) => person.id === 'adi')!;
+  expect(() =>
+    submitProfileRequest(family, session, other.id, { ...other, residence: 'Forbidden' }),
+  ).toThrow();
+});

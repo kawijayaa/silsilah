@@ -1,3 +1,4 @@
+import { canChooseIdentity } from '@/lib/member-access';
 import { memberAge } from '@/lib/dates';
 import { findRelatives, relativeKinds, type RelativeKind } from '@/lib/relative-search';
 import { familyMeta } from '@/lib/family-meta';
@@ -25,7 +26,14 @@ export const GET = withRequestData(async (req: NextRequest) => {
     if (kind === 'search') {
       const query = (q.get('q') || '').slice(0, 120),
         offset = Math.max(0, Math.min(100000, Number(q.get('offset')) || 0)),
-        results = searchPeople(active.map(summary), query);
+        results = searchPeople(
+          active
+            .filter(
+              (person) => q.get('scope') !== 'identity' || canChooseIdentity(session, person.id),
+            )
+            .map(summary),
+          query,
+        );
       return json({
         people: results.slice(offset, offset + 20),
         total: results.length,

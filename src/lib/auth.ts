@@ -101,7 +101,20 @@ export async function getSession(): Promise<Session | null> {
     )
       return null;
   }
-  return sessionValid(s, family) ? s : null;
+  if (!sessionValid(s, family)) return null;
+  const memberIds = account?.member_ids ?? null;
+  const available = memberIds?.filter((id) =>
+    family.people.some((person) => person.id === id && !person.archived),
+  );
+  const personId =
+    s.role === 'family' && memberIds !== null
+      ? available?.length === 1
+        ? available[0]
+        : available?.includes(s.personId || '')
+          ? s.personId
+          : undefined
+      : s.personId;
+  return { ...s, memberIds, personId };
 }
 export function newSession(role: Role, epoch: number, remember: boolean): Session {
   return {

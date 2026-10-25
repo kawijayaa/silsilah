@@ -5502,3 +5502,18 @@ textarea {
     transition: none;
   }
 }
+
+.account-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.account-row > div:first-child,
+.selected-account-member strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.selected-account-member button {
+  flex-shrink: 0;
+}
