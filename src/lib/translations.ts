@@ -496,6 +496,7 @@ export const english: Record<string, string> = {
   'Geser ke kanan': 'Pan right',
   'Menata cabang keluarga…': 'Arranging family branches…',
   'Orang tua & anak': 'Parent & child',
+  'Warna per keluarga': 'Color per family',
   'AKAR YANG MENGHUBUNGKAN KITA': 'THE ROOTS THAT CONNECT US',
   'Setiap keluarga': 'Every family',
   'punya cerita.': 'has a story.',

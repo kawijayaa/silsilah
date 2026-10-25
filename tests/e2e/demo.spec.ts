@@ -121,6 +121,33 @@ test('large partnership groups route around cards and keep reference siblings in
     }
   }
   await page.screenshot({ path: 'test-results/complex-reference-layout.png', fullPage: true });
+  const edgePath = (id: string) =>
+    page.locator(`.react-flow__edge[data-id="${id}"] .react-flow__edge-path`);
+  const color = await edgePath('parent-siti').evaluate((node) => getComputedStyle(node).stroke);
+  await expect(edgePath('parent-older')).toHaveCSS('stroke', color);
+  await expect(edgePath('parent-younger')).toHaveCSS('stroke', color);
+  await expect(edgePath('care')).not.toHaveCSS('stroke', color);
+  await expect(edgePath('child')).toHaveCSS('stroke-dasharray', '5px, 4px');
+  await expect(edgePath('care')).toHaveCSS('stroke-dasharray', '2px, 4px');
+  const version = await page.locator('.graph-area').getAttribute('data-layout-version');
+  await page.getByRole('button', { name: 'Pengaturan', exact: true }).click();
+  await page.getByLabel('Tampilan', { exact: true }).selectOption('dark');
+  await expect(edgePath('parent-siti')).not.toHaveCSS('stroke', color);
+  const darkColor = await edgePath('parent-siti').evaluate((node) => getComputedStyle(node).stroke);
+  await expect(edgePath('parent-older')).toHaveCSS('stroke', darkColor);
+  await page.getByRole('button', { name: 'Tutup pengaturan', exact: true }).click();
+  await expect(page.locator('.graph-area')).toHaveAttribute('data-layout-version', version!);
+  await page.getByRole('button', { name: 'Buka profil Siti Nurhaliza', exact: true }).click();
+  await expect(page.locator('.profile-panel')).toBeVisible();
+  await expect(edgePath('parent-siti')).toHaveCSS('stroke', darkColor);
+  await expect(edgePath('parent-siti')).toHaveCSS('stroke-width', '2.75px');
+  const faded = page.locator('.react-flow__edge-path[style*="opacity: 0.25"]');
+  await expect(faded).not.toHaveCount(0);
+  await expect(page.locator('.graph-area')).toHaveAttribute('data-layout-version', version!);
+  await page.getByRole('button', { name: 'Tutup profil', exact: true }).click();
+  await expect(faded).toHaveCount(0);
+  await page.getByRole('button', { name: 'Sesuaikan tampilan', exact: true }).click();
+  await page.screenshot({ path: 'test-results/complex-reference-colors-dark.png', fullPage: true });
 });
 
 test('fictional extended family exercises ancestry routing, profiles, photos and branches', async ({

@@ -57,6 +57,10 @@ Cards are **320 × 200 px**, with a **24 px** horizontal gap and at least **120 
 
 ## Interaction and stability
 
+Connection colors distinguish family groups rather than relationship types. A recorded lineage parent set and its shared children use one color, including the parents’ partnership when it matches that set. Caregiver sets have separate colors. Adoption, care, and partnership dash patterns and labels continue to identify relationship types.
+
+Six matching hues are available in light and dark themes. A deterministic sweep assigns different hues to nearby, overlapping family envelopes while the palette permits; dense overlaps reuse colors. Colors stay fixed while selecting profiles or toggling connections. A reference/filter change can alter geometry and therefore conflict resolution. Selecting a profile or tracing a relationship strengthens relevant connections and fades unrelated lines. Color supplements the existing routing lanes and labels; it does not replace them. The legend shows the color grouping and line styles.
+
 Changing the reference person recalculates placement and recenters the graph. Opening a member profile or toggling visible family connections keeps existing positions. Layout spacing is calculated using all parent connections in the loaded graph, so the connection toggle does not trigger another layout.
 
 All members supplied to the layout receive positions, including disconnected branches. Filtering changes the graph supplied to the layout. The reference card’s horizontal position is normalized to zero; viewport centering is handled separately.
@@ -85,10 +89,12 @@ These are placement rules, not definitions of kinship. Dense families can still 
 - [graph-layout.ts](src/lib/graph-layout.ts): partner units, sibling cohorts, date ordering, generation ranks, alignment, and spacing.
 - [graph-priority.ts](src/lib/graph-priority.ts): reference-distance weights.
 - [graph-lanes.ts](src/lib/graph-lanes.ts): parent/partner connection lanes and required vertical space.
+- [graph-colors.ts](src/lib/graph-colors.ts): family color grouping, overlap-aware palette assignment, and paired theme palettes.
 - [parent-routes.ts](src/lib/parent-routes.ts): obstacle-aware routes for long parent links and partners separated by cycle handling.
 - [FamilyGraph.tsx](src/components/FamilyGraph.tsx): layout updates, graph rendering, and viewport behavior.
 - [reference-layout.test.ts](tests/reference-layout.test.ts): relationship types and counts, half-siblings, adoption, guardians, remarriage chains and networks, shared ancestry, local cycle recovery, 1,500-deep ancestry, deterministic input permutations, 30 generated complex trees, and the 5,000-member performance budget.
 - [parent-routes.test.ts](tests/parent-routes.test.ts): separation of partnership/parent lanes, cross-generation partner detours, and same-row/upward care links.
+- [graph-colors.test.ts](tests/graph-colors.test.ts): shared-family consistency, caregiver separation, deterministic colors, palette reuse, contrast, and 5,000-group performance.
 - [demo.spec.ts](tests/e2e/demo.spec.ts): rendered complex-family connections avoid card interiors; reference switching and connection toggles preserve the expected layout lifecycle.
 
 `orderByBirthDate` is a separate exported helper that sorts rows while grouping partners. The main graph uses `layoutFullTree`, whose family-aware alignment rules are described above.

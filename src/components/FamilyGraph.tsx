@@ -4,6 +4,7 @@ import { namedRelationshipLabel } from '@/lib/i18n';
 import { graphFamily } from '@/lib/graph-family';
 import { parentRoutes } from '@/lib/parent-routes';
 import { lateralLanes } from '@/lib/graph-lanes';
+import { FAMILY_LINE_COLORS, familyConnectionColors } from '@/lib/graph-colors';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { usePreferences } from './Preferences';
@@ -204,7 +205,7 @@ function Graph({
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [layoutBusy, setLayoutBusy] = useState(false),
     [layoutError, setLayoutError] = useState('');
-  const family = useMemo(() => graphFamily(graph, focus), [graph, focus]);
+  const family = useMemo(() => graphFamily(graph, selected || focus), [graph, focus, selected]);
   const flow = useReactFlow();
   const canvasWidth = useStore((state) => state.width);
   const canvasHeight = useStore((state) => state.height);
@@ -276,6 +277,7 @@ function Graph({
   }
   const [routes, setRoutes] = useState<ReturnType<typeof parentRoutes>>(new Map());
   const [partnerRoutes, setPartnerRoutes] = useState<Map<string, number>>(new Map());
+  const [connectionColors, setConnectionColors] = useState<Map<string, number>>(new Map());
   const latest = useRef({ graph, reference, focus, selected, path });
   latest.current = { graph, reference, focus, selected, path };
   const names = useMemo(() => new Map(graph.people.map((p) => [p.id, p.name])), [graph.people]);
@@ -298,6 +300,16 @@ function Graph({
     nodePositions.has(a) &&
     nodePositions.has(b) &&
     nodePositions.get(a)!.y === nodePositions.get(b)!.y;
+  const connectionStyle = (id: string, a: string, b: string) => {
+    const traced = path.includes(a) && path.includes(b);
+    const nearby = family.edgeIds.has(id);
+    const color = FAMILY_LINE_COLORS[connectionColors.get(id) ?? 0];
+    return {
+      stroke: dark ? color.dark : color.light,
+      strokeWidth: traced ? 3.5 : nearby && (selected || !showAllConnections) ? 2.75 : 1.75,
+      opacity: (selected || path.length > 0) && !nearby && !traced ? 0.25 : 1,
+    };
+  };
   const edges: Edge[] = useMemo(
     () => [
       ...graph.parents.map((e) => ({
@@ -324,24 +336,7 @@ function Graph({
           !family.edgeIds.has(e.id) &&
           !(path.includes(e.parent) && path.includes(e.child)),
         style: {
-          stroke:
-            path.includes(e.parent) && path.includes(e.child)
-              ? '#b47b45'
-              : e.type === 'adoptive'
-                ? '#9776a6'
-                : e.type === 'guardian'
-                  ? '#9ca6a0'
-                  : family.edgeIds.has(e.id) && !showAllConnections
-                    ? dark
-                      ? '#afcabb'
-                      : '#496f59'
-                    : '#8fa99c',
-          strokeWidth:
-            path.includes(e.parent) && path.includes(e.child)
-              ? 3
-              : family.edgeIds.has(e.id) && !showAllConnections
-                ? 2.5
-                : 1.5,
+          ...connectionStyle(e.id, e.parent, e.child),
           strokeDasharray:
             e.type === 'adoptive' ? '5 4' : e.type === 'guardian' ? '2 4' : undefined,
         },
@@ -370,8 +365,7 @@ function Graph({
             ? 'partner-left-in'
             : 'partner-right-in',
         style: {
-          stroke: dark ? '#d4b795' : '#987047',
-          strokeWidth: family.edgeIds.has(e.id) && !showAllConnections ? 2.5 : 1.5,
+          ...connectionStyle(e.id, e.a, e.b),
           strokeDasharray: '6 5',
         },
         label: e.former ? t('Mantan pasangan') : undefined,
@@ -387,6 +381,8 @@ function Graph({
       dark,
       routes,
       partnerRoutes,
+      connectionColors,
+      selected,
       nodePositions,
       family,
       showAllConnections,
@@ -405,6 +401,7 @@ function Graph({
         if (cancelled) return;
         setRoutes(parentRoutes(graph, positions));
         setPartnerRoutes(lateralLanes(graph, positions, CARD_WIDTH).edges);
+        setConnectionColors(familyConnectionColors(graph, positions));
         setNodes(
           latest.current.graph.people.map((p) => ({
             id: p.id,
@@ -681,11 +678,23 @@ function Graph({
       )}
       <div className="graph-legend">
         <span>
-          <i className="legend-parent" />
+          <i
+            aria-hidden="true"
+            style={{
+              width: 24,
+              height: 3,
+              borderRadius: 2,
+              background: `linear-gradient(90deg, ${FAMILY_LINE_COLORS.map((color) => (dark ? color.dark : color.light)).join(', ')})`,
+            }}
+          />
+          {t('Warna per keluarga')}
+        </span>
+        <span>
+          <i className="legend-parent" style={{ background: dark ? '#b4c4bc' : '#586c60' }} />
           {t('Orang tua & anak')}
         </span>
         <span>
-          <i className="legend-partner" />
+          <i className="legend-partner" style={{ borderColor: dark ? '#b4c4bc' : '#586c60' }} />
           {t('Pasangan')}
         </span>
         <span>
