@@ -107,8 +107,8 @@ test('normal lines exceed 5.5:1 contrast and muted lines retain 3:1 on actual th
   };
   for (const palette of FAMILY_LINE_COLORS)
     for (const [color, background] of [
-      [palette.light, '#fafbf6'],
-      [palette.light, '#fffefa'],
+      [palette.light, '#f4f7f0'],
+      [palette.light, '#ffffff'],
       [palette.dark, '#15231c'],
       [palette.dark, '#1b2d23'],
     ]) {

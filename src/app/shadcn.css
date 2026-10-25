@@ -19,8 +19,8 @@
   --color-accent-foreground: var(--ink);
   --color-destructive: var(--danger);
   --color-border: var(--line);
-  --color-input: var(--line);
-  --color-ring: var(--forest);
+  --color-input: var(--control-border);
+  --color-ring: var(--focus);
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
