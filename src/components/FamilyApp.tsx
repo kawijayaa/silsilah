@@ -2168,18 +2168,18 @@ function LinkEditor({
         <div className="link-preview link-members">
           <strong>{person.name}</strong>
           <Link2 size={22} aria-hidden="true" />
-          <div className="link-other-member">
-            <strong>{other?.name || t('Pilih anggota keluarga')}</strong>
-            {other && (
-              <Button
-                variant="ghost"
-                className="text-button change-member"
-                onClick={() => setOther(null)}
-              >
-                {t('Ganti anggota')}
-              </Button>
-            )}
-          </div>
+          <strong>{other?.name || t('Pilih anggota keluarga')}</strong>
+          {other && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-button change-member"
+              onClick={() => setOther(null)}
+            >
+              {t('Ganti anggota')}
+            </Button>
+          )}
         </div>
         {!other ? (
           <PersonPicker

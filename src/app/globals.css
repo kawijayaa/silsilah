@@ -4538,7 +4538,7 @@ textarea {
 }
 .link-members {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 16px;
 }
@@ -4634,13 +4634,12 @@ textarea {
 .request-back:hover {
   text-decoration: underline;
 }
-.link-other-member {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
 .change-member {
+  grid-column: 3;
   justify-self: start;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
