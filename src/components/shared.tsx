@@ -66,9 +66,10 @@ export function Avatar({
   const [failedPhoto, setFailedPhoto] = useState('');
   const photoKey = `${person.id}:${person.photoRef || person.version}:${size}`;
   const initials = person.name
-      .split(' ')
+      .split(/\s+/)
+      .filter(Boolean)
       .slice(0, 2)
-      .map((s) => s[0])
+      .map((s) => Array.from(s)[0])
       .join(''),
     color = [...person.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 5;
   return (
@@ -77,6 +78,11 @@ export function Avatar({
         <img
           alt=""
           key={photoKey}
+          // A cached image can finish before React attaches onLoad; check on mount
+          // so it does not stay at opacity 0.
+          ref={(img) => {
+            if (img?.complete && img.naturalWidth) img.classList.add('loaded');
+          }}
           onLoad={(e) => e.currentTarget.classList.add('loaded')}
           onError={() => setFailedPhoto(photoKey)}
           src={

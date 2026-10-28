@@ -337,4 +337,10 @@ test('mobile tree menu can collapse and reopen without losing filters or the gra
   await expect(page.locator('.mobile-toolbar-control')).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(toolbar).toBeHidden();
+  // The collapsed choice is remembered on this device.
+  await page.reload();
+  await expect(
+    page.getByRole('button', { name: 'Tampilkan menu silsilah', exact: true }),
+  ).toBeVisible();
+  await expect(toolbar).toBeHidden();
 });

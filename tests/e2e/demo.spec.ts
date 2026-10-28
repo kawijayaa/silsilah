@@ -393,3 +393,26 @@ test('discovery validates private queries and supports English age labels', asyn
   ).toContainText('Age at death');
   await expect(page.locator('html')).toHaveClass(/dark/);
 });
+
+test('cached member photos are revealed instead of staying transparent', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.addCookies([
+    { name: 'silsilah_locale', value: 'id', url: 'http://127.0.0.1:3100' },
+  ]);
+  await page.request.post('/api/auth', {
+    headers: { Origin: 'http://127.0.0.1:3100' },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  // The tree warms the photo cache; the relationship tool then mounts the same
+  // images, which can finish loading before React attaches onLoad.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await page.goto('/');
+    await page.waitForSelector('.member-card');
+    await page.goto('/?tool=relations');
+    await expect(page.locator('.relationship-tool .avatar img').first()).toBeAttached();
+    await expect(page.locator('.relationship-tool .avatar img:not(.loaded)')).toHaveCount(0);
+  }
+});

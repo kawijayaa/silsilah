@@ -200,6 +200,20 @@ export default function FamilyApp({
     [sidebarHidden, setSidebarHidden] = useState(false);
   const [mobileNavigation, setMobileNavigation] = useState(false);
   const [mobileToolbarHidden, setMobileToolbarHidden] = useState(false);
+  // Remember a collapsed phone toolbar per device; storage can be unavailable.
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('silsilah_mobile_toolbar') === 'hidden')
+        setMobileToolbarHidden(true);
+    } catch {}
+  }, []);
+  const toggleMobileToolbar = () =>
+    setMobileToolbarHidden((hidden) => {
+      try {
+        localStorage.setItem('silsilah_mobile_toolbar', hidden ? 'shown' : 'hidden');
+      } catch {}
+      return !hidden;
+    });
   useEffect(() => {
     const media = window.matchMedia('(max-width: 760px)');
     const update = () => setMobileNavigation(media.matches);
@@ -225,9 +239,12 @@ export default function FamilyApp({
     const controller = new AbortController();
     const referenceId = reference.id,
       focusId = focus.id;
-    api<Meta>(`/api/family?kind=meta&ref=${reference.id}&focus=${focus.id}`, {
-      signal: controller.signal,
-    })
+    api<Meta>(
+      `/api/family?kind=meta&ref=${encodeURIComponent(reference.id)}&focus=${encodeURIComponent(focus.id)}`,
+      {
+        signal: controller.signal,
+      },
+    )
       .then((data) => {
         if (stale) return;
         setMeta(data);
@@ -259,7 +276,7 @@ export default function FamilyApp({
     setGraphBusy(true);
     setError('');
     api<GraphResult>(
-      `/api/family?focus=${focus.id}&ref=${reference.id}&mode=${mode}&depth=${depth}&branch=${encodeURIComponent(branchId)}&path=${path.join(',')}`,
+      `/api/family?focus=${encodeURIComponent(focus.id)}&ref=${encodeURIComponent(reference.id)}&mode=${mode}&depth=${depth}&branch=${encodeURIComponent(branchId)}${path.map((id) => `&p=${encodeURIComponent(id)}`).join('')}`,
       { signal: controller.signal },
     )
       .then((g) => {
@@ -299,9 +316,12 @@ export default function FamilyApp({
     setProfile(null);
     setProfileBusy(true);
     setProfileError('');
-    api<Profile>(`/api/family?kind=profile&id=${selected}&ref=${reference.id}`, {
-      signal: controller.signal,
-    })
+    api<Profile>(
+      `/api/family?kind=profile&id=${encodeURIComponent(selected)}&ref=${encodeURIComponent(reference.id)}`,
+      {
+        signal: controller.signal,
+      },
+    )
       .then((p) => {
         if (!stale) {
           setProfile(p);
@@ -398,8 +418,13 @@ export default function FamilyApp({
         body: JSON.stringify({ action: 'archive', id: person.id }),
       });
       setSelected(null);
-      if (reference.id === person.id) setReference(initialPerson);
-      if (focus.id === person.id) setFocus(initialPerson);
+      // Fall back to this family's starting member; the demo default may not exist.
+      const fallback =
+        meta?.startingPerson && meta.startingPerson.id !== person.id
+          ? meta.startingPerson
+          : initialPerson;
+      if (reference.id === person.id) setReference(fallback);
+      if (focus.id === person.id) setFocus(fallback);
       refresh();
       notify(t('Anggota diarsipkan.'));
     } catch (e) {
@@ -612,7 +637,7 @@ export default function FamilyApp({
                 className="mobile-toolbar-toggle"
                 aria-expanded={!mobileToolbarHidden}
                 aria-controls="graph-menu-bar"
-                onClick={() => setMobileToolbarHidden((hidden) => !hidden)}
+                onClick={toggleMobileToolbar}
               >
                 <Settings2 size={18} aria-hidden="true" />
                 {t(mobileToolbarHidden ? 'Tampilkan menu silsilah' : 'Sembunyikan menu silsilah')}
@@ -762,7 +787,7 @@ export default function FamilyApp({
                 onLink={
                   role === 'admin'
                     ? (a, b) => {
-                        api<Profile>(`/api/family?kind=profile&id=${a}`)
+                        api<Profile>(`/api/family?kind=profile&id=${encodeURIComponent(a)}`)
                           .then((r) => {
                             setLinkTarget(graph.people.find((p) => p.id === b));
                             setLink(r.person);
@@ -1434,20 +1459,28 @@ function Relations({
         behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
       });
   }, [result]);
+  // Changing either member invalidates a lookup that is still in flight.
+  const request = useRef(0);
   async function calculate() {
     if (!a || !b) return;
+    const current = ++request.current;
     setBusy(true);
     setError('');
     setResult(null);
     try {
-      setResult(await api<RelationResult>(`/api/family?kind=relation&a=${a.id}&b=${b.id}`));
+      const found = await api<RelationResult>(
+        `/api/family?kind=relation&a=${encodeURIComponent(a.id)}&b=${encodeURIComponent(b.id)}`,
+      );
+      if (current === request.current) setResult(found);
     } catch (e) {
-      setError((e as Error).message);
+      if (current === request.current) setError((e as Error).message);
     }
-    setBusy(false);
+    if (current === request.current) setBusy(false);
   }
   const relationName = result ? namedRelationshipLabel(result.label) : null;
   const choose = (which: 'a' | 'b', p: Summary) => {
+    request.current++;
+    setBusy(false);
     (which === 'a' ? setA : setB)(p);
     setResult(null);
   };
@@ -1465,6 +1498,8 @@ function Relations({
           className="swap-button"
           aria-label={t('Tukar kedua anggota')}
           onClick={() => {
+            request.current++;
+            setBusy(false);
             setA(b);
             setB(a);
             setResult(null);
@@ -2117,7 +2152,7 @@ function LinkEditor({
     [error, setError] = useState(''),
     [dirty, setDirty] = useState(false);
   const load = () =>
-    api<Profile>(`/api/family?kind=profile&id=${person.id}`)
+    api<Profile>(`/api/family?kind=profile&id=${encodeURIComponent(person.id)}`)
       .then(setProfile)
       .catch((e) => setError(e.message));
   useEffect(() => {

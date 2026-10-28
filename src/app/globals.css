@@ -5578,3 +5578,88 @@ textarea::placeholder {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
+/* Compact phone toolbar: keep the tree itself as the main area of the screen. */
+@media (max-width: 760px) {
+  .graph-workspace .tree-toolbar {
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .graph-workspace .tree-toolbar .segmented {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .graph-workspace .tree-toolbar .segmented button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 4px 2px;
+    font-size: 12.5px;
+    line-height: 1.15;
+    white-space: normal;
+  }
+  .graph-workspace .tree-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    margin-left: 0;
+  }
+  .graph-workspace .tree-options > * {
+    width: 100%;
+    min-width: 0;
+  }
+  .graph-workspace .tree-options .branch-select {
+    grid-column: auto;
+  }
+  .graph-workspace .tree-options .connection-toggle {
+    min-height: 48px;
+    padding: 4px 8px;
+    font-size: 13px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+  .graph-workspace .tree-info {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+  }
+  .graph-workspace .tree-info > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .graph-workspace .tree-info .text-button {
+    flex-shrink: 0;
+  }
+}
+/* Keep the desktop tree toolbar on one row at common laptop widths. */
+@media (min-width: 1101px) {
+  .graph-workspace .depth-select,
+  .graph-workspace .reference-select {
+    width: 160px;
+  }
+  .graph-workspace .tree-toolbar .segmented button {
+    padding-inline: 12px;
+  }
+  .graph-workspace .tree-options .connection-toggle {
+    padding-inline: 14px;
+  }
+}
+/* Workspace selects drop their padding; keep the value clear of the arrow. */
+.graph-workspace .depth-select select {
+  padding-right: 20px;
+  text-overflow: ellipsis;
+}
+.graph-workspace .depth-select [data-slot='native-select-icon'] {
+  right: 0;
+}
+/* The light green scrim disappears on the dark theme; dim the page visibly. */
+:root[data-theme='dark'] .sidebar-overlay {
+  background: rgb(0 0 0 / 0.55);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] .sidebar-overlay {
+    background: rgb(0 0 0 / 0.55);
+  }
+}

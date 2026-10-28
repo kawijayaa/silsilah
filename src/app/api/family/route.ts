@@ -156,7 +156,9 @@ export const GET = withRequestData(async (req: NextRequest) => {
       ref = q.get('ref') || 'siti',
       depth = Math.max(1, Math.min(6, Number(q.get('depth')) || 2)),
       mode = q.get('mode') || 'all';
-    const extra = (q.get('path') || '').split(',').slice(0, 100);
+    // One `p` parameter per member keeps IDs containing commas intact; the
+    // comma-separated `path` form remains for older clients.
+    const extra = (q.has('p') ? q.getAll('p') : (q.get('path') || '').split(',')).slice(0, 100);
     const branch = q.get('branch');
     if (branch && !(f.branches || []).some((item) => item.id === branch))
       throw new HttpError(404, 'Cabang keluarga tidak ditemukan.');

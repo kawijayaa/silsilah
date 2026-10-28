@@ -38,6 +38,8 @@ export default function PhotoStorageManager({ onRefresh }: { onRefresh: () => vo
       let remaining = status?.remaining || 0;
       while (remaining && !stopped.current) {
         const result = await api<Status>('/api/photos/migrate', { method: 'POST', body: '{}' });
+        // A batch that changes nothing (e.g. concurrent edits) must not spin forever.
+        if (result.remaining >= remaining) stopped.current = true;
         remaining = result.remaining;
         if (mounted.current) setStatus({ enabled: true, remaining });
       }

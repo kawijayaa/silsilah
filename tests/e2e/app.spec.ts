@@ -865,3 +865,50 @@ test('member age, death year and larger photos display in both languages', async
     },
   });
 });
+
+test('member IDs with URL and list separators load in profiles and relationship paths', async ({
+  page,
+}) => {
+  await login(page, true);
+  const headers = { Origin: 'http://127.0.0.1:3100' };
+  const backup = await (await page.request.get('/api/family?kind=export')).json();
+  const suffix = Date.now(),
+    personId = `a,b&c #${suffix} +x`;
+  const data = { people: [{ id: personId, name: `Pemisah Uji ${suffix}`, dob: '1950' }] };
+  const preview = await (
+    await page.request.post('/api/import', {
+      headers,
+      data: { action: 'preview', mode: 'merge', data },
+    })
+  ).json();
+  expect(
+    (
+      await page.request.post('/api/import', {
+        headers,
+        data: { action: 'apply', mode: 'merge', data, revision: preview.revision },
+      })
+    ).status(),
+  ).toBe(200);
+  try {
+    const id = encodeURIComponent(personId);
+    const profile = await page.request.get(`/api/family?kind=profile&id=${id}`);
+    expect((await profile.json()).person.id).toBe(personId);
+    // An unrelated member appears in a nearby view only through the traced path.
+    const graph = await (
+      await page.request.get(`/api/family?focus=siti&ref=siti&mode=nearby&depth=1&p=siti&p=${id}`)
+    ).json();
+    expect(graph.people.some((person: { id: string }) => person.id === personId)).toBe(true);
+  } finally {
+    const restorePreview = await (
+      await page.request.post('/api/import', {
+        headers,
+        data: { action: 'preview', mode: 'replace', data: backup },
+      })
+    ).json();
+    const restore = await page.request.post('/api/import', {
+      headers,
+      data: { action: 'apply', mode: 'replace', data: backup, revision: restorePreview.revision },
+    });
+    expect(restore.status()).toBe(200);
+  }
+});
