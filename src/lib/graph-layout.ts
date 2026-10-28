@@ -1,5 +1,5 @@
 import {
-  connectionLanes,
+  routedLanes,
   routingConnections,
   CONNECTION_LANE_GAP,
   CONNECTION_MARGIN,
@@ -736,10 +736,11 @@ export function layoutFullTree(
   }
   // Reserve readable lanes instead of squeezing every relationship into a fixed gap.
   const routingGraph = { parents: routingParents, partners: graph.partners };
-  const lanes = connectionLanes(
+  const lanes = routedLanes(
     { ...routingGraph, parents: routingConnections(routingGraph, positions) },
     positions,
     CARD_WIDTH,
+    CARD_HEIGHT,
   );
   const vertical = new Map<number, number>();
   let top = 0;

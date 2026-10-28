@@ -1,7 +1,14 @@
 import { expect, test } from 'vitest';
-import { CARD_HEIGHT, ROW_GAP } from '../src/lib/graph-layout';
+import { CARD_HEIGHT, CARD_WIDTH, ROW_GAP, layoutFullTree } from '../src/lib/graph-layout';
 import { parentRoutes } from '../src/lib/parent-routes';
-import { connectionLanes, lateralLanes, routingConnections } from '../src/lib/graph-lanes';
+import {
+  connectionLanes,
+  lateralLanes,
+  routedLanes,
+  routingConnections,
+} from '../src/lib/graph-lanes';
+import { demoFamily } from '../src/lib/demo-family';
+import { summary } from '../src/lib/types';
 
 test('overlapping ancestry branches use separate routes while co-parents share a route', () => {
   const parents = [
@@ -133,4 +140,37 @@ test('care links can route above their row or around intervening generations wit
     child: 'upper',
     type: 'guardian',
   });
+});
+
+test('detoured arrivals never share a bus segment with an unrelated family', () => {
+  const family = demoFamily();
+  const graph = {
+    people: family.people
+      .filter((person) => !person.archived)
+      .map((person) => ({ ...summary(person), generation: '', level: null, levels: [] })),
+    parents: family.parents,
+    partners: family.partners,
+  };
+  // These references previously routed a detour's arrival along another family's bus.
+  for (const reference of ['budi', 'rizky', 'naufal', 'demo-founder-0-a']) {
+    const positions = layoutFullTree(graph, graph.parents, reference);
+    const routes = parentRoutes(graph, positions);
+    const routing = { ...graph, parents: routingConnections(graph, positions) };
+    const { familyIds } = routedLanes(routing, positions, CARD_WIDTH, CARD_HEIGHT);
+    const edges = new Map(routing.parents.map((edge) => [edge.id, edge]));
+    const segments = [...routes].map(([id, route]) => {
+      const edge = edges.get(id)!;
+      const from = route.detourX ?? positions.get(edge.parent)!.x + CARD_WIDTH / 2;
+      const to = positions.get(edge.child)!.x + CARD_WIDTH / 2;
+      return { id, y: route.centerY, left: Math.min(from, to), right: Math.max(from, to) };
+    });
+    expect(segments.some((segment) => routes.get(segment.id)!.detourX !== undefined)).toBe(true);
+    for (const a of segments)
+      for (const b of segments)
+        if (familyIds.get(a.id) !== familyIds.get(b.id) && a.y === b.y)
+          expect(
+            a.left >= b.right - 1 || b.left >= a.right - 1,
+            `${reference}: ${a.id} and ${b.id}`,
+          ).toBe(true);
+  }
 });

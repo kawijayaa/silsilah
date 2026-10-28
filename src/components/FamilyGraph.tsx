@@ -403,7 +403,11 @@ function Graph({
     setLayoutError('');
     // Geometry depends on family data and reference, not connection visibility. Reserve all
     // routing lanes once so showing a connection never rebuilds/moves the tree.
-    const layout = Promise.resolve(layoutFullTree(graph, graph.parents, reference));
+    // Run inside the promise so a layout exception reaches the error state
+    // below instead of escaping the effect and leaving the spinner up.
+    const layout = new Promise<Map<string, Point>>((resolve) =>
+      resolve(layoutFullTree(graph, graph.parents, reference)),
+    );
     layout
       .then((rawPositions: Map<string, Point>) => {
         const positions = rawPositions;
@@ -516,11 +520,17 @@ function Graph({
           return;
         }
       }
+      // On phones the zoom/pan bar covers the lower canvas: lift the card above it.
+      const controlsOffset = canvasWidth <= 760 ? 40 : 0;
       if (node)
-        flow.setCenter(node.position.x + CARD_WIDTH / 2, node.position.y + CARD_HEIGHT / 2, {
-          zoom: 1,
-          duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250,
-        });
+        flow.setCenter(
+          node.position.x + CARD_WIDTH / 2,
+          node.position.y + CARD_HEIGHT / 2 + controlsOffset,
+          {
+            zoom: 1,
+            duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250,
+          },
+        );
     });
     return () => cancelAnimationFrame(frame);
   }, [

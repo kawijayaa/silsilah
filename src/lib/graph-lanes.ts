@@ -96,6 +96,7 @@ export function connectionLanes(
   graph: Pick<GraphResult, 'parents'> & Partial<Pick<GraphResult, 'partners'>>,
   positions: Map<string, Point>,
   cardWidth: number,
+  detours = new Map<string, number>(),
 ) {
   const rows = [...new Set([...positions.values()].map((point) => point.y))].sort((a, b) => a - b);
   const rowIndex = new Map(rows.map((y, index) => [y, index]));
@@ -121,8 +122,16 @@ export function connectionLanes(
       row: target.y,
     };
     family.edges.push(edge.id);
-    family.left = Math.min(family.left, source.x + cardWidth / 2, target.x + cardWidth / 2);
-    family.right = Math.max(family.right, source.x + cardWidth / 2, target.x + cardWidth / 2);
+    // A detoured link arrives along its bus from the detour column, so that
+    // column belongs to the family's lane extent as well.
+    const detour = detours.get(edge.id) ?? target.x + cardWidth / 2;
+    family.left = Math.min(family.left, source.x + cardWidth / 2, target.x + cardWidth / 2, detour);
+    family.right = Math.max(
+      family.right,
+      source.x + cardWidth / 2,
+      target.x + cardWidth / 2,
+      detour,
+    );
     families.set(id, family);
     if (rowIndex.get(target.y)! > rowIndex.get(source.y)! + 1) {
       const ids = departures.get(source.y) || new Set<string>();
@@ -172,4 +181,121 @@ export function connectionLanes(
         (partnerships.laneCounts.get(rows[i]) || 0),
     );
   return { edges: result, familyIds, gapLaneCounts, rows, rowIndex, partnerships };
+}
+
+/** Vertical trunks for links spanning several rows. A trunk that would pass
+ * through an intermediate card moves into the nearest free gap. */
+export function parentDetours(
+  graph: Pick<GraphResult, 'parents'>,
+  positions: Map<string, Point>,
+  lanes: ReturnType<typeof connectionLanes>,
+  cardWidth: number,
+  cardHeight: number,
+) {
+  const result = new Map<string, number>();
+  const edges = new Map(graph.parents.map((edge) => [edge.id, edge]));
+  const obstacleCache = new Map<string, [number, number][]>();
+  const detourColumns: { x: number; owner: string; top: number; bottom: number }[] = [];
+  // Earlier trunks claim columns first, so plan them in geometric order rather
+  // than record order; reordering records must not move cards or lanes.
+  const order = [...lanes.edges.keys()]
+    .map((id) => {
+      const edge = edges.get(id)!;
+      return { id, source: positions.get(edge.parent)!, target: positions.get(edge.child)! };
+    })
+    .sort(
+      (a, b) =>
+        a.target.y - b.target.y ||
+        a.source.y - b.source.y ||
+        a.source.x - b.source.x ||
+        a.target.x - b.target.x ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+  for (const { id } of order) {
+    const familyId = lanes.familyIds.get(id)!;
+    const edge = edges.get(id)!,
+      source = positions.get(edge.parent)!,
+      target = positions.get(edge.child)!;
+    if (lanes.rowIndex.get(target.y)! <= lanes.rowIndex.get(source.y)! + 1) continue;
+    const key = `${source.y}:${target.y}`;
+    let blocked = obstacleCache.get(key);
+    if (!blocked) {
+      const intervals = [...positions.values()]
+        .filter((point) => point.y > source.y && point.y < target.y)
+        .map((point) => [point.x - 8, point.x + cardWidth + 8] as [number, number])
+        .sort((a, b) => a[0] - b[0]);
+      blocked = [];
+      for (const interval of intervals) {
+        const previous = blocked.at(-1);
+        if (previous && previous[1] >= interval[0])
+          previous[1] = Math.max(previous[1], interval[1]);
+        else blocked.push([...interval]);
+      }
+      obstacleCache.set(key, blocked);
+    }
+    const sx = source.x + cardWidth / 2,
+      tx = target.x + cardWidth / 2;
+    const free = (x: number) => !blocked!.some(([left, right]) => x >= left && x <= right);
+    if (free(sx)) continue;
+    const distance = (a: number, b: number) =>
+      Math.abs(a - sx) + Math.abs(a - tx) - Math.abs(b - sx) - Math.abs(b - tx) ||
+      Math.abs(a - sx) - Math.abs(b - sx) ||
+      a - b;
+    let detourX = [tx, ...blocked.flatMap(([left, right]) => [left - 4, right + 4])]
+      .filter(free)
+      .sort(distance)[0];
+    const available = (x: number) =>
+      !detourColumns.some(
+        (column) =>
+          column.owner !== familyId &&
+          Math.abs(column.x - x) < 4 &&
+          column.top < target.y &&
+          column.bottom > source.y + cardHeight,
+      );
+    // Keep unrelated vertical trunks apart, even when they choose the same gap.
+    if (!available(detourX)) {
+      const candidates: number[] = [];
+      // Only occupied detour columns can force us away from a free boundary.
+      // Find its first available lane instead of allocating every possible
+      // lane for every obstacle and sorting hundreds of thousands of points.
+      for (const [left, right] of blocked)
+        for (const direction of [-1, 1]) {
+          const boundary = direction === -1 ? left : right;
+          for (let step = 1; step <= detourColumns.length * 2 + 1; step++) {
+            const x = boundary + direction * 4 * step;
+            if (free(x) && available(x)) {
+              candidates.push(x);
+              break;
+            }
+          }
+        }
+      detourX = candidates.sort(distance)[0] ?? detourX;
+    }
+    detourColumns.push({
+      x: detourX,
+      owner: familyId,
+      top: source.y + cardHeight,
+      bottom: target.y,
+    });
+    result.set(id, detourX);
+  }
+  return result;
+}
+
+/** Plan detours first, then lanes, so a detour's arrival segment never shares
+ * a bus lane with an unrelated family. */
+export function routedLanes(
+  graph: Pick<GraphResult, 'parents'> & Partial<Pick<GraphResult, 'partners'>>,
+  positions: Map<string, Point>,
+  cardWidth: number,
+  cardHeight: number,
+) {
+  const detours = parentDetours(
+    graph,
+    positions,
+    connectionLanes(graph, positions, cardWidth),
+    cardWidth,
+    cardHeight,
+  );
+  return { ...connectionLanes(graph, positions, cardWidth, detours), detours };
 }
