@@ -92,3 +92,29 @@ it('bcrypt does not silently truncate long or multibyte passwords', async () => 
   expect(await verifyPassword('a'.repeat(72) + 'extra', hash)).toBe(false);
   await expect(passwordHash('é'.repeat(37))).rejects.toThrow('terlalu panjang');
 });
+
+it('request bodies stop being read once they exceed the route limit', async () => {
+  const { body } = await import('../src/lib/http');
+  let pulled = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      pulled++;
+      controller.enqueue(new TextEncoder().encode('x'.repeat(1024)));
+    },
+  });
+  const request = new NextRequest('http://localhost/api/auth', {
+    method: 'POST',
+    body: stream,
+    duplex: 'half',
+  });
+  await expect(body(request, 3000)).rejects.toMatchObject({ status: 413 });
+  expect(pulled).toBeLessThan(10);
+  const declared = new NextRequest('http://localhost/api/auth', {
+    method: 'POST',
+    body: '{}',
+    headers: { 'content-length': '999999' },
+  });
+  await expect(body(declared, 3000)).rejects.toMatchObject({ status: 413 });
+  const ok = new NextRequest('http://localhost/api/auth', { method: 'POST', body: '{"a":"é"}' });
+  await expect(body(ok, 3000)).resolves.toEqual({ a: 'é' });
+});

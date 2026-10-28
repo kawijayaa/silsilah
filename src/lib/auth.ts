@@ -19,6 +19,11 @@ export function isDemo() {
     (!process.env.VERCEL && process.env.DEMO_MODE !== 'false' && !process.env.SESSION_SECRET)
   );
 }
+const DEMO_PASSWORDS = ['keluarga123', 'admin12345'];
+/** Production cookies are always Secure: TLS often terminates before the app. */
+export function secureCookie(request: NextRequest) {
+  return process.env.NODE_ENV === 'production' || request.nextUrl.protocol === 'https:';
+}
 export function config() {
   const demo = isDemo();
   const secret =
@@ -35,7 +40,13 @@ export function config() {
     !!viewer !== !!viewerPassword ||
     Buffer.byteLength(adminPassword, 'utf8') > 72 ||
     Buffer.byteLength(viewerPassword, 'utf8') > 72 ||
-    (process.env.NODE_ENV === 'production' && adminPassword.length < 10)
+    (process.env.NODE_ENV === 'production' &&
+      // The shared family password unlocks every profile and photo: hold it to
+      // the admin minimum and never accept the published demo credentials.
+      (adminPassword.length < 10 ||
+        (!!viewerPassword && viewerPassword.length < 10) ||
+        DEMO_PASSWORDS.includes(adminPassword) ||
+        DEMO_PASSWORDS.includes(viewerPassword)))
   )
     throw new Error(
       'Konfigurasi akses belum lengkap. Pengelola perlu mengisi variabel lingkungan.',

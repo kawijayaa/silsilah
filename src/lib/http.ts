@@ -22,8 +22,26 @@ export function originCheck(request: NextRequest) {
   if (!sameOrigin(request)) throw new HttpError(403, 'Permintaan tidak diizinkan.');
 }
 export async function body(request: NextRequest, max = 1200000) {
-  const text = await request.text();
-  if (Buffer.byteLength(text) > max) throw new HttpError(413, 'Ukuran data terlalu besar.');
+  // Stop reading at the limit: buffering first would let unauthenticated
+  // requests (e.g. login) hold arbitrarily large bodies in memory.
+  const tooLarge = () => new HttpError(413, 'Ukuran data terlalu besar.');
+  if (Number(request.headers.get('content-length')) > max) throw tooLarge();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (request.body) {
+    const reader = request.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        await reader.cancel().catch(() => {});
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+  }
+  const text = Buffer.concat(chunks).toString('utf8');
   try {
     return JSON.parse(text);
   } catch {

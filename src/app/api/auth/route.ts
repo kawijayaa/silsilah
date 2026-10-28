@@ -14,6 +14,7 @@ import {
   passwordHash,
   isBcryptHash,
   environmentPasswordHash,
+  secureCookie,
 } from '@/lib/auth';
 import { body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { mutateFamily, readFamily, writable } from '@/lib/store';
@@ -104,7 +105,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
       });
     res.cookies.set(COOKIE, signSession(s), {
       httpOnly: true,
-      secure: req.nextUrl.protocol === 'https:',
+      secure: secureCookie(req),
       sameSite: 'lax',
       path: '/',
       ...(b.remember ? { maxAge: 30 * 86400 } : {}),
@@ -168,7 +169,7 @@ export const PATCH = withRequestData(async (req: NextRequest) => {
     const res = json({ ok: true });
     res.cookies.set(COOKIE, signSession({ ...session, personId: input.personId }), {
       httpOnly: true,
-      secure: req.nextUrl.protocol === 'https:',
+      secure: secureCookie(req),
       sameSite: 'lax',
       path: '/',
       ...(session.remember

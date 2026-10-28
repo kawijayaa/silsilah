@@ -28,6 +28,12 @@ edge-set client IP header; unavailable counters fail closed. **Apply
 live database or deployment. The original findings below describe the audited
 baseline, not the prepared implementation.
 
+Follow-up remediation (2026-10-29): production now rejects a shared family password
+shorter than 10 characters and refuses the published demo credentials for either
+role (finding 2). Production session cookies always set `Secure`, independent of the
+upstream protocol (finding 3). Existing deployments with a weak `FAMILY_PASSWORD`
+must set a stronger one before upgrading, or the server will refuse to start.
+
 Tests use synthetic records, an isolated data directory, and test credentials.
 No live deployment, actual family records, environment secrets, or live Supabase
 permissions were accessed. Application behavior in browser tests uses the existing
