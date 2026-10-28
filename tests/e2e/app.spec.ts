@@ -675,8 +675,12 @@ test('family requests profile edits and admin reviews without premature changes'
   const unchanged = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
   expect(unchanged.person.occupation).toBe('Pekerjaan usulan');
   await page.reload();
+  // The member is also told about the review, with its reason.
+  await expect(page.locator('.review-notice')).toContainText('Mohon lengkapi pekerjaan.');
   await find(page, 'Siti Nurhaliza');
-  await expect(page.getByText('Mohon lengkapi pekerjaan.', { exact: false })).toBeVisible();
+  await expect(
+    page.locator('.profile-panel').getByText('Mohon lengkapi pekerjaan.', { exact: false }),
+  ).toBeVisible();
   await user.close();
   await manager.close();
 });

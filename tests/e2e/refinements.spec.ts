@@ -128,6 +128,8 @@ test('collapsed navigation retains branding, settings alone is active, roles tra
   await page.getByRole('button', { name: 'Show navigation', exact: true }).click();
   await expect(page.locator('.app-shell:visible .sidebar')).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
+  // Phones start with the tree menu collapsed.
+  await page.getByRole('button', { name: /^Show tree menu/ }).click();
   const mobileDepth = await page.locator('.depth-select:not(.branch-select)').boundingBox();
   const mobileReference = await page.locator('.reference-select').boundingBox();
   expect(mobileDepth!.width).toBeCloseTo(mobileReference!.width, 0);

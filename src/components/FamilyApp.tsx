@@ -69,6 +69,7 @@ import type {
   Partnership,
 } from '@/lib/types';
 import { summary } from '@/lib/types';
+import { explainPath, stepTerm } from '@/lib/relation-explain';
 import ImportPanel from './ImportPanel';
 import AccountManager from './AccountManager';
 import DateField from './DateField';
@@ -132,6 +133,8 @@ export default function FamilyApp({
   demo,
   defaultPerson,
   initialTarget,
+  initialReference,
+  initialView,
   initialMeta,
   initialPage = 'tree',
   requestId,
@@ -146,6 +149,8 @@ export default function FamilyApp({
   demo: boolean;
   defaultPerson?: Summary;
   initialTarget?: Summary;
+  initialReference?: Summary;
+  initialView?: { mode?: string; depth?: number; branch?: string };
 }) {
   const { t, locale } = usePreferences();
 
@@ -173,9 +178,9 @@ export default function FamilyApp({
     [graph, setGraph] = useState<GraphResult | null>(null),
     [graphBusy, setGraphBusy] = useState(false),
     [error, setError] = useState(''),
-    [toast, setToast] = useState('');
+    [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const [reference, setReference] = useState<Summary>(
-      defaultPerson || initialMeta?.startingPerson || initialPerson,
+      initialReference || defaultPerson || initialMeta?.startingPerson || initialPerson,
     ),
     [focus, setFocus] = useState<Summary>(
       initialTarget || defaultPerson || initialMeta?.startingPerson || initialPerson,
@@ -185,26 +190,36 @@ export default function FamilyApp({
     [profileBusy, setProfileBusy] = useState(false),
     [profileError, setProfileError] = useState('');
   const [linkTarget, setLinkTarget] = useState<Summary | undefined>();
-  const [branchId, setBranchId] = useState('');
-  const [mode, setMode] = useState('all'),
-    [depth, setDepth] = useState(0),
+  const [branchId, setBranchId] = useState(initialView?.branch || '');
+  const [mode, setMode] = useState(
+      initialView?.mode && initialView.mode !== 'all'
+        ? initialView.mode
+        : initialView?.depth
+          ? 'nearby'
+          : 'all',
+    ),
+    [depth, setDepth] = useState(
+      initialView?.mode && initialView.mode !== 'all' ? initialView.depth || 2 : 0,
+    ),
     [centerRequest, setCenterRequest] = useState(0),
     [path, setPath] = useState<string[]>([]),
     [revision, setRevision] = useState(0),
     [refPicker, setRefPicker] = useState(false),
     [help, setHelp] = useState(false),
     [edit, setEdit] = useState<Person | null | undefined>(undefined),
+    [quickAdd, setQuickAdd] = useState<QuickAdd | undefined>(),
     [link, setLink] = useState<Person | null>(null),
     [menu, setMenu] = useState(false),
     [settings, setSettings] = useState(false),
     [sidebarHidden, setSidebarHidden] = useState(false);
   const [mobileNavigation, setMobileNavigation] = useState(false);
-  const [mobileToolbarHidden, setMobileToolbarHidden] = useState(false);
-  // Remember a collapsed phone toolbar per device; storage can be unavailable.
+  // Phones start with the tree menu collapsed so the tree gets the screen; the
+  // choice is remembered per device (storage can be unavailable).
+  const [mobileToolbarHidden, setMobileToolbarHidden] = useState(true);
   useEffect(() => {
     try {
-      if (localStorage.getItem('silsilah_mobile_toolbar') === 'hidden')
-        setMobileToolbarHidden(true);
+      if (localStorage.getItem('silsilah_mobile_toolbar') === 'shown')
+        setMobileToolbarHidden(false);
     } catch {}
   }, []);
   const toggleMobileToolbar = () =>
@@ -224,15 +239,73 @@ export default function FamilyApp({
   const navigationHidden = mobileNavigation ? !menu : sidebarHidden;
   const [relationTool, setRelationTool] = useState<'pair' | 'group'>('pair');
   const [showAllConnections, setShowAllConnections] = useState(true);
-  const notify = useCallback((text: string) => {
-    setToast(text);
+  const notify = useCallback((text: string, undo?: () => void) => {
+    setToast({ text, undo });
   }, []);
   useEffect(() => {
     if (toast) {
-      const t = setTimeout(() => setToast(''), 5000);
+      // Leave an undoable action on screen a little longer.
+      const t = setTimeout(() => setToast(null), toast.undo ? 8000 : 5000);
       return () => clearTimeout(t);
     }
   }, [toast]);
+  // Keep the visible tree view in the URL: Back undoes navigation and the link
+  // can be shared. The first render keeps the URL it was opened with.
+  const lastUrl = useRef<string | null>(null);
+  useEffect(() => {
+    if (initialPage === 'manage' || initialPage === 'requests') return;
+    const params = new URLSearchParams();
+    if (page === 'relations') params.set('tool', 'relations');
+    params.set('target', focus.id);
+    params.set('ref', reference.id);
+    if (mode !== 'all') params.set('mode', mode);
+    if (mode !== 'all' && depth) params.set('depth', String(depth));
+    if (branchId) params.set('branch', branchId);
+    const url = `/?${params}`;
+    // Effects can run twice for the same state (React StrictMode); only a real
+    // change of view becomes a history entry.
+    const first = lastUrl.current === null;
+    if (url === lastUrl.current) return;
+    lastUrl.current = url;
+    if (first || url === window.location.pathname + window.location.search) return;
+    window.history.pushState(null, '', url);
+  }, [page, focus.id, reference.id, mode, depth, branchId]);
+  useEffect(() => {
+    if (initialPage === 'manage' || initialPage === 'requests') return;
+    const restore = async () => {
+      const params = new URLSearchParams(window.location.search);
+      const refId = params.get('ref'),
+        targetId = params.get('target');
+      try {
+        const data =
+          refId || targetId
+            ? await api<Meta>(
+                `/api/family?kind=meta&ref=${encodeURIComponent(refId || '')}&focus=${encodeURIComponent(targetId || '')}`,
+              )
+            : null;
+        const nextMode = params.get('mode') || 'all';
+        const validMode = ['all', 'nearby', 'ancestors', 'descendants'].includes(nextMode)
+          ? nextMode
+          : 'all';
+        const nextDepth = Math.max(0, Math.min(6, Number(params.get('depth')) || 0));
+        // Apply together so the URL effect sees the restored state, not a new step.
+        if (data?.referencePerson) setReference(data.referencePerson);
+        if (data?.focusPerson) setFocus(data.focusPerson);
+        else if (data?.referencePerson) setFocus(data.referencePerson);
+        setMode(validMode);
+        setDepth(validMode === 'all' ? 0 : nextDepth || 2);
+        setBranchId(params.get('branch') || '');
+        setPage(params.get('tool') === 'relations' ? 'relations' : 'tree');
+        setSelected(null);
+        setPath([]);
+        setCenterRequest((n) => n + 1);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    };
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, []);
   useEffect(() => {
     if (revision === 0 && initialMeta) return;
     let stale = false;
@@ -342,6 +415,49 @@ export default function FamilyApp({
   const refresh = () => {
     setRevision((r) => r + 1);
   };
+  // Members learn when an admin has reviewed one of their profile requests.
+  type ReviewedRequest = {
+    id: string;
+    personId: string;
+    personName: string;
+    status: 'pending' | 'approved' | 'rejected';
+    reviewedAt?: string;
+    rejectionReason?: string;
+  };
+  const [reviewed, setReviewed] = useState<ReviewedRequest[]>([]);
+  const graphLoaded = !!graph;
+  useEffect(() => {
+    // Not urgent: wait for the tree so this request never delays it.
+    if (role !== 'family' || !graphLoaded) return;
+    let stale = false;
+    api<{ requests: ReviewedRequest[] }>('/api/profile-requests?compact=1')
+      .then((result) => {
+        if (stale) return;
+        let seen = '';
+        try {
+          seen = localStorage.getItem('silsilah_reviews_seen') || '';
+        } catch {}
+        // First visit on this device: only recent outcomes are news.
+        const since = seen || new Date(Date.now() - 30 * 86400000).toISOString();
+        setReviewed(
+          result.requests.filter(
+            (request) =>
+              request.status !== 'pending' && !!request.reviewedAt && request.reviewedAt > since,
+          ),
+        );
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [role, revision, graphLoaded]);
+  const dismissReviewed = () => {
+    const latest = reviewed.reduce((max, r) => (r.reviewedAt! > max ? r.reviewedAt! : max), '');
+    try {
+      if (latest) localStorage.setItem('silsilah_reviews_seen', latest);
+    } catch {}
+    setReviewed([]);
+  };
   const navigate = async (next: Page) => {
     setSettings(false);
     const destination =
@@ -426,7 +542,19 @@ export default function FamilyApp({
       if (reference.id === person.id) setReference(fallback);
       if (focus.id === person.id) setFocus(fallback);
       refresh();
-      notify(t('Anggota diarsipkan.'));
+      notify(t('Anggota diarsipkan.'), async () => {
+        try {
+          await api('/api/people', {
+            method: 'POST',
+            body: JSON.stringify({ action: 'restore', id: person.id }),
+          });
+          refresh();
+          setSelected(person.id);
+          notify(t('Anggota dipulihkan.'));
+        } catch (e) {
+          setError((e as Error).message);
+        }
+      });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -621,6 +749,42 @@ export default function FamilyApp({
             </Button>
           )}
         </header>
+        {!!reviewed.length && (
+          <div className="review-notice" role="status">
+            <ClipboardList size={19} aria-hidden="true" />
+            <div>
+              {reviewed.map((request) => (
+                <p key={request.id}>
+                  {request.status === 'approved'
+                    ? t(`Perubahan profil ${request.personName} disetujui.`)
+                    : t(`Perubahan profil ${request.personName} ditolak.`)}
+                  {request.status === 'rejected' && request.rejectionReason && (
+                    <small>
+                      {t('Alasan:')} {request.rejectionReason}
+                    </small>
+                  )}
+                </p>
+              ))}
+            </div>
+            <span className="review-notice-actions">
+              {reviewed.length === 1 && (
+                <Button
+                  variant="ghost"
+                  className="text-button"
+                  onClick={() => {
+                    setSelected(reviewed[0].personId);
+                    dismissReviewed();
+                  }}
+                >
+                  {t('Lihat profil')}
+                </Button>
+              )}
+              <Button variant="ghost" className="text-button" onClick={dismissReviewed}>
+                {t('Tutup')}
+              </Button>
+            </span>
+          </div>
+        )}
         {error && (
           <div className="page-error" role="alert">
             {error}
@@ -640,7 +804,34 @@ export default function FamilyApp({
                 onClick={toggleMobileToolbar}
               >
                 <Settings2 size={18} aria-hidden="true" />
-                {t(mobileToolbarHidden ? 'Tampilkan menu silsilah' : 'Sembunyikan menu silsilah')}
+                <span className="mobile-toolbar-label">
+                  {t(mobileToolbarHidden ? 'Tampilkan menu silsilah' : 'Sembunyikan menu silsilah')}
+                  {mobileToolbarHidden && (
+                    <small>
+                      {[
+                        t(
+                          mode === 'nearby'
+                            ? 'Keluarga dekat'
+                            : mode === 'ancestors'
+                              ? 'Leluhur'
+                              : mode === 'descendants'
+                                ? 'Keturunan'
+                                : 'Semua anggota',
+                        ),
+                        mode !== 'all' && depth ? t(`${depth} generasi`) : '',
+                        branchId
+                          ? formatFamilyName(
+                              meta?.branches.find((branch) => branch.id === branchId)?.name || '',
+                              locale,
+                            )
+                          : '',
+                        `${t('Acuan')}: ${reference.nickname || reference.name}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </small>
+                  )}
+                </span>
                 <ChevronDown
                   size={18}
                   aria-hidden="true"
@@ -977,7 +1168,20 @@ export default function FamilyApp({
             {toast && (
               <div className="profile-feedback" role="status">
                 <Check size={18} aria-hidden="true" />
-                <span>{toast}</span>
+                <span>{toast.text}</span>
+                {toast.undo && (
+                  <Button
+                    variant="ghost"
+                    className="text-button toast-undo"
+                    onClick={() => {
+                      const undo = toast.undo!;
+                      setToast(null);
+                      undo();
+                    }}
+                  >
+                    {t('Urungkan')}
+                  </Button>
+                )}
               </div>
             )}
             {profileBusy ? (
@@ -1229,6 +1433,36 @@ export default function FamilyApp({
                         />
                       </section>
                     )}
+                  {role === 'admin' && (
+                    <details className="profile-history">
+                      <summary>{t('Riwayat perubahan')}</summary>
+                      <ProfileHistory person={profile.person.id} revision={meta?.revision} />
+                    </details>
+                  )}
+                  {role === 'admin' && meta?.writable && (
+                    <div className="quick-add-actions" aria-label={t('Tambah keluarga')}>
+                      {(
+                        [
+                          ['child', 'Tambah anak'],
+                          ['parent', 'Tambah orang tua'],
+                          ['partner', 'Tambah pasangan'],
+                        ] as const
+                      ).map(([as, label]) => (
+                        <Button
+                          key={as}
+                          variant="outline"
+                          className="button secondary"
+                          onClick={() => {
+                            setQuickAdd({ as, of: summary(profile.person) });
+                            setEdit(null);
+                          }}
+                        >
+                          <Plus size={16} />
+                          {t(label)}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
                   {role === 'admin' && meta?.writable && (
                     <div className="admin-profile-actions">
                       <Button
@@ -1339,10 +1573,15 @@ export default function FamilyApp({
       {edit !== undefined && (
         <Editor
           person={edit}
+          quickAdd={edit ? undefined : quickAdd}
           requestMode={role === 'family'}
-          onClose={() => setEdit(undefined)}
+          onClose={() => {
+            setEdit(undefined);
+            setQuickAdd(undefined);
+          }}
           onSaved={(id) => {
             setEdit(undefined);
+            setQuickAdd(undefined);
             refresh();
             setSelected(id);
             notify(
@@ -1372,12 +1611,25 @@ export default function FamilyApp({
       {toast && !selected && (
         <div className="toast" role="status">
           <Check size={20} />
-          {toast}
+          {toast.text}
+          {toast.undo && (
+            <Button
+              variant="ghost"
+              className="text-button toast-undo"
+              onClick={() => {
+                const undo = toast.undo!;
+                setToast(null);
+                undo();
+              }}
+            >
+              {t('Urungkan')}
+            </Button>
+          )}
           <Button
             variant="ghost"
             className="small-icon"
             aria-label={t('Tutup pesan')}
-            onClick={() => setToast('')}
+            onClick={() => setToast(null)}
           >
             <X size={16} />
           </Button>
@@ -1559,12 +1811,24 @@ function Relations({
                     {i < result.people.length - 1 && (
                       <span className="path-step">
                         <ArrowRight size={15} />
-                        {t(result.steps[i])}
+                        {stepTerm(result.steps[i], result.people[i + 1].gender, locale)}
                       </span>
                     )}
                   </div>
                 ))}
               </div>
+              {result.people.length > 2 && (
+                <section className="path-explanation">
+                  <h3>{t('Cara membacanya')}</h3>
+                  <ol>
+                    {explainPath(result.people, result.steps, locale).map((line, i) => (
+                      <li key={i}>
+                        <strong>{line.subject}</strong> {line.link} <strong>{line.object}</strong>.
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              )}
               <Button variant="outline" className="button secondary" onClick={() => onPath(result)}>
                 <Network size={18} />
                 {t('Lihat jalur di silsilah')}
@@ -1590,18 +1854,38 @@ function Relations({
     </section>
   );
 }
+type QuickAdd = { as: 'child' | 'parent' | 'partner'; of: Summary };
+const quickAddTitles = {
+  child: 'Tambah anak untuk {0}',
+  parent: 'Tambah orang tua untuk {0}',
+  partner: 'Tambah pasangan untuk {0}',
+} as const;
+const comparableName = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('id-ID')
+    .replace(/\s+/g, ' ')
+    .trim();
 function Editor({
   requestMode = false,
   person,
+  quickAdd,
   onClose,
   onSaved,
 }: {
   requestMode?: boolean;
   person: Person | null;
+  quickAdd?: QuickAdd;
   onClose: () => void;
   onSaved: (id: string) => void;
 }) {
   const { t, locale } = usePreferences();
+  const form = useRef<HTMLFormElement>(null);
+  const [linkType, setLinkType] = useState('biological');
+  // Possible existing records for a new member; saving again confirms intent.
+  const [duplicates, setDuplicates] = useState<Summary[] | null>(null);
+  const duplicatesConfirmed = useRef(false);
 
   const [values, setValues] = useState({
       name: person?.name || '',
@@ -1633,6 +1917,10 @@ function Editor({
   useProgress(dirty || !!cropImage);
   const set = (key: string, value: unknown) => {
     setDirty(true);
+    if (key === 'name' || key === 'dob') {
+      duplicatesConfirmed.current = false;
+      setDuplicates(null);
+    }
     setValues((v) => ({ ...v, [key]: value }));
   };
   async function photo(file?: File) {
@@ -1689,6 +1977,22 @@ function Editor({
     setBusy(true);
     setError('');
     try {
+      if (!person && !requestMode && !duplicatesConfirmed.current && values.name.trim()) {
+        const year = values.dob.slice(0, 4);
+        const found = await api<{ people: Summary[] }>(
+          `/api/family?kind=search&q=${encodeURIComponent(values.name.trim())}`,
+        );
+        const matches = found.people.filter(
+          (candidate) =>
+            comparableName(candidate.name) === comparableName(values.name) &&
+            (!year || !candidate.dob || candidate.dob.slice(0, 4) === year),
+        );
+        if (matches.length) {
+          setDuplicates(matches);
+          setBusy(false);
+          return;
+        }
+      }
       const tags = (s: string) => [
         ...new Set(
           s
@@ -1702,6 +2006,9 @@ function Editor({
         body: JSON.stringify({
           action: requestMode ? 'submit' : 'save',
           id: person?.id,
+          ...(quickAdd && !person
+            ? { link: { as: quickAdd.as, of: quickAdd.of.id, type: linkType } }
+            : {}),
           person: {
             ...values,
             nicknames: [...new Set([...tags(nicknameText), values.nickname].filter(Boolean))],
@@ -1730,13 +2037,28 @@ function Editor({
           ? t('Ajukan perubahan profil')
           : person
             ? t('Edit profil anggota')
-            : t('Tambah anggota keluarga')
+            : quickAdd
+              ? t(quickAddTitles[quickAdd.as].replace('{0}', quickAdd.of.name))
+              : t('Tambah anggota keluarga')
       }
       onClose={onClose}
       wide
       busy={busy || photoBusy}
     >
-      <form className="editor-form" onChange={() => setDirty(true)} onSubmit={save}>
+      <form ref={form} className="editor-form" onChange={() => setDirty(true)} onSubmit={save}>
+        {quickAdd && !person && quickAdd.as !== 'partner' && (
+          <Field label={t('Jenis hubungan orang tua / anak')}>
+            <NativeSelect
+              aria-label={t('Jenis hubungan orang tua / anak')}
+              value={linkType}
+              onChange={(e) => setLinkType(e.target.value)}
+            >
+              <option value="biological">{t('Biologis')}</option>
+              <option value="adoptive">{t('Adopsi')}</option>
+              <option value="unspecified">{t('Belum dicatat')}</option>
+            </NativeSelect>
+          </Field>
+        )}
         {cropImage && (
           <ImageCropper
             image={cropImage}
@@ -2104,6 +2426,33 @@ function Editor({
             {error}
           </p>
         )}
+        {duplicates && (
+          <div className="duplicate-warning" role="alert">
+            <strong>{t('Mungkin sudah tercatat:')}</strong>
+            <ul>
+              {duplicates.map((candidate) => (
+                <li key={candidate.id}>
+                  {candidate.name}
+                  {candidate.dob ? ` (${candidate.dob.slice(0, 4)})` : ''}
+                  {candidate.residence ? ` · ${candidate.residence}` : ''}
+                </li>
+              ))}
+            </ul>
+            <Button
+              type="button"
+              variant="outline"
+              className="button secondary"
+              disabled={busy}
+              onClick={() => {
+                duplicatesConfirmed.current = true;
+                setDuplicates(null);
+                form.current?.requestSubmit();
+              }}
+            >
+              {t('Tetap simpan')}
+            </Button>
+          </div>
+        )}
         <div className="form-actions">
           <Button
             variant="outline"
@@ -2150,7 +2499,8 @@ function LinkEditor({
     [profile, setProfile] = useState<Profile | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [dirty, setDirty] = useState(false);
+    [dirty, setDirty] = useState(false),
+    [removed, setRemoved] = useState<{ name: string; body: Record<string, string> } | null>(null);
   const load = () =>
     api<Profile>(`/api/family?kind=profile&id=${encodeURIComponent(person.id)}`)
       .then(setProfile)
@@ -2183,12 +2533,43 @@ function LinkEditor({
   }
   async function remove(id: string) {
     if (!(await confirmAction(t('Hapus hubungan ini? Kedua orang tetap tersimpan.')))) return;
+    // Keep enough to recreate the link if the admin undoes the removal.
+    const parentLink = profile?.links.find((e) => e.id === id),
+      partner = profile?.partners.find((e) => e.id === id);
     setBusy(true);
+    setRemoved(null);
     try {
       await api('/api/people', {
         method: 'POST',
         body: JSON.stringify({ action: 'unlink', linkId: id }),
       });
+      if (parentLink)
+        setRemoved({
+          name: parentLink.person.name,
+          body: { from: parentLink.parent, to: parentLink.child, type: parentLink.type },
+        });
+      else if (partner)
+        setRemoved({
+          name: partner.person.name,
+          body: { from: partner.a, to: partner.b, type: partner.former ? 'former' : 'partner' },
+        });
+      onSaved();
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setBusy(false);
+  }
+  async function undoRemove() {
+    if (!removed) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api('/api/people', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'link', ...removed.body }),
+      });
+      setRemoved(null);
       onSaved();
       await load();
     } catch (e) {
@@ -2200,6 +2581,20 @@ function LinkEditor({
   return (
     <Modal title={t('Tambah hubungan')} onClose={onClose} busy={busy}>
       <div className="link-form">
+        {removed && (
+          <div className="profile-feedback" role="status">
+            <Check size={18} aria-hidden="true" />
+            <span>{t(`Hubungan dengan ${removed.name} dihapus.`)}</span>
+            <Button
+              variant="ghost"
+              className="text-button toast-undo"
+              disabled={busy}
+              onClick={undoRemove}
+            >
+              {t('Urungkan')}
+            </Button>
+          </div>
+        )}
         <div className="link-preview link-members">
           <strong>{person.name}</strong>
           <Link2 size={22} aria-hidden="true" />
@@ -2343,6 +2738,135 @@ function LinkEditor({
         </details>
       </div>
     </Modal>
+  );
+}
+/** Loads only once the collapsed section is opened. */
+function ProfileHistory({ person, revision }: { person: string; revision?: number }) {
+  const [open, setOpen] = useState(false);
+  const marker = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const details = marker.current?.closest('details');
+    if (!details) return;
+    const toggle = () => setOpen(details.open);
+    details.addEventListener('toggle', toggle);
+    return () => details.removeEventListener('toggle', toggle);
+  }, []);
+  return (
+    <div ref={marker}>{open && <AuditLog person={person} revision={revision} pageSize={10} />}</div>
+  );
+}
+type AuditEntry = { id: string; at: string; actor: string; action: string; person: string };
+/** Admin change history, optionally limited to one member. */
+function AuditLog({
+  person,
+  revision,
+  filter = false,
+  pageSize = 30,
+}: {
+  person?: string;
+  revision?: number;
+  filter?: boolean;
+  pageSize?: number;
+}) {
+  const { t, locale } = usePreferences();
+  const [query, setQuery] = useState(''),
+    [entries, setEntries] = useState<AuditEntry[]>([]),
+    [total, setTotal] = useState(0),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState(''),
+    [retry, setRetry] = useState(0);
+  const sequence = useRef(0);
+  const load = async (offset: number) => {
+    const current = ++sequence.current;
+    setLoading(true);
+    setError('');
+    try {
+      const params = new URLSearchParams({
+        kind: 'audit',
+        offset: String(offset),
+        limit: String(pageSize),
+      });
+      if (person) params.set('person', person);
+      if (query.trim()) params.set('q', query.trim());
+      const result = await api<{ entries: AuditEntry[]; total: number }>(`/api/family?${params}`);
+      if (current !== sequence.current) return;
+      setEntries((previous) => (offset ? [...previous, ...result.entries] : result.entries));
+      setTotal(result.total);
+    } catch (e) {
+      if (current === sequence.current) setError((e as Error).message);
+    } finally {
+      if (current === sequence.current) setLoading(false);
+    }
+  };
+  useEffect(() => {
+    const timer = setTimeout(() => load(0), query ? 250 : 0);
+    return () => clearTimeout(timer);
+  }, [person, revision, query, retry]);
+  return (
+    <div className="audit-log">
+      {filter && (
+        <Input
+          type="search"
+          value={query}
+          placeholder={t('Saring tindakan atau pengelola…')}
+          aria-label={t('Saring riwayat perubahan')}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      )}
+      {error ? (
+        <div>
+          <p className="error" role="alert">
+            {error}
+          </p>
+          <Button
+            variant="outline"
+            className="button secondary"
+            onClick={() => setRetry((n) => n + 1)}
+          >
+            {t('Coba lagi')}
+          </Button>
+        </div>
+      ) : loading && !entries.length ? (
+        <Loading text={t('Memuat data…')} />
+      ) : !entries.length ? (
+        <p>
+          {query
+            ? t('Tidak ada perubahan yang cocok.')
+            : person
+              ? t('Belum ada perubahan untuk anggota ini.')
+              : t('Belum ada perubahan. Cerita keluarga siap dilengkapi.')}
+        </p>
+      ) : (
+        <div className="audit-list">
+          {entries.map((a) => (
+            <div key={a.id}>
+              <span className="audit-dot" />
+              <span>
+                <strong>{t(a.action)}</strong>
+                <small>
+                  {a.actor} · {formatTimestamp(a.at, locale)} ·{' '}
+                  {new Date(a.at).toLocaleTimeString(locale === 'en' ? 'en-GB' : 'id-ID', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </small>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {entries.length < total && !error && (
+        <Button
+          variant="outline"
+          className="button secondary"
+          disabled={loading}
+          aria-busy={loading}
+          onClick={() => load(entries.length)}
+        >
+          {t(loading ? 'Memuat…' : 'Muat lebih banyak')}
+        </Button>
+      )}
+    </div>
   );
 }
 function Management({
@@ -2501,29 +3025,7 @@ function Management({
           <BookOpen size={21} />
           {t('Riwayat perubahan')}
         </h2>
-        {!meta ? (
-          <Loading text={t('Memuat data…')} />
-        ) : !meta.audit.length ? (
-          <p>{t('Belum ada perubahan. Cerita keluarga siap dilengkapi.')}</p>
-        ) : (
-          <div className="audit-list">
-            {meta.audit.map((a) => (
-              <div key={a.id}>
-                <span className="audit-dot" />
-                <span>
-                  <strong>{t(a.action)}</strong>
-                  <small>
-                    {a.actor} · {formatTimestamp(a.at, locale)} ·{' '}
-                    {new Date(a.at).toLocaleTimeString(locale === 'en' ? 'en-GB' : 'id-ID', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </small>
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
+        <AuditLog revision={meta?.revision} filter />
       </Card>
     </section>
   );

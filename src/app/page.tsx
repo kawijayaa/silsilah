@@ -9,7 +9,14 @@ export const dynamic = 'force-dynamic';
 export default async function Home({
   searchParams,
 }: {
-  searchParams: Promise<{ tool?: string; target?: string }>;
+  searchParams: Promise<{
+    tool?: string;
+    target?: string;
+    ref?: string;
+    mode?: string;
+    depth?: string;
+    branch?: string;
+  }>;
 }) {
   return withRequestData(async () => {
     const params = await searchParams;
@@ -19,6 +26,15 @@ export default async function Home({
     const family = await readFamily();
     const person = family.people.find((p) => p.id === session.personId && !p.archived);
     const target = family.people.find((p) => p.id === params.target && !p.archived);
+    // A shared link restores the whole view; invalid values fall back to defaults.
+    const linkedReference = family.people.find((p) => p.id === params.ref && !p.archived);
+    const mode = ['all', 'nearby', 'ancestors', 'descendants'].includes(params.mode || '')
+      ? params.mode
+      : undefined;
+    const depth = Number(params.depth);
+    const branch = (family.branches || []).some((item) => item.id === params.branch)
+      ? params.branch
+      : undefined;
     if (session.role === 'family' && !person) redirect('/masuk/siapa');
     return (
       <FamilyApp
@@ -31,6 +47,12 @@ export default async function Home({
               : 'tree'
         }
         initialTarget={target ? summary(target) : undefined}
+        initialReference={linkedReference ? summary(linkedReference) : undefined}
+        initialView={{
+          mode,
+          depth: Number.isInteger(depth) && depth >= 0 && depth <= 6 ? depth : undefined,
+          branch,
+        }}
         ownPersonId={session.personId}
         memberIds={session.memberIds}
         role={session.role}

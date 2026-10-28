@@ -36,7 +36,20 @@ import {
   CARD_HEIGHT,
   type Point,
 } from '@/lib/graph-layout';
-import { Plus, Minus, Maximize, ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react';
+import {
+  Plus,
+  Minus,
+  Maximize,
+  ArrowUp,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  Map as MapIcon,
+  ListTree,
+  ImageDown,
+  Printer,
+} from 'lucide-react';
+import { graphViewSvg, svgToPng } from './graph-export';
 import type { GraphResult, GraphPerson } from '@/lib/types';
 import { Avatar, GraphLoading } from './shared';
 import '@xyflow/react/dist/style.css';
@@ -121,6 +134,24 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
   );
 });
 const nodeTypes = { member: MemberCard };
+/** A per-device on/off preference; storage can be unavailable. */
+function useStoredFlag(key: string, initial: boolean) {
+  const [value, setValue] = useState(initial);
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(key);
+      if (stored === 'on' || stored === 'off') setValue(stored === 'on');
+    } catch {}
+  }, [key]);
+  const toggle = () =>
+    setValue((current) => {
+      try {
+        localStorage.setItem(key, current ? 'off' : 'on');
+      } catch {}
+      return !current;
+    });
+  return [value, toggle] as const;
+}
 function ParentEdge(props: EdgeProps) {
   const route = props.data?.route as
     { centerY: number; detourX?: number; departureY?: number } | undefined;
@@ -211,6 +242,54 @@ function Graph({
   const canvasHeight = useStore((state) => state.height);
   const zoom = useStore((state) => Math.max(state.transform[2], 0.00001));
   const canvas = useRef<HTMLDivElement>(null);
+  const [showMinimap, toggleMinimap] = useStoredFlag('silsilah_graph_minimap', true);
+  const [showLegend, toggleLegend] = useStoredFlag('silsilah_graph_legend', true);
+  const [exporting, setExporting] = useState(false),
+    [exportError, setExportError] = useState('');
+  async function exportView(print: boolean) {
+    // Open the print window synchronously so popup blockers allow it.
+    const printWindow = print ? window.open('', '_blank') : null;
+    if (print && !printWindow) {
+      setExportError(t('Izinkan jendela baru untuk mencetak silsilah.'));
+      return;
+    }
+    setExporting(true);
+    setExportError('');
+    try {
+      const svg = await graphViewSvg(
+        canvas.current!,
+        flow.getNodes() as Node<CardData>[],
+        flow.getViewport(),
+        { width: canvasWidth, height: canvasHeight },
+        CARD_WIDTH,
+        CARD_HEIGHT,
+      );
+      const url = URL.createObjectURL(await svgToPng(svg, canvasWidth, canvasHeight));
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      if (printWindow) {
+        printWindow.document.title = t('Silsilah keluarga');
+        const image = printWindow.document.createElement('img');
+        image.style.width = '100%';
+        image.onload = () => {
+          printWindow.focus();
+          printWindow.print();
+        };
+        image.src = url;
+        printWindow.document.body.style.margin = '0';
+        printWindow.document.body.append(image);
+      } else {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'silsilah.png';
+        link.click();
+      }
+    } catch {
+      printWindow?.close();
+      setExportError(t('Gambar silsilah belum berhasil dibuat. Coba lagi.'));
+    } finally {
+      setExporting(false);
+    }
+  }
   const suppressClick = useRef(0);
   const [connector, setConnector] = useState<{
     x1: number;
@@ -558,7 +637,7 @@ function Graph({
           '--graph-partner-dash': `${6 / zoom} ${5 / zoom}`,
         } as React.CSSProperties
       }
-      className={`graph-area ${connector ? 'relation-dragging' : ''}`}
+      className={`graph-area ${connector ? 'relation-dragging' : ''} ${zoom < 0.55 ? 'zoomed-out' : ''}`}
       data-target={focus}
       data-layout-version={layoutVersion}
     >
@@ -600,26 +679,70 @@ function Graph({
           gap={22}
           size={1}
         />
-        <MiniMap
-          pannable
-          zoomable
-          style={{ width: 180, height: 120 }}
-          nodeStrokeWidth={0}
-          nodeBorderRadius={4}
-          nodeComponent={({ x, y, width, height, color }) => (
-            <rect
-              x={x}
-              y={y}
-              width={width || CARD_WIDTH}
-              height={height || CARD_HEIGHT}
-              fill={color}
-              rx={4}
-            />
-          )}
-          nodeColor={(n) => (n.id === reference ? '#bb8954' : '#9db7a5')}
-          maskColor={dark ? 'rgba(15,27,22,.7)' : 'rgba(247,249,244,.65)'}
-          ariaLabel={t('Peta kecil silsilah keluarga')}
-        />
+        {showMinimap && (
+          <MiniMap
+            pannable
+            zoomable
+            style={{ width: 180, height: 120 }}
+            nodeStrokeWidth={0}
+            nodeBorderRadius={4}
+            nodeComponent={({ x, y, width, height, color }) => (
+              <rect
+                x={x}
+                y={y}
+                width={width || CARD_WIDTH}
+                height={height || CARD_HEIGHT}
+                fill={color}
+                rx={4}
+              />
+            )}
+            nodeColor={(n) => (n.id === reference ? '#bb8954' : '#9db7a5')}
+            maskColor={dark ? 'rgba(15,27,22,.7)' : 'rgba(247,249,244,.65)'}
+            ariaLabel={t('Peta kecil silsilah keluarga')}
+          />
+        )}
+        <Panel position="top-right">
+          <div className="graph-view-tools">
+            <Button
+              variant="default"
+              aria-label={t('Peta kecil')}
+              title={t(showMinimap ? 'Sembunyikan peta kecil' : 'Tampilkan peta kecil')}
+              aria-pressed={showMinimap}
+              onClick={toggleMinimap}
+            >
+              <MapIcon size={18} />
+            </Button>
+            <Button
+              variant="default"
+              className="legend-toggle"
+              aria-label={t('Keterangan garis')}
+              title={t(showLegend ? 'Sembunyikan keterangan' : 'Tampilkan keterangan')}
+              aria-pressed={showLegend}
+              onClick={toggleLegend}
+            >
+              <ListTree size={18} />
+            </Button>
+            <Button
+              variant="default"
+              aria-label={t('Unduh gambar tampilan ini')}
+              title={t('Unduh gambar (PNG)')}
+              disabled={exporting || !nodes.length}
+              aria-busy={exporting}
+              onClick={() => exportView(false)}
+            >
+              <ImageDown size={18} />
+            </Button>
+            <Button
+              variant="default"
+              aria-label={t('Cetak tampilan ini')}
+              title={t('Cetak atau simpan sebagai PDF')}
+              disabled={exporting || !nodes.length}
+              onClick={() => exportView(true)}
+            >
+              <Printer size={18} />
+            </Button>
+          </div>
+        </Panel>
         <Panel position="bottom-left">
           <div className="graph-controls">
             <Button
@@ -707,7 +830,12 @@ function Graph({
           {t(layoutError)}
         </div>
       )}
-      <div className="graph-legend">
+      {exportError && (
+        <div className="graph-status error" role="alert">
+          {exportError}
+        </div>
+      )}
+      <div className="graph-legend" hidden={!showLegend}>
         <span>
           <i
             aria-hidden="true"

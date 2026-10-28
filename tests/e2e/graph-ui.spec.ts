@@ -303,7 +303,7 @@ test('outside clicks protect unfinished relationships while X closes directly', 
   await expect(page.locator('.link-form')).toHaveCount(0);
 });
 
-test('mobile tree menu can collapse and reopen without losing filters or the graph', async ({
+test('mobile tree menu starts collapsed with a summary, reopens without losing filters, and is remembered', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -313,34 +313,38 @@ test('mobile tree menu can collapse and reopen without losing filters or the gra
   });
   await page.goto('/');
   const toolbar = page.locator('.app-shell:visible #graph-menu-bar');
-  await expect(toolbar).toBeVisible();
-  await toolbar.getByRole('button', { name: 'Hanya garis keluarga ini', exact: true }).click();
+  const show = page.getByRole('button', { name: /^Tampilkan menu silsilah/ });
+  const hide = page.getByRole('button', { name: /^Sembunyikan menu silsilah/ });
   const graph = page.locator('.react-flow');
   await expect(graph).toBeVisible();
-  await graph.evaluate((node) => node.setAttribute('data-preserved', 'mobile-toolbar'));
-  const graphHeight = (await graph.boundingBox())!.height;
-  await page.getByRole('button', { name: 'Sembunyikan menu silsilah', exact: true }).click();
+  // Phones give the tree the screen first; the toggle summarises the view.
   await expect(toolbar).toBeHidden();
-  await expect(
-    page.getByRole('button', { name: 'Tampilkan menu silsilah', exact: true }),
-  ).toHaveAttribute('aria-expanded', 'false');
-  await expect(graph).toHaveAttribute('data-preserved', 'mobile-toolbar');
-  await expect.poll(async () => (await graph.boundingBox())!.height).toBeGreaterThan(graphHeight);
-  await page.getByRole('button', { name: 'Tampilkan menu silsilah', exact: true }).click();
+  await expect(show).toHaveAttribute('aria-expanded', 'false');
+  await expect(show).toContainText('Semua anggota');
+  await expect(show).toContainText('Acuan:');
+  const collapsedHeight = (await graph.boundingBox())!.height;
+  await show.click();
   await expect(toolbar).toBeVisible();
+  await toolbar.getByRole('button', { name: 'Hanya garis keluarga ini', exact: true }).click();
+  await graph.evaluate((node) => node.setAttribute('data-preserved', 'mobile-toolbar'));
+  await expect.poll(async () => (await graph.boundingBox())!.height).toBeLessThan(collapsedHeight);
+  await hide.click();
+  await expect(toolbar).toBeHidden();
+  await expect(graph).toHaveAttribute('data-preserved', 'mobile-toolbar');
+  await show.click();
   await expect(
     toolbar.getByRole('button', { name: 'Tampilkan semua garis', exact: true }),
   ).toHaveAttribute('aria-pressed', 'false');
-  await page.getByRole('button', { name: 'Sembunyikan menu silsilah', exact: true }).click();
+  // An opened menu stays open after reload on this device.
+  await page.reload();
+  await expect(toolbar).toBeVisible();
+  await hide.click();
   await page.setViewportSize({ width: 1600, height: 1000 });
   await expect(toolbar).toBeVisible();
   await expect(page.locator('.mobile-toolbar-control')).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(toolbar).toBeHidden();
-  // The collapsed choice is remembered on this device.
   await page.reload();
-  await expect(
-    page.getByRole('button', { name: 'Tampilkan menu silsilah', exact: true }),
-  ).toBeVisible();
+  await expect(show).toBeVisible();
   await expect(toolbar).toBeHidden();
 });

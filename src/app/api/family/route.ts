@@ -128,6 +128,25 @@ export const GET = withRequestData(async (req: NextRequest) => {
       if (session.role !== 'admin') throw new HttpError(403, 'Hanya pengelola.');
       return json({ people: f.people.filter((p) => p.archived).map(summary) });
     }
+    if (kind === 'audit') {
+      if (session.role !== 'admin') throw new HttpError(403, 'Hanya pengelola.');
+      const person = q.get('person'),
+        text = (q.get('q') || '').trim().toLocaleLowerCase('id-ID').slice(0, 120),
+        offset = Math.max(0, Math.min(100000, Number(q.get('offset')) || 0)),
+        limit = Math.max(1, Math.min(100, Number(q.get('limit')) || 50));
+      const entries = [...f.audit]
+        .reverse()
+        .filter(
+          (entry) =>
+            (!person || entry.person === person) &&
+            (!text || `${entry.action} ${entry.actor}`.toLocaleLowerCase('id-ID').includes(text)),
+        );
+      return json({
+        entries: entries.slice(offset, offset + limit),
+        total: entries.length,
+        offset,
+      });
+    }
     if (kind === 'export') {
       if (session.role !== 'admin') throw new HttpError(403, 'Hanya pengelola.');
       return new Response(
