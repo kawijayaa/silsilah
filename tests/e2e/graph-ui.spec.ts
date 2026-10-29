@@ -348,3 +348,87 @@ test('mobile tree menu starts collapsed with a summary, reopens without losing f
   await expect(show).toBeVisible();
   await expect(toolbar).toBeHidden();
 });
+
+test('mobile navigation scrim covers the screen and closes the drawer on any outside tap', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.request.post('/api/auth', {
+    headers: { Origin: origin },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  await page.goto('/');
+  await expect(page.locator('.member-card').first()).toBeVisible();
+  await page.locator('.mobile-menu').click();
+  const scrim = page.locator('.sidebar-overlay');
+  // The scrim once inherited a button's 48px height and only covered the top strip.
+  expect(await scrim.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+  expect(await scrim.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+    'rgba(0, 0, 0, 0)',
+  );
+  await page.mouse.click(360, 780);
+  await expect(scrim).toHaveCount(0);
+  await expect(page.locator('.sidebar.mobile-open')).toHaveCount(0);
+});
+
+test('member cards keep extreme names, nicknames and labels inside the card on small screens', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.request.post('/api/auth', {
+    headers: { Origin: origin },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  // The 120-character name limit, one unbroken word, and long secondary text together.
+  const names = [
+    'Raden Ajeng Siti Nurhaliza Kusumawardhani Prawiranegara Wicaksana Suryadinata binti Hasan Wiratama Hadiningrat Purbonegoro',
+    'Muhammadalfarizifirdausramadhanputrawiratamakusumawardhaniprawiranegarawicaksanasuryadinata',
+    'WWWWWWWWWW '.repeat(11).trim(),
+  ];
+  let variant = 0;
+  await page.route(
+    (url) => url.pathname === '/api/family' && !url.searchParams.has('kind'),
+    async (route) => {
+      const response = await route.fetch();
+      const graph = await response.json();
+      const siti = graph.people.find((person: { id: string }) => person.id === 'siti');
+      graph.people = [
+        {
+          ...siti,
+          name: names[variant],
+          nickname: 'Nama panggilan yang sangat panjang untuk diuji tampilannya',
+          dob: '1958',
+          deceased: true,
+          dod: '2020',
+          generation: 'Sepupu kedua dari pihak ibu, berbeda 2 generasi (melalui adopsi)',
+        },
+      ];
+      graph.parents = [];
+      graph.partners = [];
+      await route.fulfill({ response, json: graph });
+    },
+  );
+  const overflow = () =>
+    page.locator('.member-card').evaluate((card) => {
+      const bounds = card.getBoundingClientRect();
+      return [...card.querySelectorAll<HTMLElement>('*')]
+        .filter((element) => !element.closest('.react-flow__handle'))
+        .map((element) => element.getBoundingClientRect())
+        .filter((box) => box.width && box.height)
+        .some(
+          (box) =>
+            box.right > bounds.right + 0.5 ||
+            box.bottom > bounds.bottom + 0.5 ||
+            box.left < bounds.left - 0.5,
+        );
+    });
+  for (variant = 0; variant < names.length; variant++) {
+    await page.goto('/');
+    await expect(page.locator('.member-card')).toBeVisible();
+    expect(await overflow(), names[variant]).toBe(false);
+    for (let i = 0; i < 5; i++)
+      await page.getByRole('button', { name: 'Perkecil silsilah', exact: true }).click();
+    await expect(page.locator('.graph-area.zoomed-out')).toBeVisible();
+    expect(await overflow(), `${names[variant]} (zoomed out)`).toBe(false);
+  }
+});

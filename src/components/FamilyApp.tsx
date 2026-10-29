@@ -666,8 +666,10 @@ export default function FamilyApp({
         </div>
       </aside>
       {menu && (
-        <Button
-          variant="ghost"
+        // A plain element: the shared Button's size/background utilities would
+        // shrink this full-screen scrim to one button's height.
+        <button
+          type="button"
           className="sidebar-overlay"
           aria-hidden="true"
           tabIndex={-1}

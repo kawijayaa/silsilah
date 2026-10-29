@@ -2325,8 +2325,14 @@ h3 {
     display: block;
     position: fixed;
     inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
     background: #193c2d40;
     border: 0;
+    border-radius: 0;
+    cursor: default;
     z-index: 50;
   }
   .app-main {
@@ -5698,6 +5704,37 @@ textarea::placeholder {
     height: 40px;
   }
 }
+/* Cards have a fixed size in the graph: cap every text so even a 120-character
+   name, a long nickname and a long relationship label stay inside the card. */
+.member-top {
+  min-height: 0;
+  overflow: hidden;
+}
+.member-identity strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+.member-identity > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.member-bottom .level-badge {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  flex-shrink: 1;
+  min-width: 0;
+}
+.member-bottom > span {
+  min-width: 0;
+  flex-shrink: 0;
+}
 /* Zoomed far out, cards show only what stays legible: photo, name and years. */
 .graph-area.zoomed-out .member-identity > span,
 .graph-area.zoomed-out .member-age,
@@ -5706,12 +5743,19 @@ textarea::placeholder {
   display: none;
 }
 .graph-area.zoomed-out .member-identity strong {
-  font-size: 30px !important;
+  font-size: 28px !important;
   line-height: 1.1;
   -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 .graph-area.zoomed-out .member-bottom {
-  font-size: 24px;
+  font-size: 20px;
+}
+.graph-area.zoomed-out .member-bottom > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 1;
 }
 /* Quick add from a profile, duplicate warning, review notice, history. */
 .quick-add-actions {
