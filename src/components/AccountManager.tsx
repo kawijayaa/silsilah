@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Label } from '@/components/ui/label';
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Users, Trash2, LoaderCircle } from 'lucide-react';
+import { Plus, Pencil, Users, Trash2, LoaderCircle, Smartphone } from 'lucide-react';
+import DeviceAccess from './DeviceAccess';
 import type { PublicAccount } from '@/lib/accounts';
 import type { Summary } from '@/lib/types';
 import { api, Field, Modal, PersonPicker } from './shared';
@@ -28,6 +29,7 @@ export default function AccountManager({
     [loading, setLoading] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string>();
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [devices, setDevices] = useState<PublicAccount | null>(null);
   async function remove(account: PublicAccount) {
     if (
       !(await confirmAction(t(`Hapus akun ${account.username}? Akun ini tidak dapat masuk lagi.`)))
@@ -118,6 +120,17 @@ export default function AccountManager({
             </div>
             {account.source === 'database' && (
               <div className="account-row-actions">
+                {account.role === 'family' && (
+                  <Button
+                    variant="ghost"
+                    className="icon-button"
+                    disabled={loading || !!deleting}
+                    aria-label={t(`Perangkat ${account.username}`)}
+                    onClick={() => setDevices(account)}
+                  >
+                    <Smartphone size={18} />
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   className="icon-button"
@@ -146,6 +159,9 @@ export default function AccountManager({
           </div>
         ))}
       </div>
+      {devices && (
+        <DeviceAccess account={devices} writable={writable} onClose={() => setDevices(null)} />
+      )}
       {editing !== undefined && (
         <AccountEditor
           account={editing}
@@ -270,13 +286,18 @@ function AccountEditor({
           <Input
             type="password"
             value={password}
-            required={!account}
+            required={!account && role === 'admin'}
             minLength={10}
             maxLength={128}
             autoComplete="new-password"
             onChange={(e) => setPassword(e.target.value)}
           />
         </Field>
+        {role === 'family' && !account && (
+          <small className="muted">
+            {t('Tanpa kata sandi, anggota masuk melalui undangan perangkat dari daftar akun.')}
+          </small>
+        )}
         <Field label={t('Peran')}>
           <NativeSelect
             value={role}

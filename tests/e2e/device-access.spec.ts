@@ -1,0 +1,226 @@
+import { expect, test, type APIRequestContext, type Browser } from '@playwright/test';
+const origin = 'http://127.0.0.1:3100';
+const headers = { Origin: origin };
+test.beforeEach(async ({ page, context }) => {
+  await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
+  const login = await page.request.post('/api/auth', {
+    headers,
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  expect(login.ok()).toBe(true);
+});
+async function passwordlessAccount(request: APIRequestContext) {
+  const created = await request.post('/api/accounts', {
+    headers,
+    data: {
+      action: 'create',
+      username: `elder-${Date.now()}`,
+      role: 'family',
+      memberIds: ['siti'],
+    },
+  });
+  expect(created.status()).toBe(201);
+  return (await created.json()).account as { id: string; username: string };
+}
+async function invite(request: APIRequestContext, accountId: string) {
+  const response = await request.post('/api/devices', {
+    headers,
+    data: { action: 'invite', accountId },
+  });
+  expect(response.ok()).toBe(true);
+  return (await response.json()).token as string;
+}
+async function newContext(browser: Browser, url = origin) {
+  const context = await browser.newContext();
+  await context.addCookies([{ name: 'silsilah_locale', value: 'id', url }]);
+  return context;
+}
+
+test('a device invite signs in once without a password and can be revoked on its own', async ({
+  page,
+  browser,
+}) => {
+  const account = await passwordlessAccount(page.request);
+  // Passwordless accounts cannot be signed into with any password.
+  const guess = await page.request.post('/api/auth', {
+    headers,
+    data: { username: account.username, password: 'anything-at-all' },
+  });
+  expect(guess.status()).toBe(401);
+  const token = await invite(page.request, account.id);
+  const elder = await newContext(browser);
+  const other = await newContext(browser);
+  try {
+    const phone = await elder.newPage();
+    await phone.goto(`/masuk/undangan#${token}`);
+    await expect(phone.getByRole('heading', { name: 'Selamat datang' })).toBeVisible();
+    // The token is dropped from the address bar and history straight away.
+    expect(new URL(phone.url()).hash).toBe('');
+    await phone.getByRole('button', { name: 'Masuk sebagai Siti Nurhaliza' }).click();
+    await phone.getByRole('button', { name: 'Nanti saja' }).click();
+    await expect(phone).toHaveURL(`${origin}/`);
+    expect((await phone.request.get('/api/family?kind=meta')).ok()).toBe(true);
+
+    const reuse = await other.newPage();
+    await reuse.goto(`/masuk/undangan#${token}`);
+    await expect(
+      reuse.getByRole('heading', { name: 'Undangan tidak dapat digunakan' }),
+    ).toBeVisible();
+
+    const overview = await (await page.request.get(`/api/devices?account=${account.id}`)).json();
+    expect(overview.devices).toHaveLength(1);
+    expect(overview.invite).toBeNull();
+    // Family sessions cannot manage devices.
+    expect((await phone.request.get(`/api/devices?account=${account.id}`)).status()).toBe(403);
+    expect(
+      (
+        await phone.request.post('/api/devices', {
+          headers,
+          data: { action: 'invite', accountId: account.id },
+        })
+      ).status(),
+    ).toBe(403);
+
+    const revoked = await page.request.post('/api/devices', {
+      headers,
+      data: { action: 'revoke', accountId: account.id, id: overview.devices[0].id },
+    });
+    expect(revoked.ok()).toBe(true);
+    expect((await phone.request.get('/api/family?kind=meta')).status()).toBe(401);
+    await phone.goto('/');
+    await expect(phone).toHaveURL(/\/masuk$/);
+  } finally {
+    await elder.close();
+    await other.close();
+  }
+});
+
+test('a passkey added after an invite signs the device back in', async ({ page, browser }) => {
+  // WebAuthn needs a domain name, not an IP address.
+  const local = 'http://localhost:3100';
+  const account = await passwordlessAccount(page.request);
+  const token = await invite(page.request, account.id);
+  const elder = await newContext(browser, local);
+  try {
+    const phone = await elder.newPage();
+    const cdp = await elder.newCDPSession(phone);
+    await cdp.send('WebAuthn.enable');
+    await cdp.send('WebAuthn.addVirtualAuthenticator', {
+      options: {
+        protocol: 'ctap2',
+        transport: 'internal',
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        automaticPresenceSimulation: true,
+      },
+    });
+    await phone.goto(`${local}/masuk/undangan#${token}`);
+    await phone.getByRole('button', { name: 'Masuk sebagai Siti Nurhaliza' }).click();
+    await phone.getByRole('button', { name: 'Ya, gunakan sidik jari' }).click();
+    await expect(phone).toHaveURL(`${local}/`);
+    const overview = await (await page.request.get(`/api/devices?account=${account.id}`)).json();
+    expect(overview.passkeys).toHaveLength(1);
+    expect(overview.devices[0].method).toBe('passkey');
+
+    await phone.goto('about:blank');
+    await elder.clearCookies();
+    await elder.addCookies([{ name: 'silsilah_locale', value: 'id', url: local }]);
+    await phone.goto(`${local}/masuk`);
+    await phone.getByRole('button', { name: 'Masuk dengan sidik jari atau wajah' }).click();
+    await expect(phone).toHaveURL(`${local}/`);
+    expect((await phone.request.get(`${local}/api/family?kind=meta`)).ok()).toBe(true);
+
+    // Removing the passkey and the device leaves no way back in without a new invite.
+    // Leave the app first: its own 401 redirect would race the navigation below.
+    await phone.goto('about:blank');
+    await page.request.post('/api/devices', {
+      headers,
+      data: { action: 'delete-passkey', accountId: account.id, id: overview.passkeys[0].id },
+    });
+    await page.request.post('/api/devices', {
+      headers,
+      data: { action: 'revoke-all', accountId: account.id },
+    });
+    expect((await phone.request.get(`${local}/api/family?kind=meta`)).status()).toBe(401);
+    await phone.goto(`${local}/masuk`);
+    await phone.getByRole('button', { name: 'Masuk dengan sidik jari atau wajah' }).click();
+    await expect(phone.getByRole('alert')).toBeVisible();
+    await expect(phone).toHaveURL(`${local}/masuk`);
+  } finally {
+    await elder.close();
+  }
+});
+
+test('administrators can switch off the shared family login', async ({ page, browser }) => {
+  const shared = await newContext(browser);
+  try {
+    const login = await shared.request.post(`${origin}/api/auth`, {
+      headers,
+      data: { username: 'keluarga', password: 'keluarga123' },
+    });
+    expect(login.ok()).toBe(true);
+    const off = await page.request.post('/api/access', {
+      headers,
+      data: { action: 'shared-login', enabled: false },
+    });
+    expect(off.ok()).toBe(true);
+    expect((await shared.request.get(`${origin}/api/family?kind=meta`)).status()).toBe(401);
+    const again = await shared.request.post(`${origin}/api/auth`, {
+      headers,
+      data: { username: 'keluarga', password: 'keluarga123' },
+    });
+    expect(again.status()).toBe(401);
+    // Family sessions cannot flip the switch back.
+    expect(
+      (
+        await shared.request.post(`${origin}/api/access`, {
+          headers,
+          data: { action: 'shared-login', enabled: true },
+        })
+      ).status(),
+    ).toBe(401);
+  } finally {
+    await page.request.post('/api/access', {
+      headers,
+      data: { action: 'shared-login', enabled: true },
+    });
+    await shared.close();
+  }
+  const restored = await page.request.post('/api/auth', {
+    headers,
+    data: { username: 'keluarga', password: 'keluarga123' },
+  });
+  expect(restored.ok()).toBe(true);
+});
+
+test('password re-checks confirm only the signed-in account and are rate limited like logins', async ({
+  browser,
+}) => {
+  const shared = await newContext(browser);
+  try {
+    await shared.request.post(`${origin}/api/auth`, {
+      headers,
+      data: { username: 'keluarga', password: 'keluarga123' },
+    });
+    const wrong = await shared.request.post(`${origin}/api/auth/reauth`, {
+      headers,
+      data: { password: 'admin12345' },
+    });
+    expect(wrong.status()).toBe(401);
+    const right = await shared.request.post(`${origin}/api/auth/reauth`, {
+      headers,
+      data: { password: 'keluarga123' },
+    });
+    expect(right.ok()).toBe(true);
+    const anonymous = await (
+      await newContext(browser)
+    ).request.post(`${origin}/api/auth/reauth`, {
+      headers,
+      data: { password: 'keluarga123' },
+    });
+    expect(anonymous.status()).toBe(401);
+  } finally {
+    await shared.close();
+  }
+});

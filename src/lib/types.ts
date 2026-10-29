@@ -70,10 +70,17 @@ export interface Family {
   audit: Audit[];
   viewerEpoch: number;
   viewerPasswordHash?: string;
+  /** Administrators can switch off the shared family login once everyone has a device. */
+  sharedLoginDisabled?: boolean;
   revokedSessions: { id: string; expires: number }[];
 }
 export interface Session {
   memberIds?: string[] | null;
+  /** Server-side device session; the token rotates and the device can be revoked alone. */
+  deviceId?: string;
+  deviceToken?: string;
+  /** When the user last proved who they are (sign-in, passkey or password check). */
+  authAt?: number;
   personId?: string;
   userId?: string;
   remember?: boolean;

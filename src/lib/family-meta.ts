@@ -25,9 +25,12 @@ export function familyMeta(
     branches: (f.branches || []).map((branch) => ({
       ...branch,
       startingPerson: starts.has(branch.id) ? summary(starts.get(branch.id)!) : null,
+      // Archived founders stay on the branch, but only administrators may see them.
       founders: branch.founderIds
         .map((id) => byId.get(id))
-        .filter((person): person is Person => !!person)
+        .filter(
+          (person): person is Person => !!person && (session.role === 'admin' || !person.archived),
+        )
         .map(summary),
       count: counts.get(branch.id) || 0,
     })),
@@ -43,6 +46,7 @@ export function familyMeta(
       (active.length ? summary(active[0]) : null),
     referencePerson: activeSummary(reference),
     focusPerson: activeSummary(focus),
+    sharedLogin: session.role === 'admin' ? !f.sharedLoginDisabled : undefined,
     pendingRequests:
       session.role === 'admin'
         ? (f.profileRequests || []).filter((request) => request.status === 'pending').length

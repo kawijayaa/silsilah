@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import LoadingActivity from './activity';
 import ConfirmationDialog from './Confirmation';
+import ReauthDialog from './Reauth';
 import { translate, type Locale } from '@/lib/i18n';
 export type Theme = 'system' | 'light' | 'dark';
 const Context = createContext({
@@ -93,6 +94,7 @@ export function PreferencesProvider({
       )}
       <LoadingActivity />
       <ConfirmationDialog />
+      <ReauthDialog />
       {children}
     </Context.Provider>
   );

@@ -61,3 +61,17 @@ test('indexed metadata preserves active branch counts, archived founders and pri
   expect(viewer.pendingRequests).toBe(0);
   expect(viewer.count + viewer.archived).toBe(family.people.length);
 });
+
+test('archived branch founders are visible to administrators only', () => {
+  const family = seedFamily(0);
+  const founder = family.people.find((p) => p.id === 'siti')!;
+  family.branches = [
+    { id: 'branch', name: 'Cabang', founderIds: [founder.id], includeSpouses: false, version: 1 },
+  ];
+  founder.archived = true;
+  const viewer = familyMeta(family, { ...session, role: 'family' });
+  expect(viewer.branches[0].founders).toEqual([]);
+  expect(JSON.stringify(viewer)).not.toContain(founder.name);
+  const admin = familyMeta(family, session);
+  expect(admin.branches[0].founders.map((p) => p.id)).toEqual([founder.id]);
+});

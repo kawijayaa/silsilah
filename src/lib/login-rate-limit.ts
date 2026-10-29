@@ -20,9 +20,14 @@ export class LoginRateLimitError extends HttpError {
 function buckets(headers: Headers, username: string, secret: string): Bucket[] {
   // Vercel replaces this header at its edge. Never trust arbitrary forwarding
   // headers on a local/direct deployment, where requests share a conservative key.
+  // Self-hosted proxies that overwrite a client-IP header can name it explicitly;
+  // otherwise one anonymous client could exhaust the shared key for everyone.
   let ip = 'local';
-  if (process.env.VERCEL) {
-    ip = headers.get('x-vercel-forwarded-for')?.trim() || '';
+  const trusted = process.env.VERCEL
+    ? 'x-vercel-forwarded-for'
+    : process.env.TRUSTED_CLIENT_IP_HEADER?.trim().toLowerCase();
+  if (trusted) {
+    ip = headers.get(trusted)?.trim() || '';
     if (!isIP(ip)) throw unavailable();
   }
   const key = (scope: string, value: string) =>

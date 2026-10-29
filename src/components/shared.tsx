@@ -27,14 +27,17 @@ export async function api<T = Record<string, unknown>>(
     });
     const data = await res.json();
     if (!res.ok) {
-      if (res.status === 401 && url !== '/api/auth') {
+      if (res.status === 401 && !/^\/api\/(auth|passkeys|invites)\b/.test(url)) {
         window.location.href = '/masuk';
       }
-      throw new Error(
-        translate(
-          data.error || 'Permintaan belum berhasil.',
-          document.documentElement.lang === 'en' ? 'en' : 'id',
+      throw Object.assign(
+        new Error(
+          translate(
+            data.error || 'Permintaan belum berhasil.',
+            document.documentElement.lang === 'en' ? 'en' : 'id',
+          ),
         ),
+        { status: res.status, code: data.code as string | undefined },
       );
     }
     return data;

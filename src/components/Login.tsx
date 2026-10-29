@@ -5,8 +5,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePreferences, PreferenceControls } from './Preferences';
 import { useEffect, useState } from 'react';
-import { TreePine, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { TreePine, ArrowRight, Eye, EyeOff, Fingerprint } from 'lucide-react';
 import { api } from './shared';
+import {
+  deviceUsesPasskey,
+  passkeyCancelled,
+  passkeysSupported,
+  signInWithPasskey,
+} from './passkey-client';
 export default function Login({ demo, configured }: { demo: boolean; configured: boolean }) {
   const { t, locale } = usePreferences();
 
@@ -16,8 +22,26 @@ export default function Login({ demo, configured }: { demo: boolean; configured:
     [remember, setRemember] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+    [ready, setReady] = useState(false),
+    [passkeys, setPasskeys] = useState(false),
+    [passkeyFirst, setPasskeyFirst] = useState(false),
+    [showPassword, setShowPassword] = useState(false);
+  useEffect(() => {
+    setReady(true);
+    setPasskeys(passkeysSupported());
+    setPasskeyFirst(passkeysSupported() && deviceUsesPasskey());
+  }, []);
+  async function passkey() {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await signInWithPasskey();
+      window.location.href = result.skipIdentity ? '/' : '/masuk/siapa';
+    } catch (e) {
+      if (!passkeyCancelled(e)) setError((e as Error).message);
+      setBusy(false);
+    }
+  }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -75,72 +99,117 @@ export default function Login({ demo, configured }: { demo: boolean; configured:
               )}
             </div>
           ) : (
-            <form method="post" action="/api/auth" onSubmit={submit}>
-              <Label className="field">
-                <span>
-                  {t('Nama pengguna')} <span className="required-mark" aria-hidden="true" />
-                </span>
-                <Input
-                  name="username"
-                  disabled={!ready || busy}
-                  autoComplete="username"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder={t('Nama pengguna')}
-                />
-              </Label>
-              <Label className="field">
-                <span>
-                  {t('Kata sandi')} <span className="required-mark" aria-hidden="true" />
-                </span>
-                <div className="password-wrap">
-                  <Input
-                    name="password"
-                    disabled={!ready || busy}
-                    type={show ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={t('Masukkan kata sandi')}
-                  />
+            <>
+              {passkeyFirst && (
+                <div className="passkey-login">
                   <Button
-                    variant="ghost"
+                    variant="default"
                     type="button"
-                    className="icon-button"
-                    aria-label={show ? t('Sembunyikan kata sandi') : t('Tampilkan kata sandi')}
-                    onClick={() => setShow(!show)}
+                    className="button primary full invite-button"
+                    aria-busy={busy}
+                    disabled={!ready || busy}
+                    onClick={passkey}
                   >
-                    {show ? <EyeOff size={20} /> : <Eye size={20} />}
+                    <Fingerprint size={22} />
+                    {t('Masuk dengan sidik jari atau wajah')}
                   </Button>
+                  {!showPassword && (
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      className="text-button"
+                      onClick={() => setShowPassword(true)}
+                    >
+                      {t('Masuk dengan kata sandi')}
+                    </Button>
+                  )}
                 </div>
-              </Label>
-              <Label className="checkbox">
-                <Checkbox
-                  checked={remember}
-                  onCheckedChange={(value) => setRemember(value === true)}
-                />{' '}
-                {t('Ingat saya di perangkat pribadi')}
-              </Label>
-              {error && (
-                <p role="alert" className="error">
-                  {error}
-                </p>
               )}
-              <Button
-                variant="default"
-                className="button primary full"
-                aria-busy={busy}
-                disabled={!ready || busy}
-                type="submit"
-              >
-                {t(busy ? 'Sedang masuk…' : 'Masuk')}
-                <ArrowRight size={20} />
-              </Button>
-            </form>
+              {passkeyFirst && !showPassword ? (
+                error && (
+                  <p role="alert" className="error">
+                    {error}
+                  </p>
+                )
+              ) : (
+                <form method="post" action="/api/auth" onSubmit={submit}>
+                  <Label className="field">
+                    <span>
+                      {t('Nama pengguna')} <span className="required-mark" aria-hidden="true" />
+                    </span>
+                    <Input
+                      name="username"
+                      disabled={!ready || busy}
+                      autoComplete="username"
+                      required
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder={t('Nama pengguna')}
+                    />
+                  </Label>
+                  <Label className="field">
+                    <span>
+                      {t('Kata sandi')} <span className="required-mark" aria-hidden="true" />
+                    </span>
+                    <div className="password-wrap">
+                      <Input
+                        name="password"
+                        disabled={!ready || busy}
+                        type={show ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder={t('Masukkan kata sandi')}
+                      />
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        className="icon-button"
+                        aria-label={show ? t('Sembunyikan kata sandi') : t('Tampilkan kata sandi')}
+                        onClick={() => setShow(!show)}
+                      >
+                        {show ? <EyeOff size={20} /> : <Eye size={20} />}
+                      </Button>
+                    </div>
+                  </Label>
+                  <Label className="checkbox">
+                    <Checkbox
+                      checked={remember}
+                      onCheckedChange={(value) => setRemember(value === true)}
+                    />{' '}
+                    {t('Ingat saya di perangkat pribadi')}
+                  </Label>
+                  {error && (
+                    <p role="alert" className="error">
+                      {error}
+                    </p>
+                  )}
+                  <Button
+                    variant="default"
+                    className="button primary full"
+                    aria-busy={busy}
+                    disabled={!ready || busy}
+                    type="submit"
+                  >
+                    {t(busy ? 'Sedang masuk…' : 'Masuk')}
+                    <ArrowRight size={20} />
+                  </Button>
+                </form>
+              )}
+            </>
           )}
-          <p className="login-help">{t('Lupa kata sandi? Hubungi pengelola keluarga.')}</p>
+          <p className="login-help">
+            {t('Lupa kata sandi? Hubungi pengelola keluarga.')}
+            {configured && passkeys && !passkeyFirst && (
+              <>
+                {' · '}
+                <button type="button" className="link-button" disabled={busy} onClick={passkey}>
+                  {t('Masuk dengan sidik jari atau wajah')}
+                </button>
+              </>
+            )}
+          </p>
           {demo && (
             <aside className="demo-note">
               <strong>{t('Data contoh')}</strong>

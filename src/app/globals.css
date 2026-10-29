@@ -5880,3 +5880,97 @@ textarea::placeholder {
 .path-explanation {
   text-align: left;
 }
+/* Invite links and passkeys: large, single-action screens for less confident users. */
+.invite-card p {
+  font-size: 17px;
+  line-height: 1.5;
+}
+.invite-card .invite-button,
+.passkey-login .invite-button,
+.confirmation-modal .invite-button {
+  min-height: 56px;
+  height: auto;
+  padding-block: 12px;
+  font-size: 18px;
+  gap: 10px;
+  /* Names and translations vary in length: wrap instead of overflowing on phones. */
+  white-space: normal;
+  text-align: center;
+}
+.invite-card .text-button,
+.passkey-login .text-button {
+  min-height: 48px;
+  font-size: 16px;
+}
+.invite-card {
+  min-width: 0;
+}
+.invite-card > .button.secondary {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+.passkey-login {
+  display: grid;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.login-divider::before,
+.login-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+.device-access {
+  display: grid;
+  gap: 18px;
+}
+.device-access section {
+  display: grid;
+  gap: 10px;
+}
+.device-access h3 {
+  font-size: 16px;
+  margin: 0;
+}
+.invite-qr {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.invite-qr img {
+  width: 220px;
+  height: 220px;
+  background: #fff;
+  padding: 8px;
+  border-radius: 8px;
+}
+.invite-qr input {
+  width: 100%;
+  font-size: 13px;
+}
+.invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+.login-help .link-button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--forest);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

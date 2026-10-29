@@ -9,12 +9,11 @@ import {
   equalUsername,
   getSession,
   newSession,
-  signSession,
+  setSessionCookie,
   verifyPassword,
   passwordHash,
   isBcryptHash,
   environmentPasswordHash,
-  secureCookie,
 } from '@/lib/auth';
 import { body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { mutateFamily, readFamily, writable } from '@/lib/store';
@@ -43,7 +42,9 @@ export const POST = withRequestData(async (req: NextRequest) => {
     const role =
       explicitRole ||
       (matchesAdmin ? 'admin' : matchesFamily ? 'family' : account?.role || 'family');
-    const isEnvironment = role === 'admin' ? matchesAdmin : matchesFamily;
+    // Once switched off, the shared family login behaves like a wrong password.
+    const isEnvironment =
+      role === 'admin' ? matchesAdmin : matchesFamily && !family.sharedLoginDisabled;
     const candidateHash = isEnvironment
       ? role === 'family' && family.viewerPasswordHash
         ? family.viewerPasswordHash
@@ -103,13 +104,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
           account?.member_ids?.length === 1 &&
           family.people.some((person) => person.id === account!.member_ids![0] && !person.archived),
       });
-    res.cookies.set(COOKIE, signSession(s), {
-      httpOnly: true,
-      secure: secureCookie(req),
-      sameSite: 'lax',
-      path: '/',
-      ...(b.remember ? { maxAge: 30 * 86400 } : {}),
-    });
+    setSessionCookie(res, req, s);
     return res;
   } catch (e) {
     if (e instanceof LoginRateLimitError) {
@@ -167,15 +162,7 @@ export const PATCH = withRequestData(async (req: NextRequest) => {
       await updateAccount(account, { member_id: input.personId }, false);
     }
     const res = json({ ok: true });
-    res.cookies.set(COOKIE, signSession({ ...session, personId: input.personId }), {
-      httpOnly: true,
-      secure: secureCookie(req),
-      sameSite: 'lax',
-      path: '/',
-      ...(session.remember
-        ? { maxAge: Math.max(1, Math.floor((session.exp - Date.now()) / 1000)) }
-        : {}),
-    });
+    setSessionCookie(res, req, { ...session, personId: input.personId });
     return res;
   } catch (e) {
     return errorResponse(e);

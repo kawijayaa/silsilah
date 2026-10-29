@@ -828,4 +828,108 @@ export const english: Record<string, string> = {
   'Izinkan jendela baru untuk mencetak silsilah.': 'Allow pop-up windows to print the family tree.',
   'Gambar silsilah belum berhasil dibuat. Coba lagi.':
     'The family tree image could not be created. Try again.',
+  'Tautan undangan tidak lengkap.': 'The invite link is incomplete.',
+  'Memeriksa undangan…': 'Checking invite…',
+  'Undangan tidak dapat digunakan': 'This invite cannot be used',
+  'Ke halaman masuk': 'Go to sign-in',
+  'Selamat datang': 'Welcome',
+  'Perangkat ini akan tetap masuk sehingga Anda tidak perlu kata sandi.':
+    'This device will stay signed in, so you will not need a password.',
+  'Masuk sebagai {0}': 'Sign in as {0}',
+  'Bukan Anda? Tutup halaman ini dan beri tahu pengelola keluarga.':
+    'Not you? Close this page and tell the family admin.',
+  'Masuk lebih mudah lain kali?': 'Sign in more easily next time?',
+  'Gunakan sidik jari, wajah, atau kunci layar ponsel ini untuk masuk kembali. Tidak perlu mengingat kata sandi.':
+    "Use this phone's fingerprint, face or screen lock to sign back in. No password to remember.",
+  'Ya, gunakan sidik jari': 'Yes, use fingerprint',
+  'Nanti saja': 'Not now',
+  'Masuk dengan sidik jari atau wajah': 'Sign in with fingerprint or face',
+  'atau dengan kata sandi': 'or with a password',
+  'Pastikan ini Anda': 'Confirm it is you',
+  'Untuk keamanan, konfirmasi identitas sebelum mengirim perubahan.':
+    'For security, confirm your identity before sending changes.',
+  'Gunakan sidik jari atau wajah': 'Use fingerprint or face',
+  'Konfirmasi kata sandi': 'Confirm password',
+  'Perangkat ini belum memiliki sidik jari. Minta pengelola membuat undangan baru, lalu aktifkan sidik jari saat membukanya.':
+    'This device has no fingerprint set up. Ask the admin for a new invite, then turn on fingerprint sign-in when you open it.',
+  'Perangkat {0}': 'Devices for {0}',
+  'Undangan perangkat': 'Device invite',
+  'Bantu anggota keluarga membuka tautan ini sekali di ponselnya. Setelah itu ia tetap masuk tanpa kata sandi.':
+    'Help the family member open this link once on their phone. After that they stay signed in without a password.',
+  'Kode QR undangan': 'Invite QR code',
+  'Tautan undangan': 'Invite link',
+  'Tautan disalin.': 'Link copied.',
+  'Salin tautan secara manual.': 'Copy the link manually.',
+  'Salin tautan': 'Copy link',
+  'Kirim lewat WhatsApp': 'Send via WhatsApp',
+  'Buka tautan ini di ponsel Anda untuk masuk ke silsilah keluarga (berlaku 3 hari, satu perangkat): {0}':
+    'Open this link on your phone to sign in to the family tree (valid for 3 days, one device): {0}',
+  'Tautan hanya ditampilkan sekali, berlaku 3 hari, dan hanya untuk satu perangkat.':
+    'The link is shown only once, is valid for 3 days and works on one device only.',
+  'Ada undangan aktif hingga {0}.': 'An invite is active until {0}.',
+  'Buat tautan baru': 'Create a new link',
+  'Buat tautan undangan': 'Create invite link',
+  'Batalkan undangan': 'Cancel invite',
+  'Aktifkan akun sebelum membuat undangan.': 'Activate the account before creating an invite.',
+  'Perangkat yang masuk': 'Signed-in devices',
+  'Memuat perangkat…': 'Loading devices…',
+  'Belum ada perangkat.': 'No devices yet.',
+  'Sidik jari': 'Fingerprint',
+  Undangan: 'Invite',
+  'Terakhir dipakai {0}': 'Last used {0}',
+  'Berakhir {0}': 'Expires {0}',
+  'Keluarkan {0}': 'Sign out {0}',
+  'Keluarkan {0}? Perangkat ini harus diundang ulang.':
+    'Sign out {0}? This device will need a new invite.',
+  'Keluarkan semua perangkat akun ini?': "Sign out all of this account's devices?",
+  'Keluarkan semua perangkat': 'Sign out all devices',
+  'Sidik jari dan wajah': 'Fingerprint and face',
+  'Belum ada sidik jari terdaftar.': 'No fingerprint registered yet.',
+  'Didaftarkan {0}': 'Registered {0}',
+  'Hapus sidik jari {0}': 'Remove fingerprint {0}',
+  'Hapus sidik jari {0}? Perangkat itu tidak dapat masuk dengannya lagi.':
+    'Remove fingerprint {0}? That device will no longer be able to sign in with it.',
+  'Tanpa kata sandi, anggota masuk melalui undangan perangkat dari daftar akun.':
+    'Without a password, the member signs in through a device invite from the account list.',
+  'Login keluarga bersama aktif. Setelah setiap anggota memiliki undangan perangkat, matikan agar tidak ada yang dapat mengaku sebagai orang lain.':
+    'The shared family login is on. Once every member has a device invite, turn it off so nobody can pose as someone else.',
+  'Login keluarga bersama dimatikan. Anggota masuk dengan akun pribadi, undangan perangkat, atau sidik jari.':
+    'The shared family login is off. Members sign in with personal accounts, device invites or fingerprints.',
+  'Matikan login keluarga bersama? Semua yang masuk dengan akun bersama akan keluar.':
+    'Turn off the shared family login? Everyone signed in with the shared account will be signed out.',
+  'Aktifkan kembali login keluarga bersama?': 'Turn the shared family login back on?',
+  'Login keluarga bersama dimatikan.': 'Shared family login turned off.',
+  'Login keluarga bersama diaktifkan.': 'Shared family login turned on.',
+  'Matikan login bersama': 'Turn off shared login',
+  'Aktifkan login bersama': 'Turn on shared login',
+  'Keluarkan semua anggota keluarga dari semua perangkat? Setiap perangkat pribadi harus diundang ulang.':
+    'Sign every family member out of every device? Each personal device will need a new invite.',
+  'Akhiri semua sesi keluarga': 'End all family sessions',
+  'Konfirmasi ulang identitas Anda.': 'Please confirm your identity again.',
+  'Penyimpanan perangkat belum tersedia.': 'Device storage is not available yet.',
+  'Undangan ini sudah digunakan atau kedaluwarsa.':
+    'This invite has already been used or has expired.',
+  'Undangan ini tidak berlaku lagi. Minta pengelola membuat undangan baru.':
+    'This invite is no longer valid. Ask the admin for a new one.',
+  'Undangan perangkat hanya untuk akun keluarga.': 'Device invites are for family accounts only.',
+  'Pilih perangkat.': 'Choose a device.',
+  'Perangkat tidak ditemukan.': 'Device not found.',
+  'Sidik jari tidak ditemukan.': 'Fingerprint not found.',
+  'Sidik jari atau wajah belum dikenali. Coba lagi.':
+    'Fingerprint or face not recognised. Try again.',
+  'Sidik jari hanya tersedia untuk akun keluarga pribadi.':
+    'Fingerprint sign-in is only available for personal family accounts.',
+  'Maksimal 10 sidik jari per akun.': 'Maximum 10 fingerprints per account.',
+  'Waktu pendaftaran habis. Coba lagi.': 'Registration timed out. Try again.',
+  'Sidik jari belum dapat didaftarkan. Coba lagi.':
+    'The fingerprint could not be registered. Try again.',
+  'Sidik jari ini sudah terdaftar.': 'This fingerprint is already registered.',
+  'Waktu masuk habis. Coba lagi.': 'Sign-in timed out. Try again.',
+  'Alamat situs tidak dikenali.': 'The site address was not recognised.',
+  'Isi kata sandi.': 'Enter the password.',
+  'Kata sandi belum benar.': 'The password is incorrect.',
+  'Isi nama pengguna.': 'Enter a username.',
+  'Akun pengelola memerlukan kata sandi.': 'Admin accounts need a password.',
+  'Login keluarga bersama': 'Shared family login',
+  'Masuk dengan kata sandi': 'Sign in with a password',
 };

@@ -6,7 +6,7 @@ import { preparePhoto } from '@/lib/photo-store';
 import { randomUUID } from 'node:crypto';
 import { authorized, body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { readFamily, mutateFamily } from '@/lib/store';
-import { sessionValid } from '@/lib/auth';
+import { requireFresh, sessionValid } from '@/lib/auth';
 import { personSchema, validateLifeDates, validateEducation } from '@/lib/validation';
 import { submitProfileRequest, reviewProfileRequest } from '@/lib/profile-requests';
 export const runtime = 'nodejs';
@@ -57,6 +57,8 @@ export const POST = withRequestData(async (req: NextRequest) => {
     const id = z.string().min(1).max(100).parse(b.id);
     if (action === 'submit' && !canRequestProfileChange(session, id))
       throw new HttpError(403, 'Anda hanya dapat mengajukan perubahan profil sendiri.');
+    // A long-lived device session may only view; changes need a recent identity check.
+    if (action === 'submit') requireFresh(session);
     const input = action === 'submit' ? personSchema.parse(b.person) : null;
     if (input) {
       validateLifeDates(input);

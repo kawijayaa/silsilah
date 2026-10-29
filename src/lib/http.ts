@@ -4,6 +4,8 @@ export class HttpError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** Machine-readable reason the client can act on, e.g. `reauth`. */
+    public code?: string,
   ) {
     super(message);
   }
@@ -49,7 +51,11 @@ export async function body(request: NextRequest, max = 1200000) {
   }
 }
 export function errorResponse(error: unknown) {
-  if (error instanceof HttpError) return json({ error: error.message }, error.status);
+  if (error instanceof HttpError)
+    return json(
+      { error: error.message, ...(error.code ? { code: error.code } : {}) },
+      error.status,
+    );
   if (error instanceof Error && error.name === 'ZodError')
     return json({ error: 'Periksa kembali isian formulir.' }, 400);
   console.error('Request failed:', error instanceof Error ? error.name : 'unknown');

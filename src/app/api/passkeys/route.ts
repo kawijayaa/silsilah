@@ -1,0 +1,214 @@
+import { NextRequest } from 'next/server';
+import {
+  generateAuthenticationOptions,
+  generateRegistrationOptions,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+  type AuthenticationResponseJSON,
+  type RegistrationResponseJSON,
+} from '@simplewebauthn/server';
+import { withRequestData } from '@/lib/request-data';
+import {
+  deviceSession,
+  getSession,
+  isFresh,
+  requireFresh,
+  seal,
+  secureCookie,
+  setSessionCookie,
+  unseal,
+} from '@/lib/auth';
+import { body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
+import { findAccount } from '@/lib/accounts';
+import {
+  createDevice,
+  deviceLabel,
+  findDevice,
+  findPasskey,
+  listPasskeys,
+  savePasskey,
+  shortenDevice,
+  usePasskey,
+} from '@/lib/devices';
+import { readFamily, writable } from '@/lib/store';
+import { CHALLENGE_COOKIE, CHALLENGE_MS, relyingParty } from '@/lib/passkeys';
+export const runtime = 'nodejs';
+type Challenge = { challenge: string; userId?: string };
+const failed = () => new HttpError(401, 'Sidik jari atau wajah belum dikenali. Coba lagi.');
+
+/**
+ * register-options/register: a signed-in family account adds a passkey (fresh sign-in only).
+ * login-options/login: sign in with a passkey, or confirm identity for the current session.
+ */
+export const POST = withRequestData(async (req: NextRequest) => {
+  let verifying = false;
+  try {
+    originCheck(req);
+    const input = await body(req, 20000);
+    verifying = input.action === 'login' || input.action === 'register';
+    const rp = relyingParty(req);
+    const challengeCookie = (purpose: string, value: Challenge, res: ReturnType<typeof json>) => {
+      res.cookies.set(CHALLENGE_COOKIE, seal(purpose, value, CHALLENGE_MS), {
+        httpOnly: true,
+        secure: secureCookie(req),
+        sameSite: 'strict',
+        path: '/api/passkeys',
+        maxAge: CHALLENGE_MS / 1000,
+      });
+      return res;
+    };
+    // Each challenge is usable once: the cookie is cleared with every verification.
+    const takeChallenge = (purpose: string) =>
+      unseal<Challenge>(purpose, req.cookies.get(CHALLENGE_COOKIE)?.value);
+    const clear = (res: ReturnType<typeof json>) => {
+      res.cookies.set(CHALLENGE_COOKIE, '', { httpOnly: true, path: '/api/passkeys', maxAge: 0 });
+      return res;
+    };
+
+    if (input.action === 'register-options' || input.action === 'register') {
+      const session = await getSession();
+      if (!session) throw new HttpError(401, 'Silakan masuk kembali.');
+      if (session.role !== 'family' || !session.userId)
+        throw new HttpError(403, 'Sidik jari hanya tersedia untuk akun keluarga pribadi.');
+      if (!writable()) throw new HttpError(403, 'Demo ini hanya dapat dibaca.');
+      // A borrowed, already signed-in phone must not be able to add its own passkey.
+      requireFresh(session);
+      const account = await findAccount(session.userId);
+      if (!account) throw new HttpError(401, 'Silakan masuk kembali.');
+      if (input.action === 'register-options') {
+        const existing = await listPasskeys(account.id);
+        if (existing.length >= 10) throw new HttpError(400, 'Maksimal 10 sidik jari per akun.');
+        const person = (await readFamily()).people.find(
+          (p) => p.id === session.personId && !p.archived,
+        );
+        const options = await generateRegistrationOptions({
+          rpName: rp.name,
+          rpID: rp.id,
+          userName: account.username,
+          userDisplayName: person?.name || account.username,
+          userID: new TextEncoder().encode(account.id),
+          attestationType: 'none',
+          excludeCredentials: existing.map((p) => ({
+            id: p.id,
+            transports: p.transports || undefined,
+          })),
+          authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+        });
+        return challengeCookie(
+          'passkey-register',
+          { challenge: options.challenge, userId: account.id },
+          json({ options }),
+        );
+      }
+      const expected = takeChallenge('passkey-register');
+      if (!expected || expected.userId !== account.id)
+        throw new HttpError(400, 'Waktu pendaftaran habis. Coba lagi.');
+      const verification = await verifyRegistrationResponse({
+        response: input.response as RegistrationResponseJSON,
+        expectedChallenge: expected.challenge,
+        expectedOrigin: rp.origin,
+        expectedRPID: rp.id,
+        requireUserVerification: true,
+      }).catch(() => ({ verified: false as const, registrationInfo: undefined }));
+      if (!verification.verified || !verification.registrationInfo)
+        throw new HttpError(400, 'Sidik jari belum dapat didaftarkan. Coba lagi.');
+      const { credential } = verification.registrationInfo;
+      if (await findPasskey(credential.id))
+        throw new HttpError(409, 'Sidik jari ini sudah terdaftar.');
+      await savePasskey({
+        id: credential.id,
+        account_id: account.id,
+        public_key: Buffer.from(credential.publicKey).toString('base64url'),
+        counter: credential.counter,
+        transports: credential.transports || null,
+        label: deviceLabel(req.headers.get('user-agent')),
+        created_at: Date.now(),
+        last_used_at: null,
+      });
+      // Once a passkey exists, this device follows the shorter passkey session policy.
+      if (session.deviceId) {
+        const device = await findDevice(session.deviceId);
+        if (device) await shortenDevice(device, 'passkey');
+      }
+      return clear(json({ ok: true }));
+    }
+
+    if (input.action === 'login-options') {
+      const options = await generateAuthenticationOptions({
+        rpID: rp.id,
+        userVerification: 'required',
+      });
+      return challengeCookie('passkey-login', { challenge: options.challenge }, json({ options }));
+    }
+
+    if (input.action === 'login') {
+      const expected = takeChallenge('passkey-login');
+      if (!expected) throw new HttpError(400, 'Waktu masuk habis. Coba lagi.');
+      const response = input.response as AuthenticationResponseJSON;
+      const passkey = typeof response?.id === 'string' ? await findPasskey(response.id) : null;
+      if (!passkey) throw failed();
+      const verification = await verifyAuthenticationResponse({
+        response,
+        expectedChallenge: expected.challenge,
+        expectedOrigin: rp.origin,
+        expectedRPID: rp.id,
+        requireUserVerification: true,
+        credential: {
+          id: passkey.id,
+          publicKey: new Uint8Array(Buffer.from(passkey.public_key, 'base64url')),
+          counter: passkey.counter,
+          transports: passkey.transports || undefined,
+        },
+      }).catch(() => null);
+      if (!verification?.verified) throw failed();
+      if (!(await usePasskey(passkey, verification.authenticationInfo.newCounter))) throw failed();
+      const account = await findAccount(passkey.account_id);
+      if (!account || !account.active || account.role !== 'family') throw failed();
+      const family = await readFamily();
+      const current = await getSession();
+      // Confirming identity must use the signed-in account's own passkey.
+      if (input.confirm === true && current?.userId !== account.id) throw failed();
+      const res = json({
+        ok: true,
+        skipIdentity:
+          account.member_ids?.length === 1 &&
+          family.people.some((p) => p.id === account.member_ids![0] && !p.archived),
+      });
+      // Confirming identity for the session already open keeps its device and cookie.
+      if (current?.userId === account.id) {
+        setSessionCookie(res, req, { ...current, authAt: Date.now() });
+        return clear(res);
+      }
+      const { device, token } = await createDevice(
+        account.id,
+        'passkey',
+        deviceLabel(req.headers.get('user-agent')),
+      );
+      setSessionCookie(res, req, deviceSession(account, device, token, family.viewerEpoch));
+      return clear(res);
+    }
+    throw new HttpError(400, 'Tindakan tidak dikenali.');
+  } catch (e) {
+    const res = errorResponse(e);
+    // A failed attempt also consumes the challenge; the client simply asks for a new one.
+    if (verifying)
+      res.cookies.set(CHALLENGE_COOKIE, '', { httpOnly: true, path: '/api/passkeys', maxAge: 0 });
+    return res;
+  }
+});
+
+/** Whether the signed-in account can confirm with a passkey or a password. */
+export const GET = withRequestData(async () => {
+  try {
+    const session = await getSession();
+    if (!session) throw new HttpError(401, 'Silakan masuk kembali.');
+    const account = session.userId ? await findAccount(session.userId) : null;
+    return json({
+      passkeys: account ? (await listPasskeys(account.id)).length : 0,
+      password: account ? !!account.password_hash : true,
+      fresh: isFresh(session),
+    });
+  } catch (e) {
+    return errorResponse(e);
+  }
+});

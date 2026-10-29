@@ -7,7 +7,8 @@ import type { NextRequest } from 'next/server';
 import type { Role, Session, Family } from './types';
 import { readFamily } from './store';
 import { timed } from './request-data';
-import { accountVersion, findAccount } from './accounts';
+import { accountVersion, findAccount, type Account } from './accounts';
+import { checkDeviceToken, deviceActive, findDevice, FRESH_MS, type Device } from './devices';
 export const COOKIE =
   process.env.NODE_ENV !== 'production' && process.env.SILSILAH_SYNTHETIC_DEMO === 'true'
     ? 'silsilah_demo_session'
@@ -78,6 +79,12 @@ export function decodeSession(value?: string): Session | null {
       typeof s.id !== 'string' ||
       typeof s.exp !== 'number' ||
       s.exp < Date.now() ||
+      (s.authAt !== undefined && typeof s.authAt !== 'number') ||
+      (s.deviceId !== undefined &&
+        (typeof s.deviceId !== 'string' ||
+          typeof s.deviceToken !== 'string' ||
+          !s.userId ||
+          s.role !== 'family')) ||
       (s.userId
         ? typeof s.userId !== 'string' || typeof s.credentialVersion !== 'string'
         : s.credentialVersion !== credentialVersion(s.role))
@@ -91,16 +98,27 @@ export function decodeSession(value?: string): Session | null {
 export function sessionValid(s: Session | null, f: Family) {
   return (
     !!s &&
-    (s.role === 'admin' || s.epoch === f.viewerEpoch) &&
+    // Device sessions are revoked one by one (or all at once) in the device store,
+    // so rotating the shared password does not sign out every personal device.
+    (s.role === 'admin' || !!s.deviceId || s.epoch === f.viewerEpoch) &&
+    !(s.role === 'family' && !s.userId && f.sharedLoginDisabled) &&
     !f.revokedSessions.some((x) => x.id === s.id)
   );
+}
+/** Sensitive actions require a recent proof of identity, not just a long-lived cookie. */
+export function isFresh(s: Pick<Session, 'authAt'>) {
+  return !!s.authAt && Date.now() - s.authAt < FRESH_MS && s.authAt <= Date.now();
+}
+export function requireFresh(s: Pick<Session, 'authAt'>) {
+  if (!isFresh(s)) throw new HttpError(403, 'Konfirmasi ulang identitas Anda.', 'reauth');
 }
 export async function getSession(): Promise<Session | null> {
   const s = decodeSession((await cookies()).get(COOKIE)?.value);
   if (!s) return null;
-  const [account, family] = await Promise.all([
+  const [account, family, device] = await Promise.all([
     s.userId ? timed('db_account', () => findAccount(s.userId!)) : Promise.resolve(null),
     readFamily(),
+    s.deviceId ? timed('db_device', () => findDevice(s.deviceId!)) : Promise.resolve(null),
   ]);
   if (s.userId) {
     if (
@@ -108,7 +126,17 @@ export async function getSession(): Promise<Session | null> {
       !account.active ||
       account.role !== s.role ||
       account.username !== s.username ||
-      accountVersion(account) !== s.credentialVersion
+      // Device sessions survive account edits; they are revoked explicitly instead.
+      (!s.deviceId && accountVersion(account) !== s.credentialVersion)
+    )
+      return null;
+  }
+  if (s.deviceId) {
+    if (
+      !device ||
+      device.account_id !== s.userId ||
+      !deviceActive(device) ||
+      !(await checkDeviceToken(device, s.deviceToken!))
     )
       return null;
   }
@@ -127,15 +155,77 @@ export async function getSession(): Promise<Session | null> {
       : s.personId;
   return { ...s, memberIds, personId };
 }
+/** Administrators can change everything, so their sessions never outlive a working day. */
+export const ADMIN_SESSION_MS = 12 * 3600000;
 export function newSession(role: Role, epoch: number, remember: boolean): Session {
+  const now = Date.now();
   return {
     id: randomUUID(),
     role,
     username: role === 'admin' ? config().admin : config().viewer,
     epoch,
-    exp: Date.now() + (remember ? 30 : 1) * 86400000,
+    exp: now + (role === 'admin' ? ADMIN_SESSION_MS : (remember ? 30 : 1) * 86400000),
     credentialVersion: credentialVersion(role),
+    authAt: now,
   };
+}
+/** Session for a personal device. The cookie lives until the device's absolute expiry. */
+export function deviceSession(
+  account: Pick<Account, 'id' | 'username' | 'member_ids' | 'member_id'>,
+  device: Pick<Device, 'id' | 'expires_at'>,
+  token: string,
+  epoch: number,
+): Session {
+  return {
+    id: randomUUID(),
+    role: 'family',
+    username: account.username,
+    userId: account.id,
+    credentialVersion: '',
+    epoch,
+    exp: device.expires_at,
+    remember: true,
+    deviceId: device.id,
+    deviceToken: token,
+    authAt: Date.now(),
+    personId:
+      account.member_ids?.length === 1 ? account.member_ids[0] : account.member_id || undefined,
+  };
+}
+type CookieResponse = { cookies: { set: (name: string, value: string, options: object) => void } };
+/** Persistent cookies only when the user asked to be remembered or set up a device. */
+export function setSessionCookie(res: CookieResponse, req: NextRequest, session: Session) {
+  // Never persist the derived assignment list; getSession recomputes it per request.
+  const { memberIds: _memberIds, ...stored } = session;
+  res.cookies.set(COOKIE, signSession(stored), {
+    httpOnly: true,
+    secure: secureCookie(req),
+    sameSite: 'lax',
+    path: '/',
+    ...(session.remember
+      ? { maxAge: Math.max(1, Math.floor((session.exp - Date.now()) / 1000)) }
+      : {}),
+  });
+}
+/** Short-lived signed values (e.g. WebAuthn challenges) that must not pass as sessions. */
+export function seal(purpose: string, value: object, ttl: number) {
+  const data = Buffer.from(JSON.stringify({ ...value, purpose, exp: Date.now() + ttl })).toString(
+    'base64url',
+  );
+  return `${data}.${createHmac('sha256', config().secret).update(`seal:${data}`).digest('base64url')}`;
+}
+export function unseal<T>(purpose: string, value?: string): T | null {
+  try {
+    const [data, signature, ...rest] = (value || '').split('.');
+    if (!data || !signature || rest.length) return null;
+    const expected = createHmac('sha256', config().secret).update(`seal:${data}`).digest();
+    const actual = Buffer.from(signature, 'base64url');
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
+    const parsed = JSON.parse(Buffer.from(data, 'base64url').toString());
+    return parsed.purpose === purpose && parsed.exp > Date.now() ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 const legacyScrypt = promisify(scrypt);
 const BCRYPT_ROUNDS = 12;

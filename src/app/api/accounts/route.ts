@@ -12,6 +12,7 @@ import {
   updateAccount,
 } from '@/lib/accounts';
 import { readFamily, writable } from '@/lib/store';
+import { forgetAccount } from '@/lib/devices';
 export const runtime = 'nodejs';
 export const GET = withRequestData(async () => {
   try {
@@ -90,13 +91,15 @@ export const POST = withRequestData(async (req: NextRequest) => {
     if (input.memberIds && input.memberIds.some((id) => !familyMembers.has(id)))
       throw new HttpError(400, 'Anggota tidak ditemukan.');
     if (input.action === 'create') {
-      if (!input.username || !input.password)
-        throw new HttpError(400, 'Isi nama pengguna dan kata sandi.');
+      if (!input.username) throw new HttpError(400, 'Isi nama pengguna.');
+      // Family members can rely on invite links and passkeys instead of a password.
+      if (!input.password && input.role === 'admin')
+        throw new HttpError(400, 'Akun pengelola memerlukan kata sandi.');
       if ([c.admin, c.viewer].map((s) => s.toLowerCase()).includes(input.username))
         throw new HttpError(409, 'Nama pengguna ini dikelola melalui konfigurasi lingkungan.');
       const user = await createAccount({
         username: input.username,
-        password_hash: await passwordHash(input.password),
+        password_hash: input.password ? await passwordHash(input.password) : '',
         role: input.role,
         member_id: input.memberIds?.length === 1 ? input.memberIds[0] : input.memberId || null,
         member_ids:
@@ -111,6 +114,8 @@ export const POST = withRequestData(async (req: NextRequest) => {
     }
     const previous = await findAccount(input.id || '');
     if (!previous) throw new HttpError(404, 'Akun tidak ditemukan.');
+    if (input.role === 'admin' && !previous.password_hash && !input.password)
+      throw new HttpError(400, 'Akun pengelola memerlukan kata sandi.');
     if (previous.version !== input.version)
       throw new HttpError(409, 'Akun telah berubah. Muat ulang daftar akun.');
     if (previous.id === session.userId && (!input.active || input.role !== 'admin'))
@@ -142,6 +147,8 @@ export const POST = withRequestData(async (req: NextRequest) => {
       active: input.active,
       ...(input.password ? { password_hash: await passwordHash(input.password) } : {}),
     });
+    // Personal devices and passkeys only ever belong to active family accounts.
+    if (input.role !== 'family' || !input.active) await forgetAccount(previous.id);
     return json({ account: publicAccount(updated) });
   } catch (e) {
     return errorResponse(e);
@@ -164,6 +171,7 @@ export const DELETE = withRequestData(async (req: NextRequest) => {
     if (!account) throw new HttpError(404, 'Akun tidak ditemukan.');
     if (account.version !== input.version)
       throw new HttpError(409, 'Akun telah berubah. Muat ulang daftar akun.');
+    await forgetAccount(account.id);
     await deleteAccount(account);
     return json({ ok: true });
   } catch (e) {

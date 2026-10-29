@@ -118,13 +118,38 @@ Use **Unduh salinan JSON** for a member/relationship/photo export. Stored photos
 
 For Netlify or Vercel, use the Next.js integration and Node.js 22+:
 
-1. Create a Supabase project and run [supabase/schema.sql](supabase/schema.sql), [supabase/photo-storage.sql](supabase/photo-storage.sql), then [supabase/login-rate-limits.sql](supabase/login-rate-limits.sql).
+1. Create a Supabase project and run [supabase/schema.sql](supabase/schema.sql), [supabase/photo-storage.sql](supabase/photo-storage.sql), [supabase/login-rate-limits.sql](supabase/login-rate-limits.sql), then [supabase/device-sessions.sql](supabase/device-sessions.sql).
 2. Configure `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the server. Never use `NEXT_PUBLIC_*` for the service key.
 3. Set `SESSION_SECRET` (at least 32 characters), `ADMIN_USERNAME`, and `ADMIN_PASSWORD`. Optionally configure the shared family login.
 4. Deploy with `npm run build`.
 5. Sign in with the configured default admin, import/create members, then create family accounts.
 
 A new production database starts empty. Missing credentials disable login; Netlify and Vercel require configured durable storage. Existing data is preserved. The schema script can upgrade the earlier table names without discarding records.
+
+### Device invites and passkeys
+
+Family members who would struggle with passwords can be set up per device. In
+**Kelola keluarga → Akun**, create a family account (a password is optional), then
+use the phone icon to create an invite link or QR code. Open it once on the
+member's phone and tap the single button; the phone stays signed in. The member is
+then offered fingerprint/face sign-in (a passkey).
+
+- Invite links are single-use, expire after 3 days, and are stored only as hashes.
+  The token is in the URL fragment, so it never reaches server logs or link previews.
+- Invite-only devices stay signed in for up to 180 days and sign out after 30 days
+  unused. Devices with a passkey use one-week sessions; signing back in is one tap.
+- Each device's token rotates daily, so a copied cookie stops working. Every device
+  is listed with its last use and can be signed out on its own.
+- Sending a profile-change request needs a fresh check (passkey or password within
+  15 minutes), so a borrowed, unlocked phone can only browse.
+- Administrator sessions last at most 12 hours.
+- Once every member has a device, switch off **Login keluarga bersama** so nobody can
+  pick someone else's identity with the shared password.
+
+For an existing deployment, run [supabase/device-sessions.sql](supabase/device-sessions.sql)
+before deploying this version. Passkeys are bound to the site's domain; behind a
+proxy that rewrites the `Host` header, set `APP_ORIGIN` (e.g. `https://silsilah.example`).
+Passkeys need a domain name and HTTPS (or `localhost`), not a bare IP address.
 
 ### Shared login limits
 

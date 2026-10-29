@@ -57,6 +57,7 @@ import {
   PanelLeftOpen,
   PanelLeftClose,
   ImagePlus,
+  KeyRound,
 } from 'lucide-react';
 import type {
   Education,
@@ -72,6 +73,7 @@ import { summary } from '@/lib/types';
 import { explainPath, stepTerm } from '@/lib/relation-explain';
 import ImportPanel from './ImportPanel';
 import AccountManager from './AccountManager';
+import { withFreshIdentity } from './Reauth';
 import DateField from './DateField';
 import { beginActivity } from './activity';
 import { confirmDiscard, useProgress } from './progress';
@@ -155,6 +157,10 @@ export default function FamilyApp({
   const { t, locale } = usePreferences();
 
   const [pendingRequests, setPendingRequests] = useState(initialMeta?.pendingRequests || 0);
+  useEffect(() => {
+    // Rotates a personal device's session token; a no-op for password sessions.
+    void fetch('/api/auth/renew', { method: 'POST' }).catch(() => {});
+  }, []);
   useEffect(() => {
     if (role !== 'admin') return;
     let stale = false;
@@ -2003,23 +2009,26 @@ function Editor({
             .filter(Boolean),
         ),
       ];
-      const r = await api<{ id: string }>(requestMode ? '/api/profile-requests' : '/api/people', {
-        method: 'POST',
-        body: JSON.stringify({
-          action: requestMode ? 'submit' : 'save',
-          id: person?.id,
-          ...(quickAdd && !person
-            ? { link: { as: quickAdd.as, of: quickAdd.of.id, type: linkType } }
-            : {}),
-          person: {
-            ...values,
-            nicknames: [...new Set([...tags(nicknameText), values.nickname].filter(Boolean))],
-            expertise: tags(expertise),
-            interests: tags(interests),
-            version: person?.version || 0,
-          },
-        }),
-      });
+      const send = () =>
+        api<{ id: string }>(requestMode ? '/api/profile-requests' : '/api/people', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: requestMode ? 'submit' : 'save',
+            id: person?.id,
+            ...(quickAdd && !person
+              ? { link: { as: quickAdd.as, of: quickAdd.of.id, type: linkType } }
+              : {}),
+            person: {
+              ...values,
+              nicknames: [...new Set([...tags(nicknameText), values.nickname].filter(Boolean))],
+              expertise: tags(expertise),
+              interests: tags(interests),
+              version: person?.version || 0,
+            },
+          }),
+        });
+      // Profile-change requests need a recent identity check on long-lived devices.
+      const r = await (requestMode ? withFreshIdentity(send) : send());
       setDirty(false);
       onSaved(r.id);
     } catch (e) {
@@ -2933,6 +2942,14 @@ function Management({
         notify={notify}
       />
       <AccountManager writable={!!meta?.writable} notify={notify} />
+      {meta?.sharedLogin !== undefined && (
+        <SharedLogin
+          enabled={meta.sharedLogin}
+          writable={!!meta.writable}
+          onRefresh={onRefresh}
+          notify={notify}
+        />
+      )}
       <ImportPanel writable={!!meta?.writable} onRefresh={onRefresh} notify={notify} />
       {meta?.storage === 'Supabase' && <PhotoStorageManager onRefresh={onRefresh} />}
       <div className="management-grid">
@@ -3030,5 +3047,88 @@ function Management({
         <AuditLog revision={meta?.revision} filter />
       </Card>
     </section>
+  );
+}
+
+function SharedLogin({
+  enabled,
+  writable,
+  onRefresh,
+  notify,
+}: {
+  enabled: boolean;
+  writable: boolean;
+  onRefresh: () => void;
+  notify: (s: string) => void;
+}) {
+  const { t } = usePreferences();
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  async function run(body: object, message: string, done: string) {
+    if (!(await confirmAction(t(message)))) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api('/api/access', { method: 'POST', body: JSON.stringify(body) });
+      onRefresh();
+      notify(t(done));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card className="management-card">
+      <h2>
+        <KeyRound size={21} />
+        {t('Login keluarga bersama')}
+      </h2>
+      <p>
+        {t(
+          enabled
+            ? 'Login keluarga bersama aktif. Setelah setiap anggota memiliki undangan perangkat, matikan agar tidak ada yang dapat mengaku sebagai orang lain.'
+            : 'Login keluarga bersama dimatikan. Anggota masuk dengan akun pribadi, undangan perangkat, atau sidik jari.',
+        )}
+      </p>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="invite-actions">
+        <Button
+          variant="outline"
+          className="button secondary"
+          disabled={!writable || busy}
+          aria-busy={busy}
+          onClick={() =>
+            run(
+              { action: 'shared-login', enabled: !enabled },
+              enabled
+                ? 'Matikan login keluarga bersama? Semua yang masuk dengan akun bersama akan keluar.'
+                : 'Aktifkan kembali login keluarga bersama?',
+              enabled ? 'Login keluarga bersama dimatikan.' : 'Login keluarga bersama diaktifkan.',
+            )
+          }
+        >
+          {t(enabled ? 'Matikan login bersama' : 'Aktifkan login bersama')}
+        </Button>
+        <Button
+          variant="outline"
+          className="button secondary danger"
+          disabled={!writable || busy}
+          onClick={() =>
+            run(
+              { action: 'revoke' },
+              'Keluarkan semua anggota keluarga dari semua perangkat? Setiap perangkat pribadi harus diundang ulang.',
+              'Semua sesi keluarga diakhiri.',
+            )
+          }
+        >
+          {t('Akhiri semua sesi keluarga')}
+        </Button>
+      </div>
+    </Card>
   );
 }

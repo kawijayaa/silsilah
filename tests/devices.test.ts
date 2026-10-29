@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import {
+  acceptInvite,
+  checkDeviceToken,
+  createDevice,
+  createInvite,
+  DEVICE_POLICY,
+  deviceActive,
+  findDevice,
+  findInvite,
+  forgetAccount,
+  listDevices,
+  revokeDevice,
+  rotateDevice,
+  shortenDevice,
+} from '../src/lib/devices';
+import {
+  ADMIN_SESSION_MS,
+  decodeSession,
+  isFresh,
+  newSession,
+  sessionValid,
+  signSession,
+} from '../src/lib/auth';
+import { seedFamily } from '../src/lib/seed';
+
+let directory: string;
+beforeEach(async () => {
+  directory = await mkdtemp(path.join(os.tmpdir(), 'silsilah-devices-'));
+  vi.stubEnv('SILSILAH_DATA_DIR', directory);
+  vi.stubEnv('VERCEL', '');
+  vi.stubEnv('NETLIFY', '');
+  vi.stubEnv('SUPABASE_URL', '');
+  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  await rm(directory, { recursive: true, force: true });
+});
+
+it('invite links work once, store only a hash, and are replaced by newer invites', async () => {
+  const first = await createInvite('account-1', 'admin');
+  expect(first.invite.token_hash).not.toContain(first.token);
+  const second = await createInvite('account-1', 'admin');
+  expect(await findInvite(first.token)).toBeNull();
+  const invite = (await findInvite(second.token))!;
+  expect(invite.account_id).toBe('account-1');
+  const { device } = await acceptInvite(invite, 'Android · Chrome');
+  expect(device.method).toBe('invite');
+  await expect(acceptInvite(invite, 'Another phone')).rejects.toMatchObject({ status: 410 });
+  expect(await findInvite(second.token)).toBeNull();
+  expect(await findInvite('not-a-token')).toBeNull();
+});
+
+it('invites expire after three days', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const { token } = await createInvite('account-1', 'admin');
+  vi.setSystemTime(Date.now() + 3 * 86400000 + 1);
+  expect(await findInvite(token)).toBeNull();
+});
+
+it('rotation keeps the old token until the new one is seen, then rejects copies of it', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const { device, token } = await createDevice('account-1', 'invite', 'Phone');
+  const next = (await rotateDevice(device))!;
+  // The response carrying the new token may be lost: the old one still works.
+  expect(await checkDeviceToken((await findDevice(device.id))!, token)).toBe(true);
+  expect(await checkDeviceToken((await findDevice(device.id))!, next)).toBe(true);
+  // Requests already in flight with the old token succeed briefly...
+  expect(await checkDeviceToken((await findDevice(device.id))!, token)).toBe(true);
+  vi.setSystemTime(Date.now() + 61000);
+  // ...but a copied old cookie stops working once the real device has moved on.
+  expect(await checkDeviceToken((await findDevice(device.id))!, token)).toBe(false);
+  expect(await checkDeviceToken((await findDevice(device.id))!, next)).toBe(true);
+  expect(await checkDeviceToken((await findDevice(device.id))!, 'forged')).toBe(false);
+});
+
+it('device sessions slide while used, stop when idle or past the cap, and can be revoked alone', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const start = Date.now();
+  const { device, token } = await createDevice('account-1', 'invite', 'Phone');
+  const other = await createDevice('account-1', 'invite', 'Tablet');
+  vi.setSystemTime(start + 20 * 86400000);
+  expect(await checkDeviceToken((await findDevice(device.id))!, token)).toBe(true);
+  vi.setSystemTime(start + 45 * 86400000);
+  // Used on day 20, so still inside the 30-day idle window on day 45.
+  expect(deviceActive((await findDevice(device.id))!)).toBe(true);
+  expect(deviceActive((await findDevice(other.device.id))!)).toBe(false);
+  vi.setSystemTime(start + DEVICE_POLICY.invite.absolute + 1);
+  expect(deviceActive((await findDevice(device.id))!)).toBe(false);
+  vi.setSystemTime(start);
+  expect(await revokeDevice(device.id, 'someone-else')).toBe(false);
+  expect(await revokeDevice(device.id, 'account-1')).toBe(true);
+  expect(deviceActive((await findDevice(device.id))!)).toBe(false);
+  expect((await listDevices('account-1')).map((d) => d.id)).toEqual([other.device.id]);
+  await forgetAccount('account-1');
+  expect(await listDevices('account-1')).toEqual([]);
+});
+
+it('adding a passkey moves the device to the one-week policy', async () => {
+  const { device } = await createDevice('account-1', 'invite', 'Phone');
+  await shortenDevice(device, 'passkey');
+  const shortened = (await findDevice(device.id))!;
+  expect(shortened.method).toBe('passkey');
+  expect(shortened.expires_at).toBeLessThanOrEqual(Date.now() + DEVICE_POLICY.passkey.absolute);
+  expect(shortened.idle_ms).toBe(DEVICE_POLICY.passkey.idle);
+});
+
+it('session rules: short admin sessions, device sessions bound to accounts, shared-login switch, freshness', () => {
+  const family = seedFamily(0);
+  const admin = newSession('admin', family.viewerEpoch, true);
+  expect(admin.exp - Date.now()).toBeLessThanOrEqual(ADMIN_SESSION_MS);
+  const shared = newSession('family', family.viewerEpoch, true);
+  expect(isFresh(shared)).toBe(true);
+  expect(isFresh({ authAt: Date.now() - 16 * 60000 })).toBe(false);
+  expect(isFresh({})).toBe(false);
+  family.sharedLoginDisabled = true;
+  expect(sessionValid(shared, family)).toBe(false);
+  const device = {
+    ...shared,
+    userId: 'account-1',
+    credentialVersion: '',
+    deviceId: 'device-1',
+    deviceToken: 'token',
+  };
+  expect(decodeSession(signSession(device))?.deviceId).toBe('device-1');
+  // A device session must belong to a family account.
+  expect(decodeSession(signSession({ ...device, userId: undefined }))).toBeNull();
+  expect(decodeSession(signSession({ ...device, role: 'admin' }))).toBeNull();
+  // Rotating the shared password does not sign out personal devices.
+  family.viewerEpoch++;
+  expect(sessionValid(device, family)).toBe(true);
+  expect(sessionValid({ ...shared, userId: 'account-2' }, family)).toBe(false);
+});

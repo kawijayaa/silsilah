@@ -143,3 +143,18 @@ it('rejects missing trusted IPs and never falls back to instance-local counters 
   ).rejects.toMatchObject({ status: 503 });
   expect(database.rpc).not.toHaveBeenCalled();
 });
+
+it('keys self-hosted logins on an explicitly trusted proxy header so one client cannot lock out everyone', async () => {
+  vi.stubEnv('TRUSTED_CLIENT_IP_HEADER', 'X-Real-IP');
+  for (let i = 0; i < 10; i++)
+    await reserveLoginAttempt(new Headers({ 'x-real-ip': '192.0.2.1' }), `user-${i}`, secret);
+  await expect(
+    reserveLoginAttempt(new Headers({ 'x-real-ip': '192.0.2.1' }), 'another', secret),
+  ).rejects.toMatchObject({ status: 429 });
+  await expect(
+    reserveLoginAttempt(new Headers({ 'x-real-ip': '192.0.2.2' }), 'another', secret),
+  ).resolves.toBeTypeOf('function');
+  await expect(
+    reserveLoginAttempt(new Headers({ 'x-forwarded-for': '192.0.2.3' }), 'another', secret),
+  ).rejects.toMatchObject({ status: 503 });
+});
