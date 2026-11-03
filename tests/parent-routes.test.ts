@@ -307,3 +307,60 @@ test('rounded paths soften corners and skip points that do not turn', () => {
     ]),
   ).toBe('M 5 0 L 5 30');
 });
+
+test('children on different rows share one line from their parents', () => {
+  const parents = [
+    ...couple('near', 'father', 'mother', 'near'),
+    ...couple('far', 'father', 'mother', 'far'),
+  ];
+  const positions = new Map([
+    ['father', { x: 0, y: 0 }],
+    ['mother', { x: 344, y: 0 }],
+    ['near', { x: 0, y: 320 }],
+    ['far', { x: 344, y: 640 }],
+  ]);
+  const routes = parentRoutes({ parents }, positions);
+  const lines = parents.map((edge) => routes.get(edge.id)!);
+  expect(new Set(lines.map((line) => line.detourX)).size).toBe(1);
+  expect(new Set(lines.map((line) => line.departureY)).size).toBe(1);
+  // It has to clear the nearer child's card on the way to the further one.
+  expect(lines[0].detourX! < 0 - 8 || lines[0].detourX! > CARD_WIDTH + 8).toBe(true);
+  expect(routes.get('near-a')!.centerY).toBeLessThan(320);
+  expect(routes.get('far-a')!.centerY).toBeGreaterThan(320 + CARD_HEIGHT);
+});
+
+test('a single parent sends several detoured children down one trunk', () => {
+  const parents = ['one', 'two'].map((child) => ({
+    id: child,
+    parent: 'parent',
+    child,
+    type: 'biological' as const,
+  }));
+  const positions = new Map([
+    ['parent', { x: 0, y: 0 }],
+    ['obstacle', { x: 0, y: 320 }],
+    ['one', { x: 344, y: 640 }],
+    ['two', { x: 688, y: 640 }],
+  ]);
+  const routes = parentRoutes({ parents }, positions);
+  expect(routes.get('one')!.detourX).toBeDefined();
+  expect(routes.get('two')).toEqual(routes.get('one'));
+});
+
+test("a stem steps aside rather than running along another family's line", () => {
+  const parents = [
+    ...couple('pair', 'father', 'mother', 'child'),
+    // This child's drop sits exactly where the couple's stem would.
+    { id: 'other', parent: 'solo', child: 'below', type: 'biological' as const },
+  ];
+  const positions = new Map([
+    ['father', { x: 0, y: 0 }],
+    ['mother', { x: 344, y: 0 }],
+    ['solo', { x: 1032, y: 0 }],
+    ['child', { x: 0, y: 320 }],
+    ['below', { x: 172, y: 320 }],
+  ]);
+  const { detourX } = parentRoutes({ parents }, positions).get('pair-a')!;
+  expect(detourX).not.toBe(332);
+  expect(Math.abs(detourX! - 332)).toBeLessThanOrEqual(96);
+});

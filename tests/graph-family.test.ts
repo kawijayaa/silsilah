@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { graphFamily } from '../src/lib/graph-family';
+import { CONNECTION_LANE_GAP } from '../src/lib/graph-lanes';
 import { demoFamily } from '../src/lib/demo-family';
 import { summary } from '../src/lib/types';
 import { layoutFullTree, CARD_HEIGHT, ROW_GAP } from '../src/lib/graph-layout';
@@ -47,7 +48,9 @@ test('focused routing avoids reserving empty space for hundreds of invisible lin
   expect(focused.size).toBe(graph.people.length);
   for (const [id, point] of focused) expect(point.x).toBe(full.get(id)!.x);
   const rows = [...new Set([...focused.values()].map((p) => p.y))].sort((a, b) => a - b);
-  for (let i = 1; i < rows.length; i++) expect(rows[i] - rows[i - 1] - CARD_HEIGHT).toBe(ROW_GAP);
+  // Couples reserve a joining lane, so a busy gap may exceed the minimum by one lane at most.
+  for (let i = 1; i < rows.length; i++)
+    expect(rows[i] - rows[i - 1] - CARD_HEIGHT).toBeLessThanOrEqual(ROW_GAP + CONNECTION_LANE_GAP);
   expect(Math.max(...[...focused.values()].map((p) => p.y))).toBeLessThan(
     Math.max(...[...full.values()].map((p) => p.y)),
   );
