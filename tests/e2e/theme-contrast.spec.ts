@@ -138,6 +138,9 @@ for (const theme of ['light', 'dark', 'system'] as const) {
     });
     await page.getByRole('button', { name: 'Tutup profil', exact: true }).click();
     await page.getByRole('button', { name: 'Kelola keluarga', exact: true }).click();
+    await expect(page.locator('.stat-grid:visible')).toBeVisible();
+    await checkTextContrast(page);
+    await page.getByRole('link', { name: 'Akun', exact: true }).click();
     await expect(page.locator('.accounts-card:visible')).toBeVisible();
     await checkTextContrast(page);
     await page.getByRole('button', { name: 'Tambah akun', exact: true }).click();

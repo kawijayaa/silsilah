@@ -158,11 +158,15 @@ for (const theme of ['light', 'dark'])
         data: { username: 'admin', password: 'admin12345' },
       });
       await page.goto('/kelola');
-      await expect(page.getByRole('button', { name: 'Tambah akun', exact: true })).toBeVisible();
+      await expect(page.locator('.stat-grid')).toBeVisible();
       await snapshot(page, info, 'manage');
+      await page.goto('/kelola/akun');
+      await expect(page.getByRole('button', { name: 'Tambah akun', exact: true })).toBeVisible();
+      await snapshot(page, info, 'manage-accounts');
       await page.getByRole('button', { name: 'Tambah akun', exact: true }).click();
       await snapshot(page, info, 'account-editor');
       await page.getByRole('button', { name: 'Tutup', exact: true }).click();
+      await page.goto('/kelola/cabang');
       await page.getByRole('button', { name: 'Tambah cabang', exact: true }).click();
       await snapshot(page, info, 'branch-editor');
       await page.getByRole('button', { name: 'Tutup', exact: true }).click();

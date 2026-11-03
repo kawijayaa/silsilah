@@ -22,7 +22,6 @@ test('anonymous and tampered sessions cannot read protected endpoints or pages',
       'export',
     ].map((kind) => `/api/family?kind=${kind}&id=siti`),
     '/api/photos?photo=storage:profiles/' + 'a'.repeat(64) + '.webp',
-    '/api/photos/migrate',
     '/api/accounts',
     '/api/profile-requests',
   ];
@@ -62,7 +61,6 @@ test('family sessions cannot access administrator reads or mutations', async ({ 
   ).toBe(200);
   for (const endpoint of [
     '/api/accounts',
-    '/api/photos/migrate',
     '/api/family?kind=export',
     '/api/family?kind=archived',
   ]) {
@@ -74,7 +72,6 @@ test('family sessions cannot access administrator reads or mutations', async ({ 
     '/api/branches',
     '/api/access',
     '/api/import',
-    '/api/photos/migrate',
   ]) {
     expect((await request.post(endpoint, { headers, data: {} })).status(), endpoint).toBe(403);
   }

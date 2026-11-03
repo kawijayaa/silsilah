@@ -7,7 +7,7 @@ import type { NextRequest } from 'next/server';
 import type { Role, Session, Family } from './types';
 import { readFamily } from './store';
 import { timed } from './request-data';
-import { accountVersion, findAccount, type Account } from './accounts';
+import { accountVersion, createAccount, findAccount, type Account } from './accounts';
 import { checkDeviceToken, deviceActive, findDevice, FRESH_MS, type Device } from './devices';
 export const COOKIE =
   process.env.NODE_ENV !== 'production' && process.env.SILSILAH_SYNTHETIC_DEMO === 'true'
@@ -21,6 +21,8 @@ export function isDemo() {
   );
 }
 const DEMO_PASSWORDS = ['keluarga123', 'admin12345'];
+/** Demo builds keep a sample family login so the family view can be tried. */
+export const DEMO_FAMILY = { username: 'keluarga', password: 'keluarga123' };
 /** Production cookies are always Secure: TLS often terminates before the app. */
 export function secureCookie(request: NextRequest) {
   return process.env.NODE_ENV === 'production' || request.nextUrl.protocol === 'https:';
@@ -30,34 +32,27 @@ export function config() {
   const secret =
     process.env.SESSION_SECRET ||
     (demo ? 'silsilah-local-development-only-secret-do-not-use-real-data' : '');
-  const viewer = process.env.FAMILY_USERNAME || (demo ? 'keluarga' : ''),
-    viewerPassword = process.env.FAMILY_PASSWORD || (demo ? 'keluarga123' : ''),
-    admin = process.env.ADMIN_USERNAME || (demo ? 'admin' : ''),
+  const admin = process.env.ADMIN_USERNAME || (demo ? 'admin' : ''),
     adminPassword = process.env.ADMIN_PASSWORD || (demo ? 'admin12345' : '');
   if (
     secret.length < 32 ||
     !admin ||
     !adminPassword ||
-    !!viewer !== !!viewerPassword ||
     Buffer.byteLength(adminPassword, 'utf8') > 72 ||
-    Buffer.byteLength(viewerPassword, 'utf8') > 72 ||
     (process.env.NODE_ENV === 'production' &&
-      // The shared family password unlocks every profile and photo: hold it to
-      // the admin minimum and never accept the published demo credentials.
-      (adminPassword.length < 10 ||
-        (!!viewerPassword && viewerPassword.length < 10) ||
-        DEMO_PASSWORDS.includes(adminPassword) ||
-        DEMO_PASSWORDS.includes(viewerPassword)))
+      // Never accept a short admin password or the published demo credentials.
+      (adminPassword.length < 10 || DEMO_PASSWORDS.includes(adminPassword)))
   )
     throw new Error(
       'Konfigurasi akses belum lengkap. Pengelola perlu mengisi variabel lingkungan.',
     );
-  return { secret, viewer, viewerPassword, admin, adminPassword, demo };
+  return { secret, admin, adminPassword, demo };
 }
-export function credentialVersion(role: Role) {
+/** Only the environment admin signs in without a stored account. */
+export function credentialVersion() {
   const c = config();
   return createHmac('sha256', c.secret)
-    .update(role === 'admin' ? `${c.admin}:${c.adminPassword}` : `${c.viewer}:${c.viewerPassword}`)
+    .update(`${c.admin}:${c.adminPassword}`)
     .digest('hex')
     .slice(0, 24);
 }
@@ -87,7 +82,7 @@ export function decodeSession(value?: string): Session | null {
           s.role !== 'family')) ||
       (s.userId
         ? typeof s.userId !== 'string' || typeof s.credentialVersion !== 'string'
-        : s.credentialVersion !== credentialVersion(s.role))
+        : s.role !== 'admin' || s.credentialVersion !== credentialVersion())
     )
       return null;
     return s;
@@ -101,7 +96,6 @@ export function sessionValid(s: Session | null, f: Family) {
     // Device sessions are revoked one by one (or all at once) in the device store,
     // so rotating the shared password does not sign out every personal device.
     (s.role === 'admin' || !!s.deviceId || s.epoch === f.viewerEpoch) &&
-    !(s.role === 'family' && !s.userId && f.sharedLoginDisabled) &&
     !f.revokedSessions.some((x) => x.id === s.id)
   );
 }
@@ -162,10 +156,11 @@ export function newSession(role: Role, epoch: number, remember: boolean): Sessio
   return {
     id: randomUUID(),
     role,
-    username: role === 'admin' ? config().admin : config().viewer,
+    // Family sessions always come from a stored account, which fills these in.
+    username: role === 'admin' ? config().admin : '',
     epoch,
     exp: now + (role === 'admin' ? ADMIN_SESSION_MS : (remember ? 30 : 1) * 86400000),
-    credentialVersion: credentialVersion(role),
+    credentialVersion: role === 'admin' ? credentialVersion() : '',
     authAt: now,
   };
 }
@@ -252,13 +247,11 @@ export async function verifyPassword(password: string, stored: string): Promise<
   }
 }
 const environmentHashes = new Map<string, Promise<string>>();
-export async function environmentPasswordHash(role: Role) {
-  const c = config(),
-    password = role === 'admin' ? c.adminPassword : c.viewerPassword,
-    key = `${role}:${credentialVersion(role)}`;
+export async function environmentPasswordHash() {
+  const key = credentialVersion();
   let hash = environmentHashes.get(key);
   if (!hash) {
-    hash = passwordHash(password);
+    hash = passwordHash(config().adminPassword);
     if (environmentHashes.size > 4) environmentHashes.clear();
     environmentHashes.set(key, hash);
   }
@@ -286,5 +279,20 @@ export function sameOrigin(request: NextRequest) {
     return parsed.origin === origin && parsed.host === host && parsed.protocol === `${protocol}:`;
   } catch {
     return false;
+  }
+}
+/** Creates the demo family account on first use; null when the demo cannot store accounts. */
+export async function demoFamilyAccount(): Promise<Account | null> {
+  try {
+    return await createAccount({
+      username: DEMO_FAMILY.username,
+      password_hash: await passwordHash(DEMO_FAMILY.password),
+      role: 'family',
+      member_id: null,
+    });
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 409)
+      return findAccount(DEMO_FAMILY.username, 'username');
+    return null;
   }
 }

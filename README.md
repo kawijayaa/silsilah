@@ -48,7 +48,7 @@ There are exactly two roles:
 
 Use **Kelola keluarga → Akun** to create accounts, assign roles and members, reset passwords, or disable and delete accounts. Passwords are stored as bcrypt hashes (cost 12) and are never returned to the browser. Changing a role, password, active status, or member assignments invalidates that account’s existing sessions. Family users cannot manage accounts or write family records.
 
-The default admin comes from `ADMIN_USERNAME` and `ADMIN_PASSWORD`. It remains available independently of stored accounts and cannot be modified in the application. Optional `FAMILY_USERNAME` / `FAMILY_PASSWORD` retain shared family access. Stored usernames cannot reuse either environment-managed username.
+The default admin comes from `ADMIN_USERNAME` and `ADMIN_PASSWORD`. It remains available independently of stored accounts and cannot be modified in the application. There is no shared family login: each family member uses a personal account created in **Kelola keluarga → Akun**, with a password, a device invite or a passkey. `FAMILY_USERNAME` / `FAMILY_PASSWORD` are no longer read. Stored usernames cannot reuse the environment admin's username. Local demo builds create a sample `keluarga` family account on its first sign-in.
 
 A family account with one assigned member opens that profile automatically after login. Accounts with multiple assignments choose among those members; unassigned accounts can choose any active member. This identity sets the default graph target and relationship reference. Stored accounts remember the choice separately from their assignments; the current session also keeps it in a signed HttpOnly cookie.
 
@@ -59,6 +59,8 @@ Account assignments and deletion: before deploying this version to Supabase, run
 ## Profile edit requests
 
 Family users can open an assigned profile (or their selected profile if unassigned) and choose **Ajukan perubahan profil**. Changes stay pending until an admin opens the dedicated **Permintaan profil** page at `/permintaan` and approves or rejects them with a reason. Pending requests appear as a sidebar badge. The list shows compact summaries. Each request has an admin-only detail page at `/permintaan/[id]`, with review actions and profile-style comparisons. An arrow connects original and proposed values, including education, tags, contacts, and photos. On smaller screens, comparison values stack vertically. Users see a compact history of their three latest requests (with an option to show all), status, changed field names, and any rejection reason on their profile. Submission feedback appears inside the profile dialog, above its blur layer, with theme-aware contrast; only one request may be pending per profile.
+
+Family users can also propose a new relative from any profile with **Tambah anak**, **Tambah orang tua** or **Tambah pasangan**. The member and the relationship are created together only when an admin approves the request on the same `/permintaan` page. Until then the proposal is visible only to its author and admins, each account may hold up to 20 pending proposals, and the same name cannot be proposed twice for the same relationship while one is pending.
 
 Approval applies only changed fields and increments the profile version. If the profile was edited, archived, or replaced after submission, the admin must reject the request and ask for a new one. Replacing the tree through JSON import rejects pending requests. Requests and review history live in the existing private family snapshot, so no additional Supabase migration is needed.
 
@@ -120,7 +122,7 @@ For Netlify or Vercel, use the Next.js integration and Node.js 22+:
 
 1. Create a Supabase project and run [supabase/schema.sql](supabase/schema.sql), [supabase/photo-storage.sql](supabase/photo-storage.sql), [supabase/login-rate-limits.sql](supabase/login-rate-limits.sql), then [supabase/device-sessions.sql](supabase/device-sessions.sql).
 2. Configure `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the server. Never use `NEXT_PUBLIC_*` for the service key.
-3. Set `SESSION_SECRET` (at least 32 characters), `ADMIN_USERNAME`, and `ADMIN_PASSWORD`. Optionally configure the shared family login.
+3. Set `SESSION_SECRET` (at least 32 characters), `ADMIN_USERNAME`, and `ADMIN_PASSWORD`.
 4. Deploy with `npm run build`.
 5. Sign in with the configured default admin, import/create members, then create family accounts.
 
@@ -143,8 +145,13 @@ then offered fingerprint/face sign-in (a passkey).
 - Sending a profile-change request needs a fresh check (passkey or password within
   15 minutes), so a borrowed, unlocked phone can only browse.
 - Administrator sessions last at most 12 hours.
-- Once every member has a device, switch off **Login keluarga bersama** so nobody can
-  pick someone else's identity with the shared password.
+- Admin accounts created in **Akun** can add a passkey from the fingerprint icon on
+  their own row, then sign in with it. A passkey sign-in gives the same 12-hour
+  browser session as a password, not a personal device. The admin set in the
+  environment (`ADMIN_USERNAME`) has no stored account, so it cannot use passkeys.
+  Changing an account's role or deactivating it removes its passkeys.
+- **Akhiri semua sesi keluarga** at the bottom of **Akun** signs every family member out
+  of every browser and device at once.
 
 For an existing deployment, run [supabase/device-sessions.sql](supabase/device-sessions.sql)
 before deploying this version. Passkeys are bound to the site's domain; behind a
@@ -173,18 +180,13 @@ live in `login-limits.sqlite` in the data directory and survive process restarts
 This limits password guessing; an attacker can still temporarily exhaust a known
 account's allowance, so keep strong passwords and monitor login abuse.
 
-### Move existing photos to private Storage
+### Private photo Storage
 
-For an existing deployment:
-
-1. Run [supabase/photo-storage.sql](supabase/photo-storage.sql) in Supabase SQL Editor. It creates the private `family-photos` bucket and blocks direct `anon`/`authenticated` client access, including access through existing broad policies. Keep this bucket private. Existing server-only `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` variables are sufficient.
-2. Deploy this version. Existing embedded photos continue displaying; new uploads and proposed profile photos use Storage automatically.
-3. Sign in as admin, open **Kelola keluarga → Penyimpanan foto**, and choose **Pindahkan foto lama**. Each request moves up to three distinct images, including archived profiles and edit-request snapshots. Both the profile image and thumbnail are read back and compared before the embedded value is replaced. Existing optimized WebP photos are preserved byte for byte.
-4. Wait for **Semua foto sudah menggunakan Storage.** You can stop after a batch, leave the page, or retry after an error; completed batches remain saved. Concurrent profile edits are preserved. Migration does not change profile versions or invalidate pending edit requests.
+Run [supabase/photo-storage.sql](supabase/photo-storage.sql) in Supabase SQL Editor. It creates the private `family-photos` bucket and blocks direct `anon`/`authenticated` client access, including access through existing broad policies. Keep this bucket private. Existing server-only `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` variables are sufficient. New uploads and proposed profile photos use Storage automatically; photos embedded by older versions keep displaying.
 
 Profile photos are at most 600×600; graph thumbnails are at most 160×160, generated with Sharp without relying on paid Storage image transformations. The snapshot stores only immutable content-addressed references such as `storage:profiles/<hash>.webp`. The application serves photos through authenticated, stable URLs. Image bytes are cached per server instance for up to ten minutes, bounded to 16 MiB and 512 entries, with concurrent downloads deduplicated. Browser responses use private caching for 60 seconds, Cookie variation, and immutable ETags; authorization and visibility are checked before every network response, including 304 responses. Already cached browser images can remain available for that 60-second window after revocation. This works with existing Storage objects regardless of their original cache-control setting; no re-upload or SQL change is needed.
 
-Old and unreferenced objects are retained to protect review history and concurrent writers, including uploads whose database commit failed. No automatic deletion runs during migration, replacement imports, photo removal, or request rejection. Include the bucket in backups; manual cleanup must preserve all current and historical references. If the bucket is missing or public, photo writes fail rather than embedding new hosted photos as a silent fallback.
+Old and unreferenced objects are retained to protect review history and concurrent writers, including uploads whose database commit failed. No automatic deletion runs during replacement imports, photo removal, or request rejection. Include the bucket in backups; manual cleanup must preserve all current and historical references. If the bucket is missing or public, photo writes fail rather than embedding new hosted photos as a silent fallback.
 
 For Netlify, import the Git repository. The checked-in `netlify.toml` sets `npm run build`, `.next`, and Node.js 22. Set credentials in the dashboard environment variables for both builds and functions, then deploy. Netlify automatically supplies its Next.js adapter; do not use static export or a catch-all SPA redirect. Keep production database credentials out of deploy previews.
 
@@ -216,7 +218,7 @@ Browser tests run on port 3100 using `.data/e2e`, independently of development d
 
 Sessions use signed HttpOnly cookies, bcrypt password verification, origin checks, credential-version checks, global family-session revocation, and device-specific logout. Login throttling is currently per server process; shared distributed throttling and MFA/OAuth are not implemented. Photos and family APIs require authenticated access. Family JSON is private/no-store; stored photos use private, Cookie-scoped 60-second browser caching, while embedded/local photos use private/no-cache. Both authenticate every revalidation.
 
-Hosted family data uses a single JSON snapshot with optimistic revision checks; local writes are serialized and atomic. Accounts use separate database records. Hosted photos use private Supabase Storage; embedded photos remain supported for local development and migration. Normalized family tables remain a possible next optimization for large snapshots. Hosted behavior is tested with simulated Storage operations; the configured deployment still needs a real upload/migration/export smoke test.
+Hosted family data uses a single JSON snapshot with optimistic revision checks; local writes are serialized and atomic. Accounts use separate database records. Hosted photos use private Supabase Storage; embedded photos remain supported for local development and older data. Normalized family tables remain a possible next optimization for large snapshots. Hosted behavior is tested with simulated Storage operations; the configured deployment still needs a real upload/export smoke test.
 
 Complex relationships use recorded paths rather than guessed names. Video, arbitrary historical undo, and pedigree-route enumeration are not implemented. See [PLAN.md](PLAN.md) for the longer-term architecture and release checks.
 
@@ -243,7 +245,7 @@ Snapshot-cache optimizations need no new environment variables or schema changes
 
 Inspect an authenticated API request in browser developer tools → Network → response headers. `Server-Timing` reports `db_revision`, `db_snapshot` (only on full loads), `db_account` (database accounts), `graph`, and total `request`, in milliseconds. Compare initial requests and repeated requests, then repeat after editing a member. Warm unchanged reads should omit `db_snapshot`. These headers contain durations only.
 
-The existing primary keys index family and account lookups; extra indexes do not solve large JSON transfers. Cold instances and writes still transfer the family JSON snapshot, but migrated media no longer contributes to its size. For persistent cold-load/write delays, the next structural change is separate member/relationship/request tables. If revision/account timings dominate, check the hosting-function region against the Supabase region. Server-instance caches are opportunistic and disappear on restart; no cross-instance TTL is used to delay revocation.
+The existing primary keys index family and account lookups; extra indexes do not solve large JSON transfers. Cold instances and writes still transfer the family JSON snapshot, but Storage photos do not contribute to its size. For persistent cold-load/write delays, the next structural change is separate member/relationship/request tables. If revision/account timings dominate, check the hosting-function region against the Supabase region. Server-instance caches are opportunistic and disappear on restart; no cross-instance TTL is used to delay revocation.
 
 ### UI components
 

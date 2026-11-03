@@ -39,12 +39,6 @@ export const english: Record<string, string> = {
     'Choose a living member with a birth date to find people of similar age.',
   'Pilih jenis hubungan.': 'Choose a relationship type.',
   'Rentang pencarian tidak valid.': 'Invalid search range.',
-  'Penyimpanan foto': 'Photo storage',
-  'Foto lama': 'Embedded photos',
-  'Pindahkan foto lama': 'Move embedded photos',
-  'Memindahkan foto…': 'Moving photos…',
-  'Hentikan setelah kelompok ini': 'Stop after this batch',
-  'Semua foto sudah menggunakan Storage.': 'All photos now use Storage.',
   'Memindahkan foto ke Supabase Storage': 'Moved photos to Supabase Storage',
   'Supabase Storage belum tersedia.': 'Supabase Storage is not available.',
   'Siapkan bucket foto dengan supabase/photo-storage.sql.':
@@ -204,6 +198,20 @@ export const english: Record<string, string> = {
   'Ajukan perubahan profil': 'Request profile changes',
   'Permintaan perubahan profil': 'Profile edit requests',
   'Kirim permintaan': 'Submit request',
+  'Anggota baru: anak dari {0}': 'New member: child of {0}',
+  'Anggota baru: orang tua dari {0}': 'New member: parent of {0}',
+  'Anggota baru: pasangan dari {0}': 'New member: partner of {0}',
+  'anggota yang diarsipkan': 'a removed member',
+  'Permintaan anggota baru {0} disetujui.': 'New member request for {0} approved.',
+  'Permintaan anggota baru {0} ditolak.': 'New member request for {0} rejected.',
+  'Anggota baru ditambahkan setelah permintaan ini disetujui pengelola.':
+    'The new member is added once an admin approves this request.',
+  'Hanya anggota keluarga yang dapat mengajukan anggota baru.':
+    'Only family members can request a new member.',
+  'Anggota ini sudah diajukan dan menunggu tinjauan.':
+    'This member has already been requested and is awaiting review.',
+  'Terlalu banyak permintaan anggota baru yang menunggu. Tunggu tinjauan pengelola.':
+    'Too many new member requests are pending. Wait for an admin to review them.',
   'Permintaan dikirim untuk ditinjau.': 'Request submitted for review.',
   'Belum ada permintaan.': 'No requests yet.',
   'Menunggu tinjauan': 'Pending review',
@@ -357,8 +365,8 @@ export const english: Record<string, string> = {
   'Temukan hubungan': 'Find a relationship',
   'Pilih dua nama pada Cari hubungan untuk melihat hubungan, tingkat generasi, dan jalurnya.':
     'Choose two people in Find relationship to see their relationship, generation level, and connection path.',
-  'Anggota memakai login bersama untuk melihat. Pengelola memakai akun pribadi untuk mengubah data. Keluar hanya mengakhiri akses di perangkat ini.':
-    'Members share a viewing account. Administrators use individual accounts to edit. Signing out ends access on this device.',
+  'Setiap anggota masuk dengan akun pribadi, undangan perangkat, atau sidik jari. Hanya pengelola yang dapat mengubah data. Keluar hanya mengakhiri akses di perangkat ini.':
+    'Each member signs in with a personal account, device invite or fingerprint. Only administrators can change data. Signing out ends access on this device.',
   'Sudah mengerti': 'Got it',
   'Profil diperbarui.': 'Profile updated.',
   'Anggota baru ditambahkan.': 'New member added.',
@@ -761,6 +769,13 @@ export const english: Record<string, string> = {
   'Impor JSON ({0}): {1} anggota': 'JSON import ({0}): {1} members',
   Akun: 'Accounts',
   'Tambah akun': 'Add account',
+  'Buat akun': 'Create account',
+  'Tambah kerabat {0}': 'Add relatives of {0}',
+  'Pasangan ({0})': 'Partners ({0})',
+  'Anak ({0})': 'Children ({0})',
+  'Orang tua ({0})': 'Parents ({0})',
+  'Semua ({0})': 'All ({0})',
+  'Anggota ini sudah memiliki akun: {0}': 'This member already has an account: {0}',
   'Edit akun': 'Edit account',
   'Edit akun {0}': 'Edit account {0}',
   Aktif: 'Active',
@@ -891,17 +906,6 @@ export const english: Record<string, string> = {
     'Remove fingerprint {0}? That device will no longer be able to sign in with it.',
   'Tanpa kata sandi, anggota masuk melalui undangan perangkat dari daftar akun.':
     'Without a password, the member signs in through a device invite from the account list.',
-  'Login keluarga bersama aktif. Setelah setiap anggota memiliki undangan perangkat, matikan agar tidak ada yang dapat mengaku sebagai orang lain.':
-    'The shared family login is on. Once every member has a device invite, turn it off so nobody can pose as someone else.',
-  'Login keluarga bersama dimatikan. Anggota masuk dengan akun pribadi, undangan perangkat, atau sidik jari.':
-    'The shared family login is off. Members sign in with personal accounts, device invites or fingerprints.',
-  'Matikan login keluarga bersama? Semua yang masuk dengan akun bersama akan keluar.':
-    'Turn off the shared family login? Everyone signed in with the shared account will be signed out.',
-  'Aktifkan kembali login keluarga bersama?': 'Turn the shared family login back on?',
-  'Login keluarga bersama dimatikan.': 'Shared family login turned off.',
-  'Login keluarga bersama diaktifkan.': 'Shared family login turned on.',
-  'Matikan login bersama': 'Turn off shared login',
-  'Aktifkan login bersama': 'Turn on shared login',
   'Keluarkan semua anggota keluarga dari semua perangkat? Setiap perangkat pribadi harus diundang ulang.':
     'Sign every family member out of every device? Each personal device will need a new invite.',
   'Akhiri semua sesi keluarga': 'End all family sessions',
@@ -917,8 +921,13 @@ export const english: Record<string, string> = {
   'Sidik jari tidak ditemukan.': 'Fingerprint not found.',
   'Sidik jari atau wajah belum dikenali. Coba lagi.':
     'Fingerprint or face not recognised. Try again.',
-  'Sidik jari hanya tersedia untuk akun keluarga pribadi.':
-    'Fingerprint sign-in is only available for personal family accounts.',
+  'Sidik jari hanya tersedia untuk akun pribadi.':
+    'Fingerprint sign-in is only available for personal accounts.',
+  'Sidik jari {0}': 'Fingerprints for {0}',
+  'Tambah sidik jari di perangkat ini': 'Add fingerprint or face on this device',
+  'Sidik jari ditambahkan.': 'Fingerprint added.',
+  'Pengelola masuk dengan sidik jari, wajah, atau kunci layar perangkat yang didaftarkan. Sesi tetap berakhir setelah 12 jam.':
+    'Admins sign in with the fingerprint, face or screen lock of a registered device. Sessions still end after 12 hours.',
   'Maksimal 10 sidik jari per akun.': 'Maximum 10 fingerprints per account.',
   'Waktu pendaftaran habis. Coba lagi.': 'Registration timed out. Try again.',
   'Sidik jari belum dapat didaftarkan. Coba lagi.':
@@ -930,6 +939,52 @@ export const english: Record<string, string> = {
   'Kata sandi belum benar.': 'The password is incorrect.',
   'Isi nama pengguna.': 'Enter a username.',
   'Akun pengelola memerlukan kata sandi.': 'Admin accounts need a password.',
-  'Login keluarga bersama': 'Shared family login',
   'Masuk dengan kata sandi': 'Sign in with a password',
+  'Akhiri semua sesi': 'End all sessions',
+  'Aktivitas terbaru': 'Recent activity',
+  Anda: 'You',
+  Anggota: 'Members',
+  'Anggota aktif': 'Active members',
+  'Anggota yang diarsipkan disembunyikan dari silsilah. Memulihkan mengembalikan profil dan hubungannya.':
+    'Archived members are hidden from the family tree. Restoring one brings back their profile and relationships.',
+  'Arsip anggota': 'Archived members',
+  'Bagian pengelolaan': 'Management sections',
+  'Dari konfigurasi server': 'From server configuration',
+  'Diajukan oleh': 'Submitted by',
+  Diarsipkan: 'Archived',
+  'Hapus akun': 'Delete account',
+  'Impor & ekspor': 'Import & export',
+  'Keadaan silsilah keluarga dan perubahan terakhir.':
+    'The state of the family tree and its latest changes.',
+  'Kelompokkan keturunan seorang leluhur agar silsilah dapat disaring per cabang.':
+    "Group an ancestor's descendants so the tree can be filtered by branch.",
+  'Lihat semua': 'View all',
+  'Mengeluarkan setiap anggota keluarga dari semua peramban dan perangkat. Akun pengelola tetap masuk.':
+    'Signs every family member out of every browser and device. Admin accounts stay signed in.',
+  Nama: 'Name',
+  Oleh: 'By',
+  Pendiri: 'Founders',
+  'Permintaan menunggu': 'Pending requests',
+  Perubahan: 'Changes',
+  Ringkasan: 'Overview',
+  'Saring akun': 'Filter accounts',
+  'Saring anggota yang diarsipkan': 'Filter archived members',
+  'Saring nama pengguna atau anggota…': 'Filter by username or member…',
+  'Saring nama…': 'Filter by name…',
+  Semua: 'All',
+  'Setiap perubahan oleh pengelola, terbaru di atas.': 'Every change made by admins, newest first.',
+  'Siapa yang dapat masuk, perannya, dan anggota keluarga yang ditugaskan kepadanya.':
+    'Who can sign in, their role, and the family members assigned to them.',
+  'Simpan salinan data keluarga atau tambahkan anggota dari file JSON.':
+    'Save a copy of the family data or add members from a JSON file.',
+  Status: 'Status',
+  Tanggal: 'Date',
+  'Termasuk pasangan': 'Includes partners',
+  'Tidak ada akun yang cocok.': 'No matching accounts.',
+  Tindakan: 'Actions',
+  Waktu: 'Time',
+  Perangkat: 'Devices',
+  'Tidak ada permintaan yang menunggu.': 'No requests are waiting for review.',
+  '{0} anggota aktif': '{0} active members',
+  '+{0} lainnya': '+{0} more',
 };

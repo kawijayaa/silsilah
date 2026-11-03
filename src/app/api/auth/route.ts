@@ -6,6 +6,8 @@ import {
   COOKIE,
   config,
   decodeSession,
+  DEMO_FAMILY,
+  demoFamilyAccount,
   equalUsername,
   getSession,
   newSession,
@@ -37,21 +39,17 @@ export const POST = withRequestData(async (req: NextRequest) => {
     const normalized = b.username.trim().toLowerCase();
     const explicitRole = b.role === 'admin' || b.role === 'family' ? b.role : null;
     const matchesAdmin = equalUsername(normalized, c.admin);
-    const matchesFamily = !!c.viewer && equalUsername(normalized, c.viewer);
-    let account = matchesAdmin || matchesFamily ? null : await findAccount(normalized, 'username');
-    const role =
-      explicitRole ||
-      (matchesAdmin ? 'admin' : matchesFamily ? 'family' : account?.role || 'family');
-    // Once switched off, the shared family login behaves like a wrong password.
-    const isEnvironment =
-      role === 'admin' ? matchesAdmin : matchesFamily && !family.sharedLoginDisabled;
+    let account = matchesAdmin ? null : await findAccount(normalized, 'username');
+    if (!account && !matchesAdmin && c.demo && normalized === DEMO_FAMILY.username)
+      account = await demoFamilyAccount();
+    const role = explicitRole || (matchesAdmin ? 'admin' : account?.role || 'family');
+    const isEnvironment = role === 'admin' && matchesAdmin;
+    // Unknown users still pay for a hash comparison so timing does not reveal them.
     const candidateHash = isEnvironment
-      ? role === 'family' && family.viewerPasswordHash
-        ? family.viewerPasswordHash
-        : await environmentPasswordHash(role)
+      ? await environmentPasswordHash()
       : account?.active && account.role === role
         ? account.password_hash
-        : await environmentPasswordHash('admin');
+        : await environmentPasswordHash();
     const passwordMatches = await verifyPassword(b.password, candidateHash);
     const valid =
       passwordMatches && (isEnvironment || (!!account && account.active && account.role === role));
@@ -74,12 +72,6 @@ export const POST = withRequestData(async (req: NextRequest) => {
     if (!isBcryptHash(candidateHash) && Buffer.byteLength(b.password, 'utf8') <= 72) {
       const upgraded = await passwordHash(b.password);
       if (account) account = await updateAccount(account, { password_hash: upgraded });
-      else if (role === 'family' && writable())
-        await mutateFamily((f) => {
-          if (f.viewerPasswordHash !== candidateHash)
-            throw new HttpError(409, 'Kata sandi berubah. Silakan masuk kembali.');
-          f.viewerPasswordHash = upgraded;
-        });
     }
     await releaseAttempt();
     const s = {

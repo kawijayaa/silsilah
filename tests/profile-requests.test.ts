@@ -1,7 +1,12 @@
 import { expect, it } from 'vitest';
 import { seedFamily } from '../src/lib/seed';
 import type { Session } from '../src/lib/types';
-import { submitProfileRequest, reviewProfileRequest } from '../src/lib/profile-requests';
+import {
+  MAX_PENDING_MEMBER_REQUESTS,
+  reviewProfileRequest,
+  submitMemberRequest,
+  submitProfileRequest,
+} from '../src/lib/profile-requests';
 const familySession = {
   role: 'family',
   personId: 'siti',
@@ -55,4 +60,81 @@ it('assigned accounts can request changes for a second assigned member without c
   expect(() =>
     submitProfileRequest(family, session, other.id, { ...other, residence: 'Forbidden' }),
   ).toThrow();
+});
+
+const proposed = (name: string) => {
+  const { id: _id, version: _version, archived: _archived, ...values } = seedFamily(0).people[0];
+  return { ...values, name, nickname: '', nicknames: [], branchIds: ['forged'], photo: '' };
+};
+it('adds a proposed member and relationship only on approval', () => {
+  const f = seedFamily(0),
+    people = f.people.length,
+    parents = f.parents.length;
+  const r = submitMemberRequest(f, familySession, proposed('Anak Baru'), {
+    as: 'child',
+    of: 'budi',
+    type: 'adoptive',
+  });
+  expect(f.people).toHaveLength(people);
+  expect(f.parents).toHaveLength(parents);
+  expect(r.changes.name).toBe('Anak Baru');
+  expect(r.changes.branchIds).toBeUndefined();
+  reviewProfileRequest(f, admin, r.id, 'approve');
+  const member = f.people.find((p) => p.id === r.personId)!;
+  expect(member).toMatchObject({ name: 'Anak Baru', version: 1, archived: false, branchIds: [] });
+  expect(f.parents.at(-1)).toMatchObject({ parent: 'budi', child: r.personId, type: 'adoptive' });
+  expect(r.status).toBe('approved');
+  expect(() => reviewProfileRequest(f, admin, r.id, 'approve')).toThrow();
+});
+it('links proposed parents and partners in the right direction', () => {
+  const f = seedFamily(0);
+  const parent = submitMemberRequest(f, familySession, proposed('Orang Tua Baru'), {
+    as: 'parent',
+    of: 'adi',
+    type: 'biological',
+  });
+  reviewProfileRequest(f, admin, parent.id, 'approve');
+  expect(f.parents.at(-1)).toMatchObject({ parent: parent.personId, child: 'adi' });
+  const partner = submitMemberRequest(f, familySession, proposed('Pasangan Baru'), {
+    as: 'partner',
+    of: 'adi',
+    type: 'biological',
+  });
+  reviewProfileRequest(f, admin, partner.id, 'approve');
+  expect(f.partners.at(-1)).toMatchObject({ a: 'adi', b: partner.personId, former: false });
+});
+it('leaves the family unchanged when a proposed member is rejected', () => {
+  const f = seedFamily(0),
+    people = f.people.length;
+  const link = { as: 'child', of: 'budi', type: 'biological' } as const;
+  const r = submitMemberRequest(f, familySession, proposed('Anak Baru'), link);
+  reviewProfileRequest(f, admin, r.id, 'reject', 'Belum yakin');
+  expect(f.people).toHaveLength(people);
+  expect(r.status).toBe('rejected');
+  // A rejection frees the name to be proposed again.
+  expect(() => submitMemberRequest(f, familySession, proposed('Anak Baru'), link)).not.toThrow();
+});
+it('denies admins, unknown relatives, repeat proposals and excess pending proposals', () => {
+  const f = seedFamily(0);
+  const link = { as: 'child', of: 'budi', type: 'biological' } as const;
+  expect(() => submitMemberRequest(f, admin, proposed('Anak'), link)).toThrow();
+  expect(() =>
+    submitMemberRequest(f, familySession, proposed('Anak'), { ...link, of: 'unknown' }),
+  ).toThrow();
+  submitMemberRequest(f, familySession, proposed('Anak  Baru'), link);
+  expect(() => submitMemberRequest(f, familySession, proposed('anak baru'), link)).toThrow();
+  for (let i = 1; i < MAX_PENDING_MEMBER_REQUESTS; i++)
+    submitMemberRequest(f, familySession, proposed(`Anak ${i}`), link);
+  expect(() => submitMemberRequest(f, familySession, proposed('Satu lagi'), link)).toThrow();
+});
+it('asks for rejection when the relative of a proposed member was archived', () => {
+  const f = seedFamily(0);
+  const r = submitMemberRequest(f, familySession, proposed('Anak Baru'), {
+    as: 'child',
+    of: 'budi',
+    type: 'biological',
+  });
+  f.people.find((p) => p.id === 'budi')!.archived = true;
+  expect(() => reviewProfileRequest(f, admin, r.id, 'approve')).toThrow(/Tolak/);
+  expect(f.people.some((p) => p.id === r.personId)).toBe(false);
 });

@@ -18,6 +18,7 @@ export const GET = withRequestData(async () => {
   try {
     const session = await authorized(true);
     const c = config();
+    const names = new Map((await readFamily()).people.map((person) => [person.id, person.name]));
     return json({
       accounts: [
         {
@@ -29,20 +30,11 @@ export const GET = withRequestData(async () => {
           version: 0,
           source: 'environment',
         },
-        ...(c.viewer
-          ? [
-              {
-                id: 'env-family',
-                username: c.viewer,
-                role: 'family',
-                member_id: null,
-                active: true,
-                version: 0,
-                source: 'environment',
-              },
-            ]
-          : []),
-        ...(await listAccounts()).map(publicAccount),
+        ...(await listAccounts()).map((account) => ({
+          ...publicAccount(account),
+          // Names for the account table; archived members are still named for admins.
+          members: (account.member_ids || []).map((id) => ({ id, name: names.get(id) || null })),
+        })),
       ],
       currentUserId: session.userId,
       writable: writable(),
@@ -95,7 +87,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
       // Family members can rely on invite links and passkeys instead of a password.
       if (!input.password && input.role === 'admin')
         throw new HttpError(400, 'Akun pengelola memerlukan kata sandi.');
-      if ([c.admin, c.viewer].map((s) => s.toLowerCase()).includes(input.username))
+      if (c.admin.toLowerCase() === input.username)
         throw new HttpError(409, 'Nama pengguna ini dikelola melalui konfigurasi lingkungan.');
       const user = await createAccount({
         username: input.username,
@@ -147,8 +139,8 @@ export const POST = withRequestData(async (req: NextRequest) => {
       active: input.active,
       ...(input.password ? { password_hash: await passwordHash(input.password) } : {}),
     });
-    // Personal devices and passkeys only ever belong to active family accounts.
-    if (input.role !== 'family' || !input.active) await forgetAccount(previous.id);
+    // A role change or deactivation drops devices and passkeys; they were set up for the old role.
+    if (input.role !== previous.role || !input.active) await forgetAccount(previous.id);
     return json({ account: publicAccount(updated) });
   } catch (e) {
     return errorResponse(e);

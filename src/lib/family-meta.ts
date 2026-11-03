@@ -46,7 +46,6 @@ export function familyMeta(
       (active.length ? summary(active[0]) : null),
     referencePerson: activeSummary(reference),
     focusPerson: activeSummary(focus),
-    sharedLogin: session.role === 'admin' ? !f.sharedLoginDisabled : undefined,
     pendingRequests:
       session.role === 'admin'
         ? (f.profileRequests || []).filter((request) => request.status === 'pending').length

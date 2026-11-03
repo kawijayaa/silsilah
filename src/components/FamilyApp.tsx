@@ -3,8 +3,6 @@ import { Avatar as PhotoAvatar, AvatarImage, AvatarFallback } from './ui/avatar'
 import { Badge } from '@/components/ui/badge';
 import RelativeFinder from './RelativeFinder';
 import RelationMemberPicker from './RelationMemberPicker';
-import BranchManager from './BranchManager';
-import PhotoStorageManager from './PhotoStorageManager';
 import { photoSource } from '@/lib/photo-reference';
 import { formatFamilyName, namedRelationshipLabel } from '@/lib/i18n';
 import type { FamilyMeta as Meta } from '@/lib/family-meta';
@@ -57,7 +55,8 @@ import {
   PanelLeftOpen,
   PanelLeftClose,
   ImagePlus,
-  KeyRound,
+  LayoutDashboard,
+  UserPlus,
 } from 'lucide-react';
 import type {
   Education,
@@ -71,8 +70,10 @@ import type {
 } from '@/lib/types';
 import { summary } from '@/lib/types';
 import { explainPath, stepTerm } from '@/lib/relation-explain';
-import ImportPanel from './ImportPanel';
-import AccountManager from './AccountManager';
+import { MemberAccount } from './AccountManager';
+import ManagePage from './ManagePage';
+import AuditLog from './AuditLog';
+import type { ManageSection } from '@/lib/manage-sections';
 import { withFreshIdentity } from './Reauth';
 import DateField from './DateField';
 import { beginActivity } from './activity';
@@ -139,8 +140,10 @@ export default function FamilyApp({
   initialView,
   initialMeta,
   initialPage = 'tree',
+  manageSection = '',
   requestId,
 }: {
+  manageSection?: ManageSection;
   initialMeta?: Meta;
   initialPage?: Page;
   requestId?: string;
@@ -215,6 +218,7 @@ export default function FamilyApp({
     [edit, setEdit] = useState<Person | null | undefined>(undefined),
     [quickAdd, setQuickAdd] = useState<QuickAdd | undefined>(),
     [link, setLink] = useState<Person | null>(null),
+    [accountFor, setAccountFor] = useState<Person | null>(null),
     [menu, setMenu] = useState(false),
     [settings, setSettings] = useState(false),
     [sidebarHidden, setSidebarHidden] = useState(false);
@@ -429,6 +433,7 @@ export default function FamilyApp({
     status: 'pending' | 'approved' | 'rejected';
     reviewedAt?: string;
     rejectionReason?: string;
+    link?: { of: string };
   };
   const [reviewed, setReviewed] = useState<ReviewedRequest[]>([]);
   const graphLoaded = !!graph;
@@ -606,7 +611,7 @@ export default function FamilyApp({
               ...(role === 'admin'
                 ? [
                     { id: 'requests', label: t('Permintaan profil'), icon: ClipboardList },
-                    { id: 'manage', label: t('Kelola keluarga'), icon: Settings2 },
+                    { id: 'manage', label: t('Kelola keluarga'), icon: LayoutDashboard },
                   ]
                 : []),
             ] as const
@@ -763,9 +768,9 @@ export default function FamilyApp({
             <div>
               {reviewed.map((request) => (
                 <p key={request.id}>
-                  {request.status === 'approved'
-                    ? t(`Perubahan profil ${request.personName} disetujui.`)
-                    : t(`Perubahan profil ${request.personName} ditolak.`)}
+                  {t(
+                    `${request.link ? 'Permintaan anggota baru' : 'Perubahan profil'} ${request.personName} ${request.status === 'approved' ? 'disetujui' : 'ditolak'}.`,
+                  )}
                   {request.status === 'rejected' && request.rejectionReason && (
                     <small>
                       {t('Alasan:')} {request.rejectionReason}
@@ -780,7 +785,12 @@ export default function FamilyApp({
                   variant="ghost"
                   className="text-button"
                   onClick={() => {
-                    setSelected(reviewed[0].personId);
+                    // A rejected new member never got a profile of their own.
+                    setSelected(
+                      reviewed[0].status === 'rejected' && reviewed[0].link
+                        ? reviewed[0].link.of
+                        : reviewed[0].personId,
+                    );
                     dismissReviewed();
                   }}
                 >
@@ -1028,7 +1038,12 @@ export default function FamilyApp({
           </section>
           {page === 'manage' && role === 'admin' && (
             <main className="management-content">
-              <Management meta={meta} onRefresh={refresh} notify={notify} />
+              <ManagePage
+                meta={meta}
+                initialSection={manageSection}
+                onRefresh={refresh}
+                notify={notify}
+              />
             </main>
           )}
           {page === 'requests' && role === 'admin' && (
@@ -1421,33 +1436,43 @@ export default function FamilyApp({
                       ))}
                     </section>
                   </div>
-                  {canRequestProfileChange(
-                    { role, personId: ownPersonId, memberIds },
-                    profile.person.id,
-                  ) &&
-                    meta?.writable && (
-                      <section className="family-profile-requests">
-                        <Button
-                          variant="outline"
-                          className="button secondary full"
-                          onClick={() => setEdit(profile.person)}
-                        >
-                          {t('Ajukan perubahan profil')}
-                        </Button>
+                  {role === 'family' && meta?.writable && (
+                    <section className="family-profile-requests">
+                      {canRequestProfileChange(
+                        { role, personId: ownPersonId, memberIds },
+                        profile.person.id,
+                      ) ? (
+                        <>
+                          <Button
+                            variant="outline"
+                            className="button secondary full"
+                            onClick={() => setEdit(profile.person)}
+                          >
+                            {t('Ajukan perubahan profil')}
+                          </Button>
+                          <ProfileRequests
+                            admin={false}
+                            revision={meta?.revision}
+                            personId={profile.person.id}
+                          />
+                        </>
+                      ) : (
                         <ProfileRequests
                           admin={false}
+                          quiet
                           revision={meta?.revision}
                           personId={profile.person.id}
                         />
-                      </section>
-                    )}
+                      )}
+                    </section>
+                  )}
                   {role === 'admin' && (
                     <details className="profile-history">
                       <summary>{t('Riwayat perubahan')}</summary>
                       <ProfileHistory person={profile.person.id} revision={meta?.revision} />
                     </details>
                   )}
-                  {role === 'admin' && meta?.writable && (
+                  {meta?.writable && (
                     <div className="quick-add-actions" aria-label={t('Tambah keluarga')}>
                       {(
                         [
@@ -1492,6 +1517,16 @@ export default function FamilyApp({
                         <Link2 size={16} />
                         {t('Edit hubungan')}
                       </Button>
+                      {!profile.person.deceased && (
+                        <Button
+                          variant="outline"
+                          className="button secondary account-button"
+                          onClick={() => setAccountFor(profile.person)}
+                        >
+                          <UserPlus size={16} />
+                          {t('Buat akun')}
+                        </Button>
+                      )}
                       <Button
                         variant="outline"
                         className="button secondary danger archive-button"
@@ -1567,7 +1602,7 @@ export default function FamilyApp({
               <span>
                 <strong>{t('Akses keluarga')}</strong>
                 {t(
-                  'Anggota memakai login bersama untuk melihat. Pengelola memakai akun pribadi untuk mengubah data. Keluar hanya mengakhiri akses di perangkat ini.',
+                  'Setiap anggota masuk dengan akun pribadi, undangan perangkat, atau sidik jari. Hanya pengelola yang dapat mengubah data. Keluar hanya mengakhiri akses di perangkat ini.',
                 )}
               </span>
             </p>
@@ -1600,6 +1635,14 @@ export default function FamilyApp({
                   : t('Anggota baru ditambahkan.'),
             );
           }}
+        />
+      )}
+      {accountFor && (
+        <MemberAccount
+          person={accountFor}
+          writable={!!meta?.writable}
+          notify={notify}
+          onClose={() => setAccountFor(null)}
         />
       )}
       {link && (
@@ -1985,7 +2028,7 @@ function Editor({
     setBusy(true);
     setError('');
     try {
-      if (!person && !requestMode && !duplicatesConfirmed.current && values.name.trim()) {
+      if (!person && !duplicatesConfirmed.current && values.name.trim()) {
         const year = values.dob.slice(0, 4);
         const found = await api<{ people: Summary[] }>(
           `/api/family?kind=search&q=${encodeURIComponent(values.name.trim())}`,
@@ -2044,19 +2087,22 @@ function Editor({
   return (
     <Modal
       title={
-        requestMode
-          ? t('Ajukan perubahan profil')
-          : person
-            ? t('Edit profil anggota')
-            : quickAdd
-              ? t(quickAddTitles[quickAdd.as].replace('{0}', quickAdd.of.name))
-              : t('Tambah anggota keluarga')
+        person
+          ? t(requestMode ? 'Ajukan perubahan profil' : 'Edit profil anggota')
+          : quickAdd
+            ? t(quickAddTitles[quickAdd.as].replace('{0}', quickAdd.of.name))
+            : t('Tambah anggota keluarga')
       }
       onClose={onClose}
       wide
       busy={busy || photoBusy}
     >
       <form ref={form} className="editor-form" onChange={() => setDirty(true)} onSubmit={save}>
+        {requestMode && !person && (
+          <p className="modal-description">
+            {t('Anggota baru ditambahkan setelah permintaan ini disetujui pengelola.')}
+          </p>
+        )}
         {quickAdd && !person && quickAdd.as !== 'partner' && (
           <Field label={t('Jenis hubungan orang tua / anak')}>
             <NativeSelect
@@ -2764,371 +2810,5 @@ function ProfileHistory({ person, revision }: { person: string; revision?: numbe
   }, []);
   return (
     <div ref={marker}>{open && <AuditLog person={person} revision={revision} pageSize={10} />}</div>
-  );
-}
-type AuditEntry = { id: string; at: string; actor: string; action: string; person: string };
-/** Admin change history, optionally limited to one member. */
-function AuditLog({
-  person,
-  revision,
-  filter = false,
-  pageSize = 30,
-}: {
-  person?: string;
-  revision?: number;
-  filter?: boolean;
-  pageSize?: number;
-}) {
-  const { t, locale } = usePreferences();
-  const [query, setQuery] = useState(''),
-    [entries, setEntries] = useState<AuditEntry[]>([]),
-    [total, setTotal] = useState(0),
-    [loading, setLoading] = useState(true),
-    [error, setError] = useState(''),
-    [retry, setRetry] = useState(0);
-  const sequence = useRef(0);
-  const load = async (offset: number) => {
-    const current = ++sequence.current;
-    setLoading(true);
-    setError('');
-    try {
-      const params = new URLSearchParams({
-        kind: 'audit',
-        offset: String(offset),
-        limit: String(pageSize),
-      });
-      if (person) params.set('person', person);
-      if (query.trim()) params.set('q', query.trim());
-      const result = await api<{ entries: AuditEntry[]; total: number }>(`/api/family?${params}`);
-      if (current !== sequence.current) return;
-      setEntries((previous) => (offset ? [...previous, ...result.entries] : result.entries));
-      setTotal(result.total);
-    } catch (e) {
-      if (current === sequence.current) setError((e as Error).message);
-    } finally {
-      if (current === sequence.current) setLoading(false);
-    }
-  };
-  useEffect(() => {
-    const timer = setTimeout(() => load(0), query ? 250 : 0);
-    return () => clearTimeout(timer);
-  }, [person, revision, query, retry]);
-  return (
-    <div className="audit-log">
-      {filter && (
-        <Input
-          type="search"
-          value={query}
-          placeholder={t('Saring tindakan atau pengelola…')}
-          aria-label={t('Saring riwayat perubahan')}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      )}
-      {error ? (
-        <div>
-          <p className="error" role="alert">
-            {error}
-          </p>
-          <Button
-            variant="outline"
-            className="button secondary"
-            onClick={() => setRetry((n) => n + 1)}
-          >
-            {t('Coba lagi')}
-          </Button>
-        </div>
-      ) : loading && !entries.length ? (
-        <Loading text={t('Memuat data…')} />
-      ) : !entries.length ? (
-        <p>
-          {query
-            ? t('Tidak ada perubahan yang cocok.')
-            : person
-              ? t('Belum ada perubahan untuk anggota ini.')
-              : t('Belum ada perubahan. Cerita keluarga siap dilengkapi.')}
-        </p>
-      ) : (
-        <div className="audit-list">
-          {entries.map((a) => (
-            <div key={a.id}>
-              <span className="audit-dot" />
-              <span>
-                <strong>{t(a.action)}</strong>
-                <small>
-                  {a.actor} · {formatTimestamp(a.at, locale)} ·{' '}
-                  {new Date(a.at).toLocaleTimeString(locale === 'en' ? 'en-GB' : 'id-ID', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </small>
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-      {entries.length < total && !error && (
-        <Button
-          variant="outline"
-          className="button secondary"
-          disabled={loading}
-          aria-busy={loading}
-          onClick={() => load(entries.length)}
-        >
-          {t(loading ? 'Memuat…' : 'Muat lebih banyak')}
-        </Button>
-      )}
-    </div>
-  );
-}
-function Management({
-  meta,
-  onRefresh,
-  notify,
-}: {
-  meta: Meta | null;
-  onRefresh: () => void;
-  notify: (s: string) => void;
-}) {
-  const { t, locale } = usePreferences();
-
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [archived, setArchived] = useState<Summary[]>([]),
-    [archivedLoading, setArchivedLoading] = useState(true),
-    [downloading, setDownloading] = useState(false);
-  const [archiveError, setArchiveError] = useState('');
-  const [archiveRetry, setArchiveRetry] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    setArchivedLoading(true);
-    setArchiveError('');
-    api<{ people: Summary[] }>('/api/family?kind=archived', { signal: controller.signal })
-      .then((r) => {
-        if (!controller.signal.aborted) setArchived(r.people);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setArchiveError(e.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setArchivedLoading(false);
-      });
-    return () => controller.abort();
-  }, [meta?.revision, archiveRetry]);
-  async function restore(id: string) {
-    setBusy(true);
-    setError('');
-    try {
-      await api('/api/people', { method: 'POST', body: JSON.stringify({ action: 'restore', id }) });
-      onRefresh();
-      notify(t('Anggota dipulihkan.'));
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy(false);
-  }
-  return (
-    <section className="management-section">
-      {meta?.writable === false && (
-        <p className="error">
-          {t(
-            'Demo ini hanya dapat dibaca. Hubungkan Supabase sesuai README untuk mengaktifkan penyimpanan.',
-          )}
-        </p>
-      )}
-      <BranchManager
-        branches={meta?.branches || []}
-        writable={!!meta?.writable}
-        onRefresh={onRefresh}
-        notify={notify}
-      />
-      <AccountManager writable={!!meta?.writable} notify={notify} />
-      {meta?.sharedLogin !== undefined && (
-        <SharedLogin
-          enabled={meta.sharedLogin}
-          writable={!!meta.writable}
-          onRefresh={onRefresh}
-          notify={notify}
-        />
-      )}
-      <ImportPanel writable={!!meta?.writable} onRefresh={onRefresh} notify={notify} />
-      {meta?.storage === 'Supabase' && <PhotoStorageManager onRefresh={onRefresh} />}
-      <div className="management-grid">
-        <Card className="management-card">
-          <span className="card-icon">
-            <Download size={25} />
-          </span>
-          <h2>{t('Salinan data keluarga')}</h2>
-          <p>
-            {t(
-              'Simpan salinan anggota, foto, hubungan, dan riwayat sebelum melakukan perubahan besar.',
-            )}
-          </p>
-          <div className="backup-stat">
-            <strong>{meta?.count || 0}</strong>
-            <span>{t('anggota aktif')}</span>
-          </div>
-          <Button
-            variant="outline"
-            className="button secondary full"
-            disabled={downloading}
-            aria-busy={downloading}
-            onClick={async () => {
-              setDownloading(true);
-              try {
-                await downloadJson('/api/family?kind=export', 'silsilah.json');
-              } catch (e) {
-                setError((e as Error).message);
-              } finally {
-                setDownloading(false);
-              }
-            }}
-          >
-            <Download size={18} />
-            {t('Unduh salinan JSON')}
-          </Button>
-          <small>
-            {t('Simpan file ini secara pribadi. Gunakan impor JSON untuk memulihkannya.')}
-          </small>
-        </Card>
-      </div>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <Card className="management-card">
-        <h2>
-          <Archive size={21} />
-          {t('Anggota yang diarsipkan')}
-        </h2>
-        {archivedLoading ? (
-          <Loading text={t('Memuat keluarga…')} />
-        ) : archiveError ? (
-          <div>
-            <p className="error" role="alert">
-              {archiveError}
-            </p>
-            <Button
-              variant="outline"
-              className="button secondary"
-              onClick={() => setArchiveRetry((value) => value + 1)}
-            >
-              {t('Coba lagi')}
-            </Button>
-          </div>
-        ) : !archived.length ? (
-          <p>{t('Belum ada anggota yang diarsipkan.')}</p>
-        ) : (
-          archived.map((p) => (
-            <div className="existing-link" key={p.id}>
-              <span>
-                <strong>{p.name}</strong>
-                <small>{p.nickname}</small>
-              </span>
-              <Button
-                variant="outline"
-                className="button secondary"
-                disabled={busy || !meta?.writable}
-                aria-busy={busy}
-                onClick={() => restore(p.id)}
-              >
-                <RefreshCw size={16} />
-                {t('Pulihkan')}
-              </Button>
-            </div>
-          ))
-        )}
-      </Card>
-      <Card className="management-card">
-        <h2>
-          <BookOpen size={21} />
-          {t('Riwayat perubahan')}
-        </h2>
-        <AuditLog revision={meta?.revision} filter />
-      </Card>
-    </section>
-  );
-}
-
-function SharedLogin({
-  enabled,
-  writable,
-  onRefresh,
-  notify,
-}: {
-  enabled: boolean;
-  writable: boolean;
-  onRefresh: () => void;
-  notify: (s: string) => void;
-}) {
-  const { t } = usePreferences();
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
-  async function run(body: object, message: string, done: string) {
-    if (!(await confirmAction(t(message)))) return;
-    setBusy(true);
-    setError('');
-    try {
-      await api('/api/access', { method: 'POST', body: JSON.stringify(body) });
-      onRefresh();
-      notify(t(done));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Card className="management-card">
-      <h2>
-        <KeyRound size={21} />
-        {t('Login keluarga bersama')}
-      </h2>
-      <p>
-        {t(
-          enabled
-            ? 'Login keluarga bersama aktif. Setelah setiap anggota memiliki undangan perangkat, matikan agar tidak ada yang dapat mengaku sebagai orang lain.'
-            : 'Login keluarga bersama dimatikan. Anggota masuk dengan akun pribadi, undangan perangkat, atau sidik jari.',
-        )}
-      </p>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="invite-actions">
-        <Button
-          variant="outline"
-          className="button secondary"
-          disabled={!writable || busy}
-          aria-busy={busy}
-          onClick={() =>
-            run(
-              { action: 'shared-login', enabled: !enabled },
-              enabled
-                ? 'Matikan login keluarga bersama? Semua yang masuk dengan akun bersama akan keluar.'
-                : 'Aktifkan kembali login keluarga bersama?',
-              enabled ? 'Login keluarga bersama dimatikan.' : 'Login keluarga bersama diaktifkan.',
-            )
-          }
-        >
-          {t(enabled ? 'Matikan login bersama' : 'Aktifkan login bersama')}
-        </Button>
-        <Button
-          variant="outline"
-          className="button secondary danger"
-          disabled={!writable || busy}
-          onClick={() =>
-            run(
-              { action: 'revoke' },
-              'Keluarkan semua anggota keluarga dari semua perangkat? Setiap perangkat pribadi harus diundang ulang.',
-              'Semua sesi keluarga diakhiri.',
-            )
-          }
-        >
-          {t('Akhiri semua sesi keluarga')}
-        </Button>
-      </div>
-    </Card>
   );
 }

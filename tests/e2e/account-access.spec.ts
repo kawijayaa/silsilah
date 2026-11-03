@@ -75,7 +75,7 @@ test('single-assignment login skips the chooser, enforces identity and edits, an
         })
       ).status(),
     ).toBe(403);
-    await page.goto('/kelola');
+    await page.goto('/kelola/akun');
     await page.getByRole('button', { name: `Hapus akun ${username}`, exact: true }).click();
     await page
       .locator('.confirmation-modal')
@@ -113,7 +113,7 @@ test('multiple assignments restrict the chooser and permit requests for any assi
   browser,
 }) => {
   const username = `multiple-${Date.now()}`;
-  await page.goto('/kelola');
+  await page.goto('/kelola/akun');
   await page.getByRole('button', { name: 'Tambah akun', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Tambah akun', exact: true });
   await dialog.getByLabel('Nama pengguna', { exact: true }).fill(username);
@@ -220,4 +220,76 @@ test('multiple assignments restrict the chooser and permit requests for any assi
   } finally {
     await context.close();
   }
+});
+
+test('an admin creates an account from a member profile and gets a device invite for it', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page
+    .getByRole('combobox', { name: 'Cari nama atau nama panggilan…', exact: true })
+    .fill('Naufal Aditya');
+  await page.getByRole('option').filter({ hasText: 'Naufal Aditya' }).first().click();
+  await expect(page.locator('.profile-panel h2')).toHaveText('Naufal Aditya');
+  await page.getByRole('button', { name: 'Buat akun', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Tambah akun', exact: true });
+  const usernameField = dialog.getByLabel('Nama pengguna', { exact: true });
+  await expect(usernameField).toHaveValue(/^naufal\.aditya\d*$/);
+  const username = await usernameField.inputValue();
+  await expect(dialog.locator('.selected-account-member')).toHaveText(/Naufal Aditya/);
+  await dialog.getByRole('button', { name: 'Simpan akun', exact: true }).click();
+  const devices = page.getByRole('dialog', { name: `Perangkat ${username}`, exact: true });
+  try {
+    await expect(devices).toBeVisible();
+    await devices.getByRole('button', { name: 'Buat tautan undangan', exact: true }).click();
+    await expect(devices.getByLabel('Tautan undangan', { exact: true })).toHaveValue(
+      /\/masuk\/undangan#/,
+    );
+    const account = (await (await page.request.get('/api/accounts')).json()).accounts.find(
+      (user: { username: string }) => user.username === username,
+    );
+    expect(account).toMatchObject({ role: 'family', member_ids: ['naufal'], active: true });
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Buat akun', exact: true }).click();
+    const notice = page
+      .getByRole('dialog', { name: 'Tambah akun', exact: true })
+      .locator('.modal-description');
+    await expect(notice).toContainText('Anggota ini sudah memiliki akun:');
+    await expect(notice).toContainText(username);
+  } finally {
+    const account = (await (await page.request.get('/api/accounts')).json()).accounts.find(
+      (user: { username: string }) => user.username === username,
+    );
+    if (account)
+      await page.request.delete('/api/accounts', {
+        headers,
+        data: { id: account.id, version: account.version },
+      });
+  }
+});
+
+test("an assigned member's partner, children and parents can be added in one click", async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page
+    .getByRole('combobox', { name: 'Cari nama atau nama panggilan…', exact: true })
+    .fill('Siti Nurhaliza');
+  await page.getByRole('option').filter({ hasText: 'Siti Nurhaliza' }).first().click();
+  await expect(page.locator('.profile-panel h2')).toHaveText('Siti Nurhaliza');
+  await page.getByRole('button', { name: 'Buat akun', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Tambah akun', exact: true });
+  const shortcuts = dialog.getByRole('group', { name: 'Tambah kerabat Siti Nurhaliza' });
+  await shortcuts.getByRole('button', { name: 'Pasangan (1)', exact: true }).click();
+  await expect(dialog.locator('.selected-account-member')).toHaveCount(2);
+  await expect(shortcuts.getByRole('button', { name: /^Pasangan/ })).toHaveCount(0);
+  const all = shortcuts.getByRole('button', { name: /^Semua \(\d+\)$/ });
+  const added = Number((await all.textContent())!.match(/\d+/)![0]);
+  await all.click();
+  await expect(dialog.locator('.selected-account-member')).toHaveCount(2 + added);
+  await expect(shortcuts).toHaveCount(0);
+  await expect(dialog.locator('.selected-account-member strong')).toContainText([
+    'Siti Nurhaliza',
+    'Naufal Aditya',
+  ]);
 });

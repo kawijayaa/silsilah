@@ -32,8 +32,6 @@ const child = spawn(
       SESSION_SECRET: 'synthetic-demo-only-secret-never-use-for-real-family-data',
       ADMIN_USERNAME: 'admin',
       ADMIN_PASSWORD: 'admin12345',
-      FAMILY_USERNAME: 'keluarga',
-      FAMILY_PASSWORD: 'keluarga123',
     },
   },
 );

@@ -23,8 +23,6 @@ export default defineConfig({
       SESSION_SECRET: 'isolated-browser-test-secret-not-for-real-family-data',
       ADMIN_USERNAME: 'admin',
       ADMIN_PASSWORD: 'admin12345',
-      FAMILY_USERNAME: 'keluarga',
-      FAMILY_PASSWORD: 'keluarga123',
       NEXT_TELEMETRY_DISABLED: '1',
     },
   },

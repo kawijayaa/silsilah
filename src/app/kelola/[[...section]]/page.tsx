@@ -1,12 +1,20 @@
 import { familyMeta } from '@/lib/family-meta';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { getSession, isDemo } from '@/lib/auth';
 import FamilyApp from '@/components/FamilyApp';
 import { readFamily } from '@/lib/store';
 import { summary } from '@/lib/types';
 import { withRequestData } from '@/lib/request-data';
+import { isManageSection } from '@/lib/manage-sections';
 export const dynamic = 'force-dynamic';
-export default async function ManagementPage() {
+export default async function ManagementPage({
+  params,
+}: {
+  params: Promise<{ section?: string[] }>;
+}) {
+  const { section = [] } = await params;
+  const id = section.join('/');
+  if (section.length > 1 || !isManageSection(id)) notFound();
   return withRequestData(async () => {
     const session = await getSession();
     if (!session) redirect('/masuk');
@@ -17,6 +25,7 @@ export default async function ManagementPage() {
       <FamilyApp
         initialMeta={familyMeta(family, session)}
         initialPage="manage"
+        manageSection={id}
         ownPersonId={session.personId}
         role={session.role}
         username={session.username}

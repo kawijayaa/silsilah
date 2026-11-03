@@ -1,13 +1,12 @@
 'use client';
 import { useState } from 'react';
-import { GitBranch, Plus, Pencil, Trash2, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, X } from 'lucide-react';
 import { Button } from './ui/button';
-import { Card } from './ui/card';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Checkbox } from './ui/checkbox';
-import { Badge } from './ui/badge';
 import { Modal, Field, PersonPicker, api } from './shared';
+import SectionHeader from './SectionHeader';
 import { usePreferences } from './Preferences';
 import { confirmAction } from './Confirmation';
 import { useProgress } from './progress';
@@ -50,12 +49,13 @@ export default function BranchManager({
     }
   }
   return (
-    <Card className="management-card branch-manager">
-      <div className="branch-manager-heading">
-        <div>
-          <GitBranch size={24} aria-hidden="true" />
-          <h2>{t('Cabang keluarga')}</h2>
-        </div>
+    <div className="branch-manager">
+      <SectionHeader
+        title={t('Cabang keluarga')}
+        description={t(
+          'Kelompokkan keturunan seorang leluhur agar silsilah dapat disaring per cabang.',
+        )}
+      >
         <Button
           type="button"
           className="button primary"
@@ -65,46 +65,72 @@ export default function BranchManager({
           <Plus size={18} />
           {t('Tambah cabang')}
         </Button>
-      </div>
+      </SectionHeader>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      {!branches.length && <p>{t('Belum ada cabang keluarga.')}</p>}
-      <div className="branch-list">
-        {branches.map((branch) => (
-          <div className="branch-card" key={branch.id}>
-            <div>
-              <strong>{formatFamilyName(branch.name, locale)}</strong>
-              <p>{branch.founders.map((person) => person.name).join(' · ')}</p>
-              <Badge variant="secondary">
-                {branch.count} {t('anggota aktif')}
-              </Badge>
-            </div>
-            <div className="branch-actions">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`${t('Edit cabang')} ${formatFamilyName(branch.name, locale)}`}
-                disabled={!writable || busy}
-                onClick={() => setEditing(branch)}
-              >
-                <Pencil size={18} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`${t('Hapus cabang')} ${formatFamilyName(branch.name, locale)}`}
-                disabled={!writable || busy}
-                onClick={() => remove(branch)}
-              >
-                <Trash2 size={18} />
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
+      {!branches.length ? (
+        <p className="table-empty">{t('Belum ada cabang keluarga.')}</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('Nama cabang')}</th>
+                <th scope="col">{t('Pendiri')}</th>
+                <th scope="col" className="numeric">
+                  {t('Anggota aktif')}
+                </th>
+                <th scope="col">
+                  <span className="sr-only">{t('Tindakan')}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {branches.map((branch) => (
+                <tr className="branch-row" key={branch.id}>
+                  <td data-label={t('Nama cabang')}>
+                    <strong>{formatFamilyName(branch.name, locale)}</strong>
+                    {branch.includeSpouses && (
+                      <small className="cell-note">{t('Termasuk pasangan')}</small>
+                    )}
+                  </td>
+                  <td data-label={t('Pendiri')}>
+                    {branch.founders.map((person) => person.name).join(', ') || '—'}
+                  </td>
+                  <td data-label={t('Anggota aktif')} className="numeric">
+                    {t(`${branch.count} anggota aktif`)}
+                  </td>
+                  <td className="row-actions">
+                    <Button
+                      variant="ghost"
+                      className="icon-button"
+                      aria-label={`${t('Edit cabang')} ${formatFamilyName(branch.name, locale)}`}
+                      title={t('Edit cabang')}
+                      disabled={!writable || busy}
+                      onClick={() => setEditing(branch)}
+                    >
+                      <Pencil size={18} />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="icon-button danger"
+                      aria-label={`${t('Hapus cabang')} ${formatFamilyName(branch.name, locale)}`}
+                      title={t('Hapus cabang')}
+                      disabled={!writable || busy}
+                      onClick={() => remove(branch)}
+                    >
+                      <Trash2 size={18} />
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {editing !== undefined && (
         <BranchEditor
           key={editing?.id || 'new'}
@@ -117,7 +143,7 @@ export default function BranchManager({
           }}
         />
       )}
-    </Card>
+    </div>
   );
 }
 function BranchEditor({

@@ -3,30 +3,24 @@ import { config } from '../src/lib/auth';
 
 afterEach(() => vi.unstubAllEnvs());
 
-const production = (family: string, admin = 'isolated-admin-test-password') => {
+const production = (admin: string) => {
   vi.stubEnv('NODE_ENV', 'production');
   vi.stubEnv('SESSION_SECRET', 'isolated-security-test-secret-do-not-use-in-production');
   vi.stubEnv('ADMIN_USERNAME', 'audit-owner');
   vi.stubEnv('ADMIN_PASSWORD', admin);
-  vi.stubEnv('FAMILY_USERNAME', family ? 'audit-family' : '');
-  vi.stubEnv('FAMILY_PASSWORD', family);
 };
 
-it('production rejects a weak shared family password', () => {
-  production('x');
-  expect(() => config()).toThrow();
+it('production rejects a weak admin password', () => {
   production('short-pw');
   expect(() => config()).toThrow();
-  production('a-long-shared-family-password');
-  expect(config().viewerPassword).toBe('a-long-shared-family-password');
-  production('');
-  expect(config().viewer).toBe('');
+  production('isolated-admin-test-password');
+  expect(config().adminPassword).toBe('isolated-admin-test-password');
 });
 
 it('production rejects the published demo credentials', () => {
-  production('keluarga123');
+  production('admin12345');
   expect(() => config()).toThrow();
-  production('', 'admin12345');
+  production('keluarga123');
   expect(() => config()).toThrow();
 });
 

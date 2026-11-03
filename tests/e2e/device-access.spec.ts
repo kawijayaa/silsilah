@@ -152,48 +152,6 @@ test('a passkey added after an invite signs the device back in', async ({ page, 
   }
 });
 
-test('administrators can switch off the shared family login', async ({ page, browser }) => {
-  const shared = await newContext(browser);
-  try {
-    const login = await shared.request.post(`${origin}/api/auth`, {
-      headers,
-      data: { username: 'keluarga', password: 'keluarga123' },
-    });
-    expect(login.ok()).toBe(true);
-    const off = await page.request.post('/api/access', {
-      headers,
-      data: { action: 'shared-login', enabled: false },
-    });
-    expect(off.ok()).toBe(true);
-    expect((await shared.request.get(`${origin}/api/family?kind=meta`)).status()).toBe(401);
-    const again = await shared.request.post(`${origin}/api/auth`, {
-      headers,
-      data: { username: 'keluarga', password: 'keluarga123' },
-    });
-    expect(again.status()).toBe(401);
-    // Family sessions cannot flip the switch back.
-    expect(
-      (
-        await shared.request.post(`${origin}/api/access`, {
-          headers,
-          data: { action: 'shared-login', enabled: true },
-        })
-      ).status(),
-    ).toBe(401);
-  } finally {
-    await page.request.post('/api/access', {
-      headers,
-      data: { action: 'shared-login', enabled: true },
-    });
-    await shared.close();
-  }
-  const restored = await page.request.post('/api/auth', {
-    headers,
-    data: { username: 'keluarga', password: 'keluarga123' },
-  });
-  expect(restored.ok()).toBe(true);
-});
-
 test('password re-checks confirm only the signed-in account and are rate limited like logins', async ({
   browser,
 }) => {
@@ -222,5 +180,98 @@ test('password re-checks confirm only the signed-in account and are rate limited
     expect(anonymous.status()).toBe(401);
   } finally {
     await shared.close();
+  }
+});
+
+test('an admin account adds its own passkey and signs in with it to a short admin session', async ({
+  page,
+  browser,
+}) => {
+  const local = 'http://localhost:3100';
+  const username = `keeper-${Date.now()}`;
+  const created = await page.request.post('/api/accounts', {
+    headers,
+    data: { action: 'create', username, password: 'keeper-password', role: 'admin' },
+  });
+  expect(created.status()).toBe(201);
+  const { account } = await created.json();
+  const laptop = await newContext(browser, local);
+  try {
+    const tab = await laptop.newPage();
+    const cdp = await laptop.newCDPSession(tab);
+    await cdp.send('WebAuthn.enable');
+    await cdp.send('WebAuthn.addVirtualAuthenticator', {
+      options: {
+        protocol: 'ctap2',
+        transport: 'internal',
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        automaticPresenceSimulation: true,
+      },
+    });
+    expect(
+      (
+        await tab.request.post(`${local}/api/auth`, {
+          headers: { Origin: local },
+          data: { username, password: 'keeper-password' },
+        })
+      ).ok(),
+    ).toBe(true);
+    await tab.goto(`${local}/kelola/akun`);
+    await tab.getByRole('button', { name: `Sidik jari ${username}`, exact: true }).click();
+    const dialog = tab.getByRole('dialog', { name: `Sidik jari ${username}`, exact: true });
+    await expect(dialog.getByText('Undangan perangkat')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Tambah sidik jari di perangkat ini' }).click();
+    await expect(dialog.getByRole('status')).toHaveText('Sidik jari ditambahkan.');
+    await expect(dialog.locator('.account-row')).toHaveCount(1);
+
+    // Editing the admin account keeps its passkey.
+    const edited = await page.request.post('/api/accounts', {
+      headers,
+      data: { action: 'update', id: account.id, version: account.version, role: 'admin' },
+    });
+    expect(edited.ok()).toBe(true);
+
+    await tab.goto('about:blank');
+    await laptop.clearCookies();
+    await laptop.addCookies([{ name: 'silsilah_locale', value: 'id', url: local }]);
+    await tab.goto(`${local}/masuk`);
+    await tab.getByRole('button', { name: 'Masuk dengan sidik jari atau wajah' }).click();
+    await expect(tab).toHaveURL(`${local}/`);
+    expect(await (await tab.request.get(`${local}/api/auth`)).json()).toEqual({
+      role: 'admin',
+      username,
+    });
+    const cookie = (await laptop.cookies(local)).find((c) => c.name === 'silsilah_session')!;
+    expect(cookie.expires).toBe(-1);
+    const overview = await (await page.request.get(`/api/devices?account=${account.id}`)).json();
+    expect(overview.passkeys).toHaveLength(1);
+    expect(overview.devices).toHaveLength(0);
+
+    // Changing the role drops passkeys that were set up for the admin role.
+    const demoted = await page.request.post('/api/accounts', {
+      headers,
+      data: {
+        action: 'update',
+        id: account.id,
+        version: (await edited.json()).account.version,
+        role: 'family',
+      },
+    });
+    expect(demoted.ok()).toBe(true);
+    expect(
+      (await (await page.request.get(`/api/devices?account=${account.id}`)).json()).passkeys,
+    ).toHaveLength(0);
+  } finally {
+    await laptop.close();
+    const current = (await (await page.request.get('/api/accounts')).json()).accounts.find(
+      (user: { id: string }) => user.id === account.id,
+    );
+    if (current)
+      await page.request.delete('/api/accounts', {
+        headers,
+        data: { id: current.id, version: current.version },
+      });
   }
 });

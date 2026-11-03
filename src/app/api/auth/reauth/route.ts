@@ -9,7 +9,6 @@ import {
 } from '@/lib/auth';
 import { body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { findAccount } from '@/lib/accounts';
-import { readFamily } from '@/lib/store';
 import { LoginRateLimitError, reserveLoginAttempt } from '@/lib/login-rate-limit';
 export const runtime = 'nodejs';
 /** Confirms the signed-in user's password again before a sensitive action. */
@@ -24,9 +23,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
     const release = await reserveLoginAttempt(req.headers, session.username, config().secret);
     const hash = session.userId
       ? (await findAccount(session.userId))?.password_hash || ''
-      : session.role === 'family'
-        ? (await readFamily()).viewerPasswordHash || (await environmentPasswordHash('family'))
-        : await environmentPasswordHash('admin');
+      : await environmentPasswordHash();
     if (!(await verifyPassword(input.password, hash)))
       throw new HttpError(401, 'Kata sandi belum benar.');
     await release();

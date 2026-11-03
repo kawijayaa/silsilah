@@ -20,7 +20,12 @@ describe('server-side session boundaries', () => {
     expect(equalUsername('different', 'admin')).toBe(false);
   });
   it('rejects forged/tampered and expired cookies', () => {
-    const s = newSession('family', 1, false),
+    const s = {
+        ...newSession('family', 1, false),
+        userId: 'account-1',
+        username: 'member',
+        credentialVersion: 'account-version',
+      },
       signed = signSession(s);
     expect(decodeSession(signed)?.role).toBe('family');
     expect(decodeSession(signed + 'broken')).toBeNull();
@@ -40,7 +45,7 @@ describe('server-side session boundaries', () => {
     f.revokedSessions.push({ id: admin.id, expires: admin.exp });
     expect(sessionValid(admin, f)).toBe(false);
   });
-  it('stores bcrypt hashes and verifies the new shared password', async () => {
+  it('stores bcrypt hashes and verifies passwords', async () => {
     const hash = await passwordHash('new-family-password');
     expect(hash).not.toContain('new-family-password');
     expect(await verifyPassword('new-family-password', hash)).toBe(true);

@@ -14,7 +14,7 @@ test('admins create ancestry branches, graph filters and profile badges update, 
       })
     ).ok(),
   ).toBe(true);
-  await page.goto('/kelola');
+  await page.goto('/kelola/cabang');
   await page.getByRole('button', { name: 'Tambah cabang', exact: true }).click();
   await page.getByLabel('Nama cabang', { exact: true }).fill('Nurhaliza');
   await page.getByRole('combobox', { name: 'Cari anggota pendiri…' }).fill('Siti Nurhaliza');
@@ -22,12 +22,12 @@ test('admins create ancestry branches, graph filters and profile badges update, 
   await expect(page.locator('.branch-founder')).toContainText('Siti Nurhaliza');
   await expect(page.getByLabel('Sertakan pasangan saat ini', { exact: true })).not.toBeChecked();
   await page.getByRole('button', { name: 'Simpan cabang', exact: true }).click();
-  await expect(page.locator('.branch-card strong')).toHaveText('Keluarga Nurhaliza');
+  await expect(page.locator('.branch-row strong')).toHaveText('Keluarga Nurhaliza');
   const meta = await (await page.request.get('/api/family?kind=meta')).json();
   const branch = meta.branches.find((item: { name: string }) => item.name === 'Nurhaliza');
   await context.addCookies([{ name: 'silsilah_locale', value: 'en', url: origin }]);
   await page.reload();
-  await expect(page.locator('.branch-card strong')).toHaveText('Nurhaliza Family');
+  await expect(page.locator('.branch-row strong')).toHaveText('Nurhaliza Family');
   await page.getByRole('button', { name: 'Edit branch Nurhaliza Family', exact: true }).click();
   await expect(page.getByLabel('Branch name', { exact: true })).toHaveValue('Nurhaliza');
   await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
@@ -55,11 +55,11 @@ test('admins create ancestry branches, graph filters and profile badges update, 
     .fill('Budi Wiratama');
   await page.getByRole('option').filter({ hasText: 'Budi Wiratama' }).first().click();
   await expect(page.getByLabel('Cabang keluarga', { exact: true })).toHaveValue('');
-  await page.goto('/kelola');
+  await page.goto('/kelola/cabang');
   await page.getByRole('button', { name: 'Edit cabang Keluarga Nurhaliza', exact: true }).click();
   await page.getByLabel('Sertakan pasangan saat ini', { exact: true }).check();
   await page.getByRole('button', { name: 'Simpan cabang', exact: true }).click();
-  await expect(page.locator('.branch-card')).toContainText(`${filtered.shown + 1} anggota aktif`);
+  await expect(page.locator('.branch-row')).toContainText(`${filtered.shown + 1} anggota aktif`);
   const exported = await (await page.request.get('/api/family?kind=export')).json();
   expect(
     exported.branches.find((item: { id: string }) => item.id === branch.id).includeSpouses,
@@ -86,5 +86,5 @@ test('admins create ancestry branches, graph filters and profile badges update, 
     .locator('.confirmation-modal')
     .getByRole('button', { name: 'Lanjutkan', exact: true })
     .click();
-  await expect(page.locator('.branch-card')).toHaveCount(0);
+  await expect(page.locator('.branch-row')).toHaveCount(0);
 });

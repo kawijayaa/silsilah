@@ -4,7 +4,6 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { NativeSelect } from '@/components/ui/native-select';
 import { Label } from '@/components/ui/label';
 import { confirmAction } from './Confirmation';
 import { useEffect, useRef, useState } from 'react';
@@ -37,7 +36,13 @@ type RequestView = Omit<ProfileRequest, 'before' | 'changes'> & {
   before?: ProfileValues;
   changes?: Partial<ProfileValues>;
   changedFields?: (keyof ProfileValues)[];
+  linkName?: string;
 };
+const newMemberRoles = {
+  child: 'Anggota baru: anak dari {0}',
+  parent: 'Anggota baru: orang tua dari {0}',
+  partner: 'Anggota baru: pasangan dari {0}',
+} as const;
 const labels: Record<keyof ProfileValues, string> = {
   name: 'Nama lengkap',
   nickname: 'Nama panggilan pilihan',
@@ -65,7 +70,10 @@ export default function ProfileRequests({
   standalone = false,
   requestId,
   personId,
+  quiet = false,
 }: {
+  /** Render nothing unless there is a request to show. */
+  quiet?: boolean;
   requestId?: string;
   personId?: string;
   standalone?: boolean;
@@ -198,25 +206,40 @@ export default function ProfileRequests({
     admin && !requestId
       ? requests.filter((r) => status === 'all' || r.status === status)
       : requests;
+  const newMemberRole = (r: RequestView) =>
+    r.link
+      ? t(newMemberRoles[r.link.as].replace('{0}', r.linkName || t('anggota yang diarsipkan')))
+      : '';
+  if (quiet && !visible.length && !error) return null;
   return (
     <article
       className={`management-card profile-requests ${admin && !requestId ? 'request-list' : ''}`}
     >
       {!standalone && <h2>{t('Permintaan perubahan profil')}</h2>}
       {admin && !requestId && (
-        <Label className="field">
-          <span>{t('Status permintaan')}</span>
-          <NativeSelect
-            aria-label={t('Status permintaan')}
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            <option value="pending">{t('Menunggu tinjauan')}</option>
-            <option value="approved">{t('Disetujui')}</option>
-            <option value="rejected">{t('Ditolak')}</option>
-            <option value="all">{t('Semua permintaan')}</option>
-          </NativeSelect>
-        </Label>
+        <div className="segmented status-tabs" role="group" aria-label={t('Status permintaan')}>
+          {(
+            [
+              ['pending', 'Menunggu tinjauan'],
+              ['approved', 'Disetujui'],
+              ['rejected', 'Ditolak'],
+              ['all', 'Semua'],
+            ] as const
+          ).map(([id, label]) => (
+            <Button
+              key={id}
+              variant="ghost"
+              aria-pressed={status === id}
+              className={status === id ? 'active' : ''}
+              onClick={() => setStatus(id)}
+            >
+              {t(label)}
+              <span className="tab-count">
+                {id === 'all' ? requests.length : requests.filter((r) => r.status === id).length}
+              </span>
+            </Button>
+          ))}
+        </div>
       )}
       {loading && (
         <Skeleton
@@ -243,172 +266,254 @@ export default function ProfileRequests({
           </Button>
         </p>
       )}
-      {!loading && !error && !visible.length && <p>{t('Belum ada permintaan.')}</p>}
-      {(admin || showAll ? visible : visible.slice(0, 3)).map((r) => (
-        <Card className={`profile-request request-${r.status}`} key={r.id}>
-          <header className="request-card-heading">
-            {admin && !requestId && (
-              <span className="request-avatar" aria-hidden="true">
-                {r.personName
-                  .split(' ')
-                  .slice(0, 2)
-                  .map((part) => part[0])
-                  .join('')}
-              </span>
-            )}
-            <div className="request-card-identity">
-              <h3 className="request-member-name">{r.personName}</h3>
-              <p className="request-metadata">
-                {admin && `${r.username} · `}
-                {formatTimestamp(r.createdAt, locale)}
-              </p>
-            </div>
-            <Badge variant="outline" className={`request-status request-status-${r.status}`}>
-              {t(
-                r.status === 'pending'
-                  ? 'Menunggu tinjauan'
-                  : r.status === 'approved'
-                    ? 'Disetujui'
-                    : 'Ditolak',
-              )}
-            </Badge>
-          </header>
-          {r.rejectionReason && (!admin || requestId) && (
-            <p className="rejection-reason">
-              <strong>{t('Alasan penolakan')}</strong>: {r.rejectionReason}
-            </p>
+      {!loading && !error && !visible.length && (
+        <p className="table-empty">
+          {t(
+            status === 'pending' && admin
+              ? 'Tidak ada permintaan yang menunggu.'
+              : 'Belum ada permintaan.',
           )}
-          {!requestId && (
-            <p className="request-fields">
-              {(r.changedFields || (Object.keys(r.changes || {}) as (keyof ProfileValues)[]))
-                .map((key) => t(labels[key]))
-                .join(' · ')}
-            </p>
-          )}
-          {admin && !requestId && (
-            <Button asChild variant="outline" className="button secondary request-detail-link">
-              <Link href={`/permintaan/${r.id}`}>
-                {t('Lihat detail')}
-                <ArrowRight size={16} aria-hidden="true" />
-              </Link>
-            </Button>
-          )}
-          {requestId && (
-            <dl className="request-profile-details">
-              {(r.changedFields || (Object.keys(r.changes || {}) as (keyof ProfileValues)[])).map(
-                (key) => {
-                  const Icon =
-                    (
-                      {
-                        dob: CalendarDays,
-                        dod: CalendarDays,
-                        gender: Users,
-                        residence: MapPin,
-                        education: GraduationCap,
-                        occupation: BriefcaseBusiness,
-                        expertise: Lightbulb,
-                        interests: Heart,
-                        email: Mail,
-                        phone: Phone,
-                        socialLinks: Link2,
-                        photo: Image,
-                        biography: FileText,
-                      } as Partial<Record<keyof ProfileValues, typeof Users>>
-                    )[key] || Users;
-                  return (
-                    <div className="request-detail-field" key={key}>
-                      <dt>
-                        <Icon size={19} aria-hidden="true" />
-                        {t(labels[key])}
-                      </dt>
-                      <dd className="request-comparison">
-                        <section
-                          className="request-value request-original"
-                          aria-label={t('Saat diajukan')}
-                        >
-                          <h4>{t('Saat diajukan')}</h4>
-                          <div>{value(key, r.before?.[key])}</div>
-                        </section>
-                        <ArrowRight className="comparison-arrow" aria-hidden="true" />
-                        <section
-                          className="request-value request-proposed"
-                          aria-label={t('Usulan')}
-                        >
-                          <h4>{t('Usulan')}</h4>
-                          <div>{value(key, r.changes?.[key])}</div>
-                        </section>
-                      </dd>
-                    </div>
-                  );
-                },
-              )}
-            </dl>
-          )}
-          {admin && requestId && rejectId === r.id && (
-            <div className="reject-form">
-              <Label className="field">
-                <span>
-                  {t('Alasan penolakan')} <span className="required-mark" aria-hidden="true" />
+        </p>
+      )}
+      {admin && !requestId && !!visible.length && (
+        <div className="table-wrap">
+          <table className="data-table request-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('Anggota')}</th>
+                <th scope="col">{t('Perubahan')}</th>
+                <th scope="col">{t('Diajukan oleh')}</th>
+                <th scope="col">{t('Tanggal')}</th>
+                <th scope="col">{t('Status')}</th>
+                <th scope="col">
+                  <span className="sr-only">{t('Tindakan')}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((r) => (
+                <tr className={`profile-request request-${r.status}`} key={r.id}>
+                  <td data-label={t('Anggota')}>
+                    <strong>{r.personName}</strong>
+                  </td>
+                  <td data-label={t('Perubahan')} className="request-fields">
+                    {newMemberRole(r) ||
+                      (r.changedFields || (Object.keys(r.changes || {}) as (keyof ProfileValues)[]))
+                        .map((key) => t(labels[key]))
+                        .join(', ')}
+                  </td>
+                  <td data-label={t('Diajukan oleh')}>{r.username}</td>
+                  <td data-label={t('Tanggal')} className="nowrap">
+                    {formatTimestamp(r.createdAt, locale)}
+                  </td>
+                  <td data-label={t('Status')}>
+                    <Badge
+                      variant="outline"
+                      className={`request-status request-status-${r.status}`}
+                    >
+                      {t(
+                        r.status === 'pending'
+                          ? 'Menunggu tinjauan'
+                          : r.status === 'approved'
+                            ? 'Disetujui'
+                            : 'Ditolak',
+                      )}
+                    </Badge>
+                  </td>
+                  <td className="row-actions">
+                    <Button asChild variant="outline" className="button secondary">
+                      <Link href={`/permintaan/${r.id}`}>
+                        {t('Lihat detail')}
+                        <ArrowRight size={16} aria-hidden="true" />
+                      </Link>
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!(admin && !requestId) &&
+        (showAll ? visible : visible.slice(0, 3)).map((r) => (
+          <Card
+            className={`profile-request request-${r.status} ${r.link ? 'request-new-member' : ''}`}
+            key={r.id}
+          >
+            <header className="request-card-heading">
+              {admin && !requestId && (
+                <span className="request-avatar" aria-hidden="true">
+                  {r.personName
+                    .split(' ')
+                    .slice(0, 2)
+                    .map((part) => part[0])
+                    .join('')}
                 </span>
-                <Textarea
-                  aria-label={t('Alasan penolakan')}
-                  required
-                  value={reason}
-                  maxLength={1000}
-                  onChange={(e) => setReason(e.target.value)}
-                />
-              </Label>
-              <Button
-                variant="outline"
-                className="button secondary"
-                onClick={async () => {
-                  if (!reason || (await confirmAction(t('Buang perubahan yang belum disimpan?')))) {
-                    setRejectId(null);
+              )}
+              <div className="request-card-identity">
+                <h3 className="request-member-name">{r.personName}</h3>
+                <p className="request-metadata">
+                  {admin && `${r.username} · `}
+                  {formatTimestamp(r.createdAt, locale)}
+                </p>
+              </div>
+              <Badge variant="outline" className={`request-status request-status-${r.status}`}>
+                {t(
+                  r.status === 'pending'
+                    ? 'Menunggu tinjauan'
+                    : r.status === 'approved'
+                      ? 'Disetujui'
+                      : 'Ditolak',
+                )}
+              </Badge>
+            </header>
+            {r.rejectionReason && (!admin || requestId) && (
+              <p className="rejection-reason">
+                <strong>{t('Alasan penolakan')}</strong>: {r.rejectionReason}
+              </p>
+            )}
+            {!requestId && (
+              <p className="request-fields">
+                {newMemberRole(r) ||
+                  (r.changedFields || (Object.keys(r.changes || {}) as (keyof ProfileValues)[]))
+                    .map((key) => t(labels[key]))
+                    .join(' · ')}
+              </p>
+            )}
+            {requestId && r.link && <p className="request-fields">{newMemberRole(r)}</p>}
+            {admin && !requestId && (
+              <Button asChild variant="outline" className="button secondary request-detail-link">
+                <Link href={`/permintaan/${r.id}`}>
+                  {t('Lihat detail')}
+                  <ArrowRight size={16} aria-hidden="true" />
+                </Link>
+              </Button>
+            )}
+            {requestId && (
+              <dl className="request-profile-details">
+                {(r.changedFields || (Object.keys(r.changes || {}) as (keyof ProfileValues)[])).map(
+                  (key) => {
+                    const Icon =
+                      (
+                        {
+                          dob: CalendarDays,
+                          dod: CalendarDays,
+                          gender: Users,
+                          residence: MapPin,
+                          education: GraduationCap,
+                          occupation: BriefcaseBusiness,
+                          expertise: Lightbulb,
+                          interests: Heart,
+                          email: Mail,
+                          phone: Phone,
+                          socialLinks: Link2,
+                          photo: Image,
+                          biography: FileText,
+                        } as Partial<Record<keyof ProfileValues, typeof Users>>
+                      )[key] || Users;
+                    return (
+                      <div className="request-detail-field" key={key}>
+                        <dt>
+                          <Icon size={19} aria-hidden="true" />
+                          {t(labels[key])}
+                        </dt>
+                        <dd
+                          className={`request-comparison ${r.link ? 'request-comparison-single' : ''}`}
+                        >
+                          {!r.link && (
+                            <>
+                              <section
+                                className="request-value request-original"
+                                aria-label={t('Saat diajukan')}
+                              >
+                                <h4>{t('Saat diajukan')}</h4>
+                                <div>{value(key, r.before?.[key])}</div>
+                              </section>
+                              <ArrowRight className="comparison-arrow" aria-hidden="true" />
+                            </>
+                          )}
+                          <section
+                            className="request-value request-proposed"
+                            aria-label={t('Usulan')}
+                          >
+                            <h4>{t('Usulan')}</h4>
+                            <div>{value(key, r.changes?.[key])}</div>
+                          </section>
+                        </dd>
+                      </div>
+                    );
+                  },
+                )}
+              </dl>
+            )}
+            {admin && requestId && rejectId === r.id && (
+              <div className="reject-form">
+                <Label className="field">
+                  <span>
+                    {t('Alasan penolakan')} <span className="required-mark" aria-hidden="true" />
+                  </span>
+                  <Textarea
+                    aria-label={t('Alasan penolakan')}
+                    required
+                    value={reason}
+                    maxLength={1000}
+                    onChange={(e) => setReason(e.target.value)}
+                  />
+                </Label>
+                <Button
+                  variant="outline"
+                  className="button secondary"
+                  onClick={async () => {
+                    if (
+                      !reason ||
+                      (await confirmAction(t('Buang perubahan yang belum disimpan?')))
+                    ) {
+                      setRejectId(null);
+                      setReason('');
+                    }
+                  }}
+                >
+                  {t('Batal')}
+                </Button>
+                <Button
+                  variant="default"
+                  className="button primary"
+                  aria-busy={busy && reviewId === r.id}
+                  disabled={busy || !reason.trim()}
+                  onClick={() => review(r.id, 'reject')}
+                >
+                  {t('Kirim penolakan')}
+                </Button>
+              </div>
+            )}
+            {admin && requestId && r.status === 'pending' && (
+              <div className="request-actions">
+                <Button
+                  variant="default"
+                  className="button primary"
+                  aria-busy={busy && reviewId === r.id}
+                  disabled={busy}
+                  onClick={() => review(r.id, 'approve')}
+                >
+                  {t('Setujui')}
+                </Button>
+                <Button
+                  variant="outline"
+                  className="button secondary"
+                  aria-busy={busy && reviewId === r.id}
+                  disabled={busy}
+                  onClick={async () => {
+                    if (reason && !(await confirmDiscard())) return;
+                    setRejectId(r.id);
                     setReason('');
-                  }
-                }}
-              >
-                {t('Batal')}
-              </Button>
-              <Button
-                variant="default"
-                className="button primary"
-                aria-busy={busy && reviewId === r.id}
-                disabled={busy || !reason.trim()}
-                onClick={() => review(r.id, 'reject')}
-              >
-                {t('Kirim penolakan')}
-              </Button>
-            </div>
-          )}
-          {admin && requestId && r.status === 'pending' && (
-            <div className="request-actions">
-              <Button
-                variant="default"
-                className="button primary"
-                aria-busy={busy && reviewId === r.id}
-                disabled={busy}
-                onClick={() => review(r.id, 'approve')}
-              >
-                {t('Setujui')}
-              </Button>
-              <Button
-                variant="outline"
-                className="button secondary"
-                aria-busy={busy && reviewId === r.id}
-                disabled={busy}
-                onClick={async () => {
-                  if (reason && !(await confirmDiscard())) return;
-                  setRejectId(r.id);
-                  setReason('');
-                }}
-              >
-                {t('Tolak')}
-              </Button>
-            </div>
-          )}
-        </Card>
-      ))}
+                  }}
+                >
+                  {t('Tolak')}
+                </Button>
+              </div>
+            )}
+          </Card>
+        ))}
       {!admin && visible.length > 3 && (
         <Button variant="ghost" className="text-button" onClick={() => setShowAll(!showAll)}>
           {t(showAll ? 'Tampilkan lebih sedikit' : 'Lihat semua permintaan')}

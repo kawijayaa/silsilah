@@ -22,8 +22,6 @@ it('starts a new production store empty with a configured environment admin', as
     vi.stubEnv('SESSION_SECRET', 'x'.repeat(64));
     vi.stubEnv('ADMIN_USERNAME', 'owner');
     vi.stubEnv('ADMIN_PASSWORD', 'configured-admin-password');
-    vi.stubEnv('FAMILY_USERNAME', '');
-    vi.stubEnv('FAMILY_PASSWORD', '');
     expect(config().admin).toBe('owner');
     expect(config().demo).toBe(false);
     const family = await readFamily();

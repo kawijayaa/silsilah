@@ -3,10 +3,12 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Copy, Fingerprint, Link2, MessageCircle, Smartphone, Trash2 } from 'lucide-react';
+import { Copy, Fingerprint, Link2, MessageCircle, Plus, Smartphone, Trash2 } from 'lucide-react';
 import type { PublicAccount } from '@/lib/accounts';
 import { api, Modal } from './shared';
 import { confirmAction } from './Confirmation';
+import { withFreshIdentity } from './Reauth';
+import { addPasskey, passkeyCancelled, passkeysSupported } from './passkey-client';
 import { usePreferences } from './Preferences';
 type Overview = {
   devices: {
@@ -23,10 +25,13 @@ type Overview = {
 export default function DeviceAccess({
   account,
   writable,
+  self = false,
   onClose,
 }: {
   account: PublicAccount;
   writable: boolean;
+  /** The signed-in user's own account, which can add a passkey on this device. */
+  self?: boolean;
   onClose: () => void;
 }) {
   const { t, locale } = usePreferences();
@@ -84,11 +89,30 @@ export default function DeviceAccess({
       setBusy(false);
     }
   }
+  const admin = account.role === 'admin';
+  async function register() {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await withFreshIdentity(addPasskey);
+      setNotice(t('Sidik jari ditambahkan.'));
+      setRevision((value) => value + 1);
+    } catch (e) {
+      if (!passkeyCancelled(e)) setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const shareText = t(
     `Buka tautan ini di ponsel Anda untuk masuk ke silsilah keluarga (berlaku 3 hari, satu perangkat): ${link}`,
   );
   return (
-    <Modal title={t(`Perangkat ${account.username}`)} onClose={onClose} busy={busy}>
+    <Modal
+      title={t(admin ? `Sidik jari ${account.username}` : `Perangkat ${account.username}`)}
+      onClose={onClose}
+      busy={busy}
+    >
       <div className="device-access">
         {error && (
           <p className="error" role="alert">
@@ -96,144 +120,159 @@ export default function DeviceAccess({
           </p>
         )}
         {notice && <p role="status">{notice}</p>}
-        <section>
-          <h3>{t('Undangan perangkat')}</h3>
-          <p className="muted">
-            {t(
-              'Bantu anggota keluarga membuka tautan ini sekali di ponselnya. Setelah itu ia tetap masuk tanpa kata sandi.',
-            )}
-          </p>
-          {link ? (
-            <div className="invite-qr">
-              {qr && <img src={qr} alt={t('Kode QR undangan')} />}
-              <input
-                readOnly
-                value={link}
-                aria-label={t('Tautan undangan')}
-                onFocus={(e) => e.target.select()}
-              />
+        {!admin && (
+          <>
+            <section>
+              <h3>{t('Undangan perangkat')}</h3>
+              <p className="muted">
+                {t(
+                  'Bantu anggota keluarga membuka tautan ini sekali di ponselnya. Setelah itu ia tetap masuk tanpa kata sandi.',
+                )}
+              </p>
+              {link ? (
+                <div className="invite-qr">
+                  {qr && <img src={qr} alt={t('Kode QR undangan')} />}
+                  <input
+                    readOnly
+                    value={link}
+                    aria-label={t('Tautan undangan')}
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <div className="invite-actions">
+                    <Button
+                      variant="outline"
+                      className="button secondary"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(link);
+                          setNotice(t('Tautan disalin.'));
+                        } catch {
+                          setError(t('Salin tautan secara manual.'));
+                        }
+                      }}
+                    >
+                      <Copy size={16} />
+                      {t('Salin tautan')}
+                    </Button>
+                    <a
+                      className="button secondary"
+                      href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <MessageCircle size={16} />
+                      {t('Kirim lewat WhatsApp')}
+                    </a>
+                  </div>
+                  <small className="muted">
+                    {t(
+                      'Tautan hanya ditampilkan sekali, berlaku 3 hari, dan hanya untuk satu perangkat.',
+                    )}
+                  </small>
+                </div>
+              ) : overview?.invite ? (
+                <p className="muted">
+                  {t(`Ada undangan aktif hingga ${date(overview.invite.expiresAt)}.`)}
+                </p>
+              ) : null}
               <div className="invite-actions">
+                <Button
+                  variant="default"
+                  className="button primary"
+                  disabled={!writable || busy || !account.active}
+                  aria-busy={busy}
+                  onClick={() => act('invite')}
+                >
+                  <Link2 size={16} />
+                  {t(overview?.invite || link ? 'Buat tautan baru' : 'Buat tautan undangan')}
+                </Button>
+                {(overview?.invite || link) && (
+                  <Button
+                    variant="outline"
+                    className="button secondary"
+                    disabled={!writable || busy}
+                    onClick={() => act('cancel-invite')}
+                  >
+                    {t('Batalkan undangan')}
+                  </Button>
+                )}
+              </div>
+              {!account.active && (
+                <small className="muted">{t('Aktifkan akun sebelum membuat undangan.')}</small>
+              )}
+            </section>
+            <section>
+              <h3>{t('Perangkat yang masuk')}</h3>
+              {!overview ? (
+                <Skeleton
+                  className="h-12 w-full"
+                  role="status"
+                  aria-label={t('Memuat perangkat…')}
+                />
+              ) : !overview.devices.length ? (
+                <p className="muted">{t('Belum ada perangkat.')}</p>
+              ) : (
+                overview.devices.map((device) => (
+                  <div className="account-row" key={device.id}>
+                    <div>
+                      <strong>
+                        {device.method === 'passkey' ? (
+                          <Fingerprint size={16} />
+                        ) : (
+                          <Smartphone size={16} />
+                        )}{' '}
+                        {device.label}
+                      </strong>
+                      <small>
+                        {t(device.method === 'passkey' ? 'Sidik jari' : 'Undangan')} ·{' '}
+                        {t(`Terakhir dipakai ${date(device.lastSeenAt)}`)} ·{' '}
+                        {t(`Berakhir ${date(device.expiresAt)}`)}
+                      </small>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      className="icon-button danger"
+                      disabled={!writable || busy}
+                      aria-label={t(`Keluarkan ${device.label}`)}
+                      onClick={async () => {
+                        if (
+                          await confirmAction(
+                            t(`Keluarkan ${device.label}? Perangkat ini harus diundang ulang.`),
+                          )
+                        )
+                          await act('revoke', device.id);
+                      }}
+                    >
+                      <Trash2 size={18} />
+                    </Button>
+                  </div>
+                ))
+              )}
+              {!!overview?.devices.length && (
                 <Button
                   variant="outline"
                   className="button secondary"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(link);
-                      setNotice(t('Tautan disalin.'));
-                    } catch {
-                      setError(t('Salin tautan secara manual.'));
-                    }
-                  }}
-                >
-                  <Copy size={16} />
-                  {t('Salin tautan')}
-                </Button>
-                <a
-                  className="button secondary"
-                  href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <MessageCircle size={16} />
-                  {t('Kirim lewat WhatsApp')}
-                </a>
-              </div>
-              <small className="muted">
-                {t(
-                  'Tautan hanya ditampilkan sekali, berlaku 3 hari, dan hanya untuk satu perangkat.',
-                )}
-              </small>
-            </div>
-          ) : overview?.invite ? (
-            <p className="muted">
-              {t(`Ada undangan aktif hingga ${date(overview.invite.expiresAt)}.`)}
-            </p>
-          ) : null}
-          <div className="invite-actions">
-            <Button
-              variant="default"
-              className="button primary"
-              disabled={!writable || busy || !account.active}
-              aria-busy={busy}
-              onClick={() => act('invite')}
-            >
-              <Link2 size={16} />
-              {t(overview?.invite || link ? 'Buat tautan baru' : 'Buat tautan undangan')}
-            </Button>
-            {(overview?.invite || link) && (
-              <Button
-                variant="outline"
-                className="button secondary"
-                disabled={!writable || busy}
-                onClick={() => act('cancel-invite')}
-              >
-                {t('Batalkan undangan')}
-              </Button>
-            )}
-          </div>
-          {!account.active && (
-            <small className="muted">{t('Aktifkan akun sebelum membuat undangan.')}</small>
-          )}
-        </section>
-        <section>
-          <h3>{t('Perangkat yang masuk')}</h3>
-          {!overview ? (
-            <Skeleton className="h-12 w-full" role="status" aria-label={t('Memuat perangkat…')} />
-          ) : !overview.devices.length ? (
-            <p className="muted">{t('Belum ada perangkat.')}</p>
-          ) : (
-            overview.devices.map((device) => (
-              <div className="account-row" key={device.id}>
-                <div>
-                  <strong>
-                    {device.method === 'passkey' ? (
-                      <Fingerprint size={16} />
-                    ) : (
-                      <Smartphone size={16} />
-                    )}{' '}
-                    {device.label}
-                  </strong>
-                  <small>
-                    {t(device.method === 'passkey' ? 'Sidik jari' : 'Undangan')} ·{' '}
-                    {t(`Terakhir dipakai ${date(device.lastSeenAt)}`)} ·{' '}
-                    {t(`Berakhir ${date(device.expiresAt)}`)}
-                  </small>
-                </div>
-                <Button
-                  variant="ghost"
-                  className="icon-button danger"
                   disabled={!writable || busy}
-                  aria-label={t(`Keluarkan ${device.label}`)}
                   onClick={async () => {
-                    if (
-                      await confirmAction(
-                        t(`Keluarkan ${device.label}? Perangkat ini harus diundang ulang.`),
-                      )
-                    )
-                      await act('revoke', device.id);
+                    if (await confirmAction(t('Keluarkan semua perangkat akun ini?')))
+                      await act('revoke-all');
                   }}
                 >
-                  <Trash2 size={18} />
+                  {t('Keluarkan semua perangkat')}
                 </Button>
-              </div>
-            ))
-          )}
-          {!!overview?.devices.length && (
-            <Button
-              variant="outline"
-              className="button secondary"
-              disabled={!writable || busy}
-              onClick={async () => {
-                if (await confirmAction(t('Keluarkan semua perangkat akun ini?')))
-                  await act('revoke-all');
-              }}
-            >
-              {t('Keluarkan semua perangkat')}
-            </Button>
-          )}
-        </section>
+              )}
+            </section>
+          </>
+        )}
         <section>
           <h3>{t('Sidik jari dan wajah')}</h3>
+          {admin && (
+            <p className="muted">
+              {t(
+                'Pengelola masuk dengan sidik jari, wajah, atau kunci layar perangkat yang didaftarkan. Sesi tetap berakhir setelah 12 jam.',
+              )}
+            </p>
+          )}
           {!overview ? null : !overview.passkeys.length ? (
             <p className="muted">{t('Belum ada sidik jari terdaftar.')}</p>
           ) : (
@@ -270,6 +309,18 @@ export default function DeviceAccess({
                 </Button>
               </div>
             ))
+          )}
+          {self && passkeysSupported() && (
+            <Button
+              variant="default"
+              className="button primary"
+              disabled={!writable || busy || (overview?.passkeys.length ?? 0) >= 10}
+              aria-busy={busy}
+              onClick={register}
+            >
+              <Plus size={16} />
+              {t('Tambah sidik jari di perangkat ini')}
+            </Button>
           )}
         </section>
       </div>

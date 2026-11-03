@@ -7,8 +7,19 @@ import { randomUUID } from 'node:crypto';
 import { authorized, body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { readFamily, mutateFamily } from '@/lib/store';
 import { requireFresh, sessionValid } from '@/lib/auth';
-import { personSchema, validateLifeDates, validateEducation } from '@/lib/validation';
-import { submitProfileRequest, reviewProfileRequest } from '@/lib/profile-requests';
+import {
+  memberLinkSchema,
+  personSchema,
+  validateLifeDates,
+  validateEducation,
+} from '@/lib/validation';
+import {
+  isRequestOwner,
+  requestedName,
+  reviewProfileRequest,
+  submitMemberRequest,
+  submitProfileRequest,
+} from '@/lib/profile-requests';
 export const runtime = 'nodejs';
 export const GET = withRequestData(async (req: NextRequest) => {
   try {
@@ -17,8 +28,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
     const requests = (f.profileRequests || []).filter(
       (r) =>
         session.role === 'admin' ||
-        (canRequestProfileChange(session, r.personId) &&
-          (r.userId ? r.userId === session.userId : r.username === session.username)),
+        (isRequestOwner(session, r) && (!!r.link || canRequestProfileChange(session, r.personId))),
     );
     if (req.nextUrl.searchParams.get('summary') === '1')
       return json({ pending: requests.filter((r) => r.status === 'pending').length });
@@ -26,19 +36,19 @@ export const GET = withRequestData(async (req: NextRequest) => {
     if (id && !requests.some((r) => r.id === id))
       throw new HttpError(404, 'Permintaan tidak ditemukan.');
     const compact = req.nextUrl.searchParams.get('compact') === '1';
+    const person = req.nextUrl.searchParams.get('person');
     return json({
       requests: requests
         .filter(
           (r) =>
-            (!id || r.id === id) &&
-            (!req.nextUrl.searchParams.get('person') ||
-              r.personId === req.nextUrl.searchParams.get('person')),
+            (!id || r.id === id) && (!person || r.personId === person || r.link?.of === person),
         )
         .map((r) => {
-          const personName = f.people.find((p) => p.id === r.personId)?.name || r.before.name;
-          if (!compact) return { ...r, personName };
+          const personName = f.people.find((p) => p.id === r.personId)?.name || requestedName(r);
+          const linkName = r.link && f.people.find((p) => p.id === r.link!.of)?.name;
+          if (!compact) return { ...r, personName, linkName };
           const { before: _before, changes, ...metadata } = r;
-          return { ...metadata, personName, changedFields: Object.keys(changes) };
+          return { ...metadata, personName, linkName, changedFields: Object.keys(changes) };
         })
         .reverse(),
     });
@@ -54,8 +64,12 @@ export const POST = withRequestData(async (req: NextRequest) => {
     const action = z.enum(['submit', 'approve', 'reject']).parse(b.action);
     if (action !== 'submit' && session.role !== 'admin')
       throw new HttpError(403, 'Hanya pengelola yang dapat meninjau permintaan.');
-    const id = z.string().min(1).max(100).parse(b.id);
-    if (action === 'submit' && !canRequestProfileChange(session, id))
+    // Submitting without an id proposes a new member joined to an existing one.
+    const link = action === 'submit' && !b.id ? memberLinkSchema.parse(b.link) : undefined;
+    const id = link ? '' : z.string().min(1).max(100).parse(b.id);
+    if (link && session.role !== 'family')
+      throw new HttpError(403, 'Hanya anggota keluarga yang dapat mengajukan anggota baru.');
+    if (action === 'submit' && !link && !canRequestProfileChange(session, id))
       throw new HttpError(403, 'Anda hanya dapat mengajukan perubahan profil sendiri.');
     // A long-lived device session may only view; changes need a recent identity check.
     if (action === 'submit') requireFresh(session);
@@ -63,7 +77,9 @@ export const POST = withRequestData(async (req: NextRequest) => {
     if (input) {
       validateLifeDates(input);
       validateEducation(input.education);
-      const current = (await readFamily()).people.find((p) => p.id === id && !p.archived);
+      const current = link
+        ? undefined
+        : (await readFamily()).people.find((p) => p.id === id && !p.archived);
       input.photo = await preparePhoto(input.photo, { allowedReference: current?.photo });
     }
     const result = await mutateFamily((f) => {
@@ -71,7 +87,9 @@ export const POST = withRequestData(async (req: NextRequest) => {
         throw new HttpError(401, 'Sesi berakhir. Silakan masuk kembali.');
       const r =
         action === 'submit'
-          ? submitProfileRequest(f, session, id, input!)
+          ? link
+            ? submitMemberRequest(f, session, input!, link)
+            : submitProfileRequest(f, session, id, input!)
           : reviewProfileRequest(
               f,
               session,
@@ -83,11 +101,12 @@ export const POST = withRequestData(async (req: NextRequest) => {
         id: randomUUID(),
         at: new Date().toISOString(),
         actor: session.username,
-        action: `${action} permintaan profil ${r.before.name}`,
+        action: `${action} permintaan ${r.link ? 'anggota baru' : 'profil'} ${requestedName(r)}`,
         person: r.personId,
       });
       f.audit = f.audit.slice(-1000);
-      return { id: r.personId, requestId: r.id };
+      // A proposed member has no profile until approved, so point back at the existing one.
+      return { id: link ? link.of : r.personId, requestId: r.id };
     });
     return json(result);
   } catch (e) {

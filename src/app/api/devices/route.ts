@@ -16,18 +16,19 @@ import {
 } from '@/lib/devices';
 import { writable } from '@/lib/store';
 export const runtime = 'nodejs';
-async function familyAccount(id: unknown) {
+/** Admin accounts only have passkeys; invites and devices are for family accounts. */
+async function accountFor(id: unknown, familyOnly: boolean) {
   const account = typeof id === 'string' ? await findAccount(id) : null;
   if (!account) throw new HttpError(404, 'Akun tidak ditemukan.');
-  if (account.role !== 'family')
+  if (familyOnly && account.role !== 'family')
     throw new HttpError(400, 'Undangan perangkat hanya untuk akun keluarga.');
   return account;
 }
-/** Administrators see each family account's devices, passkeys and pending invite. */
+/** Administrators see each account's devices, passkeys and pending invite. */
 export const GET = withRequestData(async (req: NextRequest) => {
   try {
     await authorized(true);
-    const account = await familyAccount(req.nextUrl.searchParams.get('account'));
+    const account = await accountFor(req.nextUrl.searchParams.get('account'), false);
     const [devices, passkeys, invites] = await Promise.all([
       listDevices(account.id),
       listPasskeys(account.id),
@@ -66,7 +67,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
         id: z.string().min(1).max(1000).optional(),
       })
       .parse(await body(req, 3000));
-    const account = await familyAccount(input.accountId);
+    const account = await accountFor(input.accountId, input.action !== 'delete-passkey');
     if (input.action === 'invite') {
       if (!account.active) throw new HttpError(400, 'Aktifkan akun sebelum membuat undangan.');
       // The token is shown once; only its hash is stored.

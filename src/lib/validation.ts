@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Education, Family } from './types';
 import { HttpError } from './http';
@@ -103,6 +104,26 @@ export function validateLifeDates(person: { dob: string; dod?: string; deceased:
   const precision = Math.min(person.dob.length, person.dod.length);
   if (person.dob && person.dod.slice(0, precision) < person.dob.slice(0, precision))
     throw new HttpError(400, 'Tanggal meninggal tidak boleh sebelum tanggal lahir.');
+}
+/** How a new member joins the tree, relative to an existing member. */
+export const memberLinkSchema = z.object({
+  as: z.enum(['child', 'parent', 'partner']),
+  of: z.string().min(1).max(100),
+  type: z.enum(['biological', 'adoptive', 'unspecified']).default('biological'),
+});
+export type MemberLink = z.infer<typeof memberLinkSchema>;
+/** Connects a member already in `f.people` to the existing member named by the link. */
+export function linkNewMember(f: Family, personId: string, link: MemberLink) {
+  const other = f.people.find((p) => p.id === link.of && !p.archived);
+  if (!other) throw new HttpError(400, 'Anggota tidak ditemukan.');
+  if (link.as === 'partner') {
+    f.partners.push({ id: randomUUID(), a: other.id, b: personId, former: false });
+  } else {
+    const [parent, child] = link.as === 'child' ? [other.id, personId] : [personId, other.id];
+    assertParentLink(f, parent, child, link.type);
+    f.parents.push({ id: randomUUID(), parent, child, type: link.type });
+  }
+  return other;
 }
 export function assertParentLink(f: Family, parent: string, child: string, type: string) {
   if (parent === child)

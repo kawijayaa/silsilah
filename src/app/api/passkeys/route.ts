@@ -11,6 +11,7 @@ import { withRequestData } from '@/lib/request-data';
 import {
   deviceSession,
   getSession,
+  newSession,
   isFresh,
   requireFresh,
   seal,
@@ -19,7 +20,7 @@ import {
   unseal,
 } from '@/lib/auth';
 import { body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
-import { findAccount } from '@/lib/accounts';
+import { accountVersion, findAccount } from '@/lib/accounts';
 import {
   createDevice,
   deviceLabel,
@@ -37,7 +38,7 @@ type Challenge = { challenge: string; userId?: string };
 const failed = () => new HttpError(401, 'Sidik jari atau wajah belum dikenali. Coba lagi.');
 
 /**
- * register-options/register: a signed-in family account adds a passkey (fresh sign-in only).
+ * register-options/register: a signed-in personal account adds a passkey (fresh sign-in only).
  * login-options/login: sign in with a passkey, or confirm identity for the current session.
  */
 export const POST = withRequestData(async (req: NextRequest) => {
@@ -68,8 +69,9 @@ export const POST = withRequestData(async (req: NextRequest) => {
     if (input.action === 'register-options' || input.action === 'register') {
       const session = await getSession();
       if (!session) throw new HttpError(401, 'Silakan masuk kembali.');
-      if (session.role !== 'family' || !session.userId)
-        throw new HttpError(403, 'Sidik jari hanya tersedia untuk akun keluarga pribadi.');
+      // Passkeys belong to a stored account; shared and environment logins have none.
+      if (!session.userId)
+        throw new HttpError(403, 'Sidik jari hanya tersedia untuk akun pribadi.');
       if (!writable()) throw new HttpError(403, 'Demo ini hanya dapat dibaca.');
       // A borrowed, already signed-in phone must not be able to add its own passkey.
       requireFresh(session);
@@ -163,20 +165,32 @@ export const POST = withRequestData(async (req: NextRequest) => {
       if (!verification?.verified) throw failed();
       if (!(await usePasskey(passkey, verification.authenticationInfo.newCounter))) throw failed();
       const account = await findAccount(passkey.account_id);
-      if (!account || !account.active || account.role !== 'family') throw failed();
+      if (!account || !account.active) throw failed();
       const family = await readFamily();
       const current = await getSession();
       // Confirming identity must use the signed-in account's own passkey.
       if (input.confirm === true && current?.userId !== account.id) throw failed();
       const res = json({
         ok: true,
+        role: account.role,
         skipIdentity:
-          account.member_ids?.length === 1 &&
-          family.people.some((p) => p.id === account.member_ids![0] && !p.archived),
+          account.role === 'admin' ||
+          (account.member_ids?.length === 1 &&
+            family.people.some((p) => p.id === account.member_ids![0] && !p.archived)),
       });
       // Confirming identity for the session already open keeps its device and cookie.
       if (current?.userId === account.id) {
         setSessionCookie(res, req, { ...current, authAt: Date.now() });
+        return clear(res);
+      }
+      // Admins get the same short browser session as a password sign-in, never a device.
+      if (account.role === 'admin') {
+        setSessionCookie(res, req, {
+          ...newSession('admin', family.viewerEpoch, false),
+          userId: account.id,
+          username: account.username,
+          credentialVersion: accountVersion(account),
+        });
         return clear(res);
       }
       const { device, token } = await createDevice(

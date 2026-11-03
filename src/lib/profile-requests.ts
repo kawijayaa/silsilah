@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Family, Person, Session } from './types';
 import { HttpError } from './http';
 import { normalizePerson } from './profile-fields';
+import { linkNewMember, type MemberLink } from './validation';
 export type ProfileValues = Omit<Person, 'id' | 'version' | 'archived'>;
 export interface ProfileRequest {
   id: string;
@@ -17,6 +18,29 @@ export interface ProfileRequest {
   baseVersion: number;
   before: ProfileValues;
   changes: Partial<ProfileValues>;
+  /** Set when this proposes a new member; `personId` is then reserved for that member. */
+  link?: MemberLink;
+}
+/** Pending new-member requests one account may hold, since each one grows the family record. */
+export const MAX_PENDING_MEMBER_REQUESTS = 20;
+const comparableName = (name: string) =>
+  name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('id-ID');
+export const isRequestOwner = (
+  session: Pick<Session, 'userId' | 'username'>,
+  request: Pick<ProfileRequest, 'userId' | 'username'>,
+) => (request.userId ? request.userId === session.userId : request.username === session.username);
+export const requestedName = (request: ProfileRequest) =>
+  (request.link && request.changes.name) || request.before.name;
+function profileValues(person: Person): ProfileValues {
+  const { id: _id, version: _version, archived: _archived, ...values } = normalizePerson(person);
+  return values;
+}
+function changedValues(before: ProfileValues, candidate: ProfileValues) {
+  const changes: Partial<ProfileValues> = {};
+  for (const key of Object.keys(before) as (keyof ProfileValues)[])
+    if (key !== 'branchIds' && JSON.stringify(before[key]) !== JSON.stringify(candidate[key]))
+      Object.assign(changes, { [key]: candidate[key] });
+  return changes;
 }
 export function submitProfileRequest(
   f: Family,
@@ -33,12 +57,9 @@ export function submitProfileRequest(
   const requests = (f.profileRequests ||= []);
   if (requests.some((r) => r.personId === personId && r.status === 'pending'))
     throw new HttpError(409, 'Profil ini sudah memiliki permintaan yang menunggu tinjauan.');
-  const { id: _id, version: _version, archived: _archived, ...before } = normalizePerson(person);
+  const before = profileValues(person);
   const candidate = normalizePerson({ ...person, ...input, branchIds: person.branchIds || [] });
-  const changes: Partial<ProfileValues> = {};
-  for (const key of Object.keys(before) as (keyof ProfileValues)[])
-    if (key !== 'branchIds' && JSON.stringify(before[key]) !== JSON.stringify(candidate[key]))
-      Object.assign(changes, { [key]: candidate[key] });
+  const changes = changedValues(before, candidate);
   if (!Object.keys(changes).length) throw new HttpError(400, 'Belum ada perubahan profil.');
   const request: ProfileRequest = {
     id: randomUUID(),
@@ -50,6 +71,67 @@ export function submitProfileRequest(
     baseVersion: person.version,
     before,
     changes,
+  };
+  requests.push(request);
+  return request;
+}
+export function submitMemberRequest(
+  f: Family,
+  session: Session,
+  input: ProfileValues,
+  link: MemberLink,
+) {
+  if (session.role !== 'family')
+    throw new HttpError(403, 'Hanya anggota keluarga yang dapat mengajukan anggota baru.');
+  if (!f.people.some((p) => p.id === link.of && !p.archived))
+    throw new HttpError(404, 'Anggota tidak ditemukan.');
+  const requests = (f.profileRequests ||= []);
+  const pending = requests.filter((r) => r.link && r.status === 'pending');
+  if (pending.filter((r) => isRequestOwner(session, r)).length >= MAX_PENDING_MEMBER_REQUESTS)
+    throw new HttpError(
+      429,
+      'Terlalu banyak permintaan anggota baru yang menunggu. Tunggu tinjauan pengelola.',
+    );
+  if (
+    pending.some(
+      (r) =>
+        r.link!.of === link.of &&
+        r.link!.as === link.as &&
+        comparableName(r.changes.name || '') === comparableName(input.name),
+    )
+  )
+    throw new HttpError(409, 'Anggota ini sudah diajukan dan menunggu tinjauan.');
+  const blank: Person = {
+    id: randomUUID(),
+    name: '',
+    nickname: '',
+    gender: 'unknown',
+    dob: '',
+    residence: '',
+    education: [],
+    occupation: '',
+    expertise: [],
+    interests: [],
+    photo: '',
+    biography: '',
+    deceased: false,
+    version: 1,
+    archived: false,
+  };
+  const before = profileValues(blank);
+  // Branch membership follows from the new relationship once approved.
+  const candidate = profileValues({ ...blank, ...input, id: blank.id, branchIds: [] });
+  const request: ProfileRequest = {
+    id: randomUUID(),
+    personId: blank.id,
+    username: session.username,
+    userId: session.userId,
+    createdAt: new Date().toISOString(),
+    status: 'pending',
+    baseVersion: 0,
+    before,
+    changes: changedValues(before, candidate),
+    link,
   };
   requests.push(request);
   return request;
@@ -66,7 +148,19 @@ export function reviewProfileRequest(
   const request = f.profileRequests?.find((r) => r.id === id);
   if (!request) throw new HttpError(404, 'Permintaan tidak ditemukan.');
   if (request.status !== 'pending') throw new HttpError(409, 'Permintaan sudah ditinjau.');
-  if (action === 'approve') {
+  if (action === 'approve' && request.link) {
+    if (!f.people.some((p) => p.id === request.link!.of && !p.archived))
+      throw new HttpError(409, 'Profil tidak lagi tersedia. Tolak permintaan ini.');
+    f.people.push({
+      ...request.before,
+      ...request.changes,
+      id: request.personId,
+      version: 1,
+      archived: false,
+    });
+    linkNewMember(f, request.personId, request.link);
+    request.status = 'approved';
+  } else if (action === 'approve') {
     const person = f.people.find((p) => p.id === request.personId && !p.archived);
     if (!person) throw new HttpError(409, 'Profil tidak lagi tersedia. Tolak permintaan ini.');
     if (person.version !== request.baseVersion)

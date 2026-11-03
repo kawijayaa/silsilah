@@ -11,7 +11,6 @@ import {
   canViewPhoto,
 } from '../src/lib/photo-store';
 import { photoPath, photoSource, isStoredPhoto } from '../src/lib/photo-reference';
-import { embeddedPhotos, replaceEmbeddedPhotos } from '../src/lib/photo-migration';
 import { seedFamily } from '../src/lib/seed';
 import { submitProfileRequest, reviewProfileRequest } from '../src/lib/profile-requests';
 import { prepareImport, optimizeImportPhotos } from '../src/lib/import-family';
@@ -161,56 +160,6 @@ test('signed URLs are short lived, reused briefly, then renewed', async () => {
   state.public = true;
   vi.setSystemTime(now + 180000);
   await expect(signedPhotoUrl(ref)).rejects.toThrow('harus bersifat privat');
-});
-
-test('migration preserves optimized image bytes, request history and pending approval', async () => {
-  setup();
-  const family = seedFamily(0),
-    person = family.people.find((p) => p.id === 'siti')!;
-  const original = await image('webp', 600, 600),
-    proposed = await image('webp', 300, 300);
-  person.photo = original;
-  const request = submitProfileRequest(family, session('family'), person.id, {
-    ...person,
-    photo: proposed,
-  });
-  const pending = embeddedPhotos(family);
-  expect(pending).toHaveLength(2);
-  const refs = new Map(
-    await Promise.all(pending.map(async (photo) => [photo, await preparePhoto(photo)] as const)),
-  );
-  const version = person.version;
-  expect(replaceEmbeddedPhotos(family, refs)).toBe(3);
-  expect(person.photo).toBe(refs.get(original));
-  expect(person.version).toBe(version);
-  expect(embeddedPhotos(family)).toHaveLength(0);
-  expect(await exportPhoto(request.before.photo)).toBe(original);
-  reviewProfileRequest(family, session('admin'), request.id, 'approve');
-  expect(person.photo).toBe(refs.get(proposed));
-  expect(await exportPhoto(person.photo)).toBe(proposed);
-  expect(replaceEmbeddedPhotos(family, refs)).toBe(0);
-});
-
-test('migration does not overwrite a concurrent photo edit or remove stale-request checks', () => {
-  const family = seedFamily(0),
-    person = family.people.find((p) => p.id === 'siti')!;
-  person.photo = 'data:image/webp;base64,old';
-  const request = submitProfileRequest(family, session('family'), person.id, {
-    ...person,
-    occupation: 'New occupation',
-  });
-  person.photo = 'data:image/webp;base64,new';
-  person.version++;
-  const version = person.version;
-  expect(
-    replaceEmbeddedPhotos(family, new Map([['data:image/webp;base64,old', 'storage:old']])),
-  ).toBe(1);
-  expect(person.photo).toBe('data:image/webp;base64,new');
-  expect(person.version).toBe(version);
-  expect(request.before.photo).toBe('storage:old');
-  expect(() => reviewProfileRequest(family, session('admin'), request.id, 'approve')).toThrow(
-    'Profil berubah',
-  );
 });
 
 test('photo visibility includes current members and only authorized review history', () => {

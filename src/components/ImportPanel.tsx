@@ -93,12 +93,14 @@ export default function ImportPanel({
     setBusy(false);
   }
   return (
-    <article className="management-card import-card">
-      <h2>
-        <Upload size={22} />
-        {t('Impor JSON')}
-      </h2>
-      <p>{t('Tambahkan anggota atau pulihkan salinan JSON.')}</p>
+    <section className="panel import-card">
+      <header className="panel-header">
+        <h3>
+          <Upload size={18} aria-hidden="true" />
+          {t('Impor JSON')}
+        </h3>
+      </header>
+      <p className="muted">{t('Tambahkan anggota atau pulihkan salinan JSON.')}</p>
       <Button
         variant="ghost"
         className="text-button"
@@ -191,6 +193,6 @@ export default function ImportPanel({
           </Button>
         </div>
       )}
-    </article>
+    </section>
   );
 }

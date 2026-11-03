@@ -69,9 +69,6 @@ export interface Family {
   partners: Partnership[];
   audit: Audit[];
   viewerEpoch: number;
-  viewerPasswordHash?: string;
-  /** Administrators can switch off the shared family login once everyone has a device. */
-  sharedLoginDisabled?: boolean;
   revokedSessions: { id: string; expires: number }[];
 }
 export interface Session {

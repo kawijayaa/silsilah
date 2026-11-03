@@ -30,7 +30,7 @@ test('saving an account preserves its member while the linked profile is unavail
       })
     ).ok(),
   ).toBe(true);
-  await page.goto('/kelola');
+  await page.goto('/kelola/akun');
   await page.route('**/api/family?kind=profile&id=siti', (route) =>
     route.fulfill({
       status: 503,
@@ -55,7 +55,7 @@ test('failed account and request lists recover through their retry controls', as
       ? route.fulfill({ status: 503, json: { error: 'Akun sementara tidak tersedia.' } })
       : route.continue(),
   );
-  await page.goto('/kelola');
+  await page.goto('/kelola/akun');
   await expect(page.locator('.accounts-card [role="alert"]')).toContainText(
     'Akun sementara tidak tersedia.',
   );
@@ -118,7 +118,7 @@ test('search removes obsolete results while fetching a new name and mobile navig
   await expect(page.locator('[role="listbox"] [role="option"]')).toHaveCount(0);
   await search.press('Enter');
   await expect(page.locator('.profile-panel')).toHaveCount(0);
-  await page.goto('/kelola');
+  await page.goto('/kelola/akun');
   await page.getByRole('button', { name: 'Tambah akun', exact: true }).click();
   await page.getByLabel('Nama pengguna', { exact: true }).fill('unfinished-audit');
   const picker = page
@@ -141,10 +141,8 @@ test('an unavailable archive list offers retry instead of falsely claiming to be
       ? route.fulfill({ status: 503, json: { error: 'Arsip sementara tidak tersedia.' } })
       : route.continue(),
   );
-  await page.goto('/kelola');
-  const card = page
-    .locator('.management-card')
-    .filter({ has: page.getByRole('heading', { name: 'Anggota yang diarsipkan', exact: true }) });
+  await page.goto('/kelola/arsip');
+  const card = page.locator('.manage-body');
   await expect(card.getByRole('alert')).toContainText('Arsip sementara tidak tersedia.');
   await expect(card.getByText('Belum ada anggota yang diarsipkan.', { exact: true })).toHaveCount(
     0,
@@ -219,7 +217,7 @@ test('accounts linked to archived members can be disabled and explicitly unlinke
   expect(
     (await page.request.post('/api/people', { headers, data: { action: 'archive', id } })).ok(),
   ).toBe(true);
-  await page.goto('/kelola');
+  await page.goto('/kelola/akun');
   await page.getByRole('button', { name: `Edit akun ${username}`, exact: true }).click();
   await expect(page.locator('.selected-account-member')).toContainText('Profil tidak tersedia');
   await page.getByRole('checkbox', { name: 'Aktif', exact: true }).uncheck();

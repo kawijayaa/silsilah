@@ -12,8 +12,6 @@ services:
       SESSION_SECRET: synthetic-demo-only-secret-never-use-for-real-family-data
       ADMIN_USERNAME: admin
       ADMIN_PASSWORD: admin12345
-      FAMILY_USERNAME: keluarga
-      FAMILY_PASSWORD: keluarga123
     volumes:
       - silsilah_synthetic_demo:/var/lib/silsilah
 

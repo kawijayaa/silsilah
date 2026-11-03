@@ -110,7 +110,7 @@ it('adding a passkey moves the device to the one-week policy', async () => {
   expect(shortened.idle_ms).toBe(DEVICE_POLICY.passkey.idle);
 });
 
-it('session rules: short admin sessions, device sessions bound to accounts, shared-login switch, freshness', () => {
+it('session rules: short admin sessions, device sessions bound to accounts, no shared family login, freshness', () => {
   const family = seedFamily(0);
   const admin = newSession('admin', family.viewerEpoch, true);
   expect(admin.exp - Date.now()).toBeLessThanOrEqual(ADMIN_SESSION_MS);
@@ -118,8 +118,8 @@ it('session rules: short admin sessions, device sessions bound to accounts, shar
   expect(isFresh(shared)).toBe(true);
   expect(isFresh({ authAt: Date.now() - 16 * 60000 })).toBe(false);
   expect(isFresh({})).toBe(false);
-  family.sharedLoginDisabled = true;
-  expect(sessionValid(shared, family)).toBe(false);
+  // A family session without a stored account is never accepted.
+  expect(decodeSession(signSession(shared))).toBeNull();
   const device = {
     ...shared,
     userId: 'account-1',
@@ -131,7 +131,7 @@ it('session rules: short admin sessions, device sessions bound to accounts, shar
   // A device session must belong to a family account.
   expect(decodeSession(signSession({ ...device, userId: undefined }))).toBeNull();
   expect(decodeSession(signSession({ ...device, role: 'admin' }))).toBeNull();
-  // Rotating the shared password does not sign out personal devices.
+  // Ending password sessions does not sign out personal devices.
   family.viewerEpoch++;
   expect(sessionValid(device, family)).toBe(true);
   expect(sessionValid({ ...shared, userId: 'account-2' }, family)).toBe(false);

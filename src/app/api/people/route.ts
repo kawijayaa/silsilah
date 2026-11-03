@@ -7,6 +7,8 @@ import { mutateFamily, readFamily } from '@/lib/store';
 import { preparePhoto } from '@/lib/photo-store';
 import {
   assertParentLink,
+  linkNewMember,
+  memberLinkSchema,
   personSchema,
   validateLifeDates,
   validateEducation,
@@ -22,15 +24,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
     let input: ReturnType<typeof personSchema.parse> | undefined;
     // Quick add from a profile: create the member and its relationship atomically.
     const quickLink =
-      b.action === 'save' && !b.id && b.link
-        ? z
-            .object({
-              as: z.enum(['child', 'parent', 'partner']),
-              of: z.string().min(1).max(100),
-              type: z.enum(['biological', 'adoptive', 'unspecified']).default('biological'),
-            })
-            .parse(b.link)
-        : undefined;
+      b.action === 'save' && !b.id && b.link ? memberLinkSchema.parse(b.link) : undefined;
     if (b.action === 'save') {
       input = personSchema.parse(b.person);
       validateLifeDates(input);
@@ -60,16 +54,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
           f.people.push({ ...input, id: personId, version: 1, archived: false });
           action = `Menambahkan ${input.name}`;
           if (quickLink) {
-            const other = f.people.find((p) => p.id === quickLink.of && !p.archived);
-            if (!other) throw new HttpError(400, 'Anggota tidak ditemukan.');
-            if (quickLink.as === 'partner')
-              f.partners.push({ id: randomUUID(), a: other.id, b: personId, former: false });
-            else {
-              const [parent, child] =
-                quickLink.as === 'child' ? [other.id, personId] : [personId, other.id];
-              assertParentLink(f, parent, child, quickLink.type);
-              f.parents.push({ id: randomUUID(), parent, child, type: quickLink.type });
-            }
+            const other = linkNewMember(f, personId, quickLink);
             action += ` (${quickLink.as === 'child' ? 'anak' : quickLink.as === 'parent' ? 'orang tua' : 'pasangan'} ${other.name})`;
           }
         }

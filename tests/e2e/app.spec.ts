@@ -167,18 +167,18 @@ test('individual admin can add/edit, link, reject cycles, and archive/restore', 
     .getByRole('button', { name: 'Lanjutkan', exact: true })
     .click();
   await page.getByRole('button', { name: 'Kelola keluarga', exact: true }).click();
-  await expect(page.locator('.existing-link').filter({ hasText: name })).toBeVisible();
+  await page.getByRole('link', { name: 'Arsip anggota', exact: true }).click();
+  await expect(page).toHaveURL(/\/kelola\/arsip$/);
+  await expect(page.locator('.archived-row').filter({ hasText: name })).toBeVisible();
   await page
-    .locator('.existing-link')
+    .locator('.archived-row')
     .filter({ hasText: name })
     .getByRole('button', { name: 'Pulihkan' })
     .click();
-  await expect(page.locator('.existing-link').filter({ hasText: name })).toHaveCount(0);
+  await expect(page.locator('.archived-row').filter({ hasText: name })).toHaveCount(0);
   await expect(page.getByText('Anggota dipulihkan.', { exact: true })).toBeVisible();
 });
-test('shared viewer sessions are independent and global revoke preserves admin', async ({
-  browser,
-}) => {
+test('family sessions are independent and global revoke preserves admin', async ({ browser }) => {
   const viewer1 = await browser.newContext(),
     viewer2 = await browser.newContext(),
     admin = await browser.newContext();
@@ -216,45 +216,6 @@ test('mobile search and relationships do not overflow', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
-});
-
-test('credential rotation denies old passwords and sessions, with admin recovery', async ({
-  browser,
-}) => {
-  const viewer = await browser.newContext();
-  const admin = await browser.newContext();
-  const pv = await viewer.newPage(),
-    pa = await admin.newPage();
-  await login(pv);
-  await login(pa, true);
-  const headers = { Origin: 'http://127.0.0.1:3100' };
-  try {
-    const rotate = await pa.request.post('/api/access', {
-      headers,
-      data: { action: 'rotate', password: 'uji-keluarga-baru' },
-    });
-    expect(rotate.status()).toBe(200);
-    expect((await pv.request.get('/api/family?kind=meta')).status()).toBe(401);
-    const old = await pv.request.post('/api/auth', {
-      headers,
-      data: { role: 'viewer', username: 'keluarga', password: 'keluarga123' },
-    });
-    expect(old.status()).toBe(401);
-    const fresh = await pv.request.post('/api/auth', {
-      headers,
-      data: { role: 'viewer', username: 'keluarga', password: 'uji-keluarga-baru' },
-    });
-    expect(fresh.status()).toBe(200);
-    expect((await pv.request.get('/api/family?kind=meta')).status()).toBe(200);
-    expect((await pa.request.get('/api/family?kind=meta')).status()).toBe(200);
-  } finally {
-    await pa.request.post('/api/access', {
-      headers,
-      data: { action: 'rotate', password: 'keluarga123' },
-    });
-    await viewer.close();
-    await admin.close();
-  }
 });
 
 test('keyboard graph opening and profile Escape return to browsing', async ({ page }) => {
@@ -361,6 +322,7 @@ test('JSON import previews, applies atomically, rejects viewer and stale revisio
       partners: [],
     };
   await page.getByRole('button', { name: 'Kelola keluarga', exact: true }).click();
+  await page.getByRole('link', { name: 'Impor & ekspor', exact: true }).click();
   const card = page.locator('.import-card');
   await expect(card).toHaveCount(1);
   await expect(card.getByLabel('Pilih file JSON')).toBeEnabled();
@@ -441,6 +403,7 @@ test('database accounts use family/admin roles, role changes revoke sessions, en
   const headers = { Origin: 'http://127.0.0.1:3100' };
   const username = `relative-${Date.now()}`;
   await page.getByRole('button', { name: 'Kelola keluarga', exact: true }).click();
+  await page.getByRole('link', { name: 'Akun', exact: true }).click();
   await page.getByRole('button', { name: 'Tambah akun', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Tambah akun', exact: true });
   await dialog.getByLabel('Nama pengguna', { exact: true }).fill(username);
@@ -637,12 +600,18 @@ test('family requests profile edits and admin reviews without premature changes'
   await expect(admin.getByText('Permintaan disetujui.', { exact: true })).toBeVisible();
   await admin.getByRole('link', { name: 'Permintaan profil', exact: true }).click();
   await expect(admin.locator('.profile-request')).toHaveCount(0);
-  await admin.getByLabel('Status permintaan', { exact: true }).selectOption('approved');
+  await admin
+    .getByRole('group', { name: 'Status permintaan' })
+    .getByRole('button', { name: /^Disetujui/ })
+    .click();
   await expect(admin.locator('.profile-request')).toHaveCount(1);
   await expect(
     admin.locator('.profile-request').getByRole('button', { name: 'Setujui', exact: true }),
   ).toHaveCount(0);
-  await admin.getByLabel('Status permintaan', { exact: true }).selectOption('pending');
+  await admin
+    .getByRole('group', { name: 'Status permintaan' })
+    .getByRole('button', { name: /^Menunggu tinjauan/ })
+    .click();
   const updated = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
   expect(updated.person.occupation).toBe('Pekerjaan usulan');
   await page.reload();
@@ -815,6 +784,8 @@ test('dedicated admin pages show loading feedback and protect unfinished edits',
   await page.getByRole('button', { name: 'Kelola keluarga', exact: true }).click();
   await expect(page).toHaveURL(/\/kelola$/);
   await expect(page.getByRole('progressbar')).toBeVisible();
+  await page.getByRole('link', { name: 'Akun', exact: true }).click();
+  await expect(page).toHaveURL(/\/kelola\/akun$/);
   await expect(page.locator('.skeleton').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Tambah akun', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Akses keluarga', exact: true })).toHaveCount(0);
