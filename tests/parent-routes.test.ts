@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { CARD_HEIGHT, CARD_WIDTH, ROW_GAP, layoutFullTree } from '../src/lib/graph-layout';
-import { parentRoutes } from '../src/lib/parent-routes';
+import { parentRoutes, roundedPath } from '../src/lib/parent-routes';
 import {
   connectionLanes,
   lateralLanes,
@@ -173,4 +173,137 @@ test('detoured arrivals never share a bus segment with an unrelated family', () 
             `${reference}: ${a.id} and ${b.id}`,
           ).toBe(true);
   }
+});
+
+const couple = (id: string, a: string, b: string, child: string) => [
+  { id: `${id}-a`, parent: a, child, type: 'biological' as const },
+  { id: `${id}-b`, parent: b, child, type: 'biological' as const },
+];
+
+test('both parents join into one stem between them before reaching their children', () => {
+  const parents = [
+    ...couple('first', 'father', 'mother', 'first'),
+    ...couple('second', 'father', 'mother', 'second'),
+  ];
+  const positions = new Map([
+    ['father', { x: 0, y: 0 }],
+    ['mother', { x: 344, y: 0 }],
+    ['first', { x: 0, y: 320 }],
+    ['second', { x: 344, y: 320 }],
+  ]);
+  const routes = parentRoutes({ parents }, positions);
+  const stem = (160 + 504) / 2;
+  for (const edge of parents) expect(routes.get(edge.id)!.detourX).toBe(stem);
+  expect(new Set(parents.map((edge) => routes.get(edge.id)!.departureY)).size).toBe(1);
+  const route = routes.get('first-a')!;
+  expect(route.departureY).toBeGreaterThan(CARD_HEIGHT);
+  expect(route.departureY).toBeLessThan(route.centerY);
+  expect(route.centerY).toBeLessThan(320);
+});
+
+test('separate couples share a merge lane but half-sibling families do not', () => {
+  const parents = [
+    ...couple('one', 'a', 'b', 'c1'),
+    ...couple('two', 'x', 'y', 'c2'),
+    ...couple('half', 'b', 'z', 'c3'),
+  ];
+  const positions = new Map([
+    ['a', { x: 0, y: 0 }],
+    ['b', { x: 344, y: 0 }],
+    ['z', { x: 688, y: 0 }],
+    ['x', { x: 1376, y: 0 }],
+    ['y', { x: 1720, y: 0 }],
+    ['c1', { x: 0, y: 600 }],
+    ['c3', { x: 688, y: 600 }],
+    ['c2', { x: 1376, y: 600 }],
+  ]);
+  const routes = parentRoutes({ parents }, positions);
+  expect(routes.get('two-a')!.departureY).toBe(routes.get('one-a')!.departureY);
+  expect(routes.get('half-a')!.departureY).not.toBe(routes.get('one-a')!.departureY);
+});
+
+test('a merged stem steps around cards on intermediate rows, as one line', () => {
+  const parents = couple('long', 'father', 'mother', 'child');
+  const positions = new Map([
+    ['father', { x: 0, y: 0 }],
+    ['mother', { x: 344, y: 0 }],
+    // Wide enough to cover the midpoint between the parents.
+    ['middle', { x: 100, y: 320 }],
+    ['child', { x: 0, y: 640 }],
+  ]);
+  const routes = parentRoutes({ parents }, positions);
+  const { detourX } = routes.get('long-a')!;
+  expect(routes.get('long-b')!.detourX).toBe(detourX);
+  expect(detourX! < 100 - 8 || detourX! > 100 + CARD_WIDTH + 8).toBe(true);
+});
+
+test('guardians, single parents and cross-row partners keep their own lines', () => {
+  const graph = {
+    parents: [
+      ...couple('pair', 'father', 'mother', 'child'),
+      { id: 'care', parent: 'guardian', child: 'child', type: 'guardian' as const },
+      { id: 'single', parent: 'solo', child: 'other', type: 'biological' as const },
+    ],
+    partners: [{ id: 'split', a: 'solo', b: 'lower', former: false }],
+  };
+  const positions = new Map([
+    ['father', { x: 0, y: 0 }],
+    ['mother', { x: 344, y: 0 }],
+    ['guardian', { x: 688, y: 0 }],
+    ['solo', { x: 1032, y: 0 }],
+    ['child', { x: 0, y: 320 }],
+    ['other', { x: 1032, y: 320 }],
+    ['lower', { x: 1376, y: 320 }],
+  ]);
+  const routes = parentRoutes(graph, positions);
+  expect(routes.get('pair-a')!.detourX).toBe(332);
+  for (const id of ['care', 'single', 'split']) {
+    expect(routes.get(id)!.detourX).toBeUndefined();
+    expect(routes.get(id)!.departureY).toBeUndefined();
+  }
+});
+
+test('merge lanes fit inside the reserved row gap for the whole demo family', () => {
+  const family = demoFamily();
+  const graph = {
+    people: family.people
+      .filter((person) => !person.archived)
+      .map((person) => ({ ...summary(person), generation: '', level: null, levels: [] })),
+    parents: family.parents,
+    partners: family.partners,
+  };
+  const positions = layoutFullTree(graph, graph.parents, 'budi');
+  const routes = parentRoutes(graph, positions);
+  const edges = new Map(graph.parents.map((edge) => [edge.id, edge]));
+  let merged = 0;
+  for (const [id, route] of routes) {
+    const edge = edges.get(id);
+    if (!edge || route.departureY === undefined) continue;
+    const source = positions.get(edge.parent)!;
+    merged++;
+    expect(route.departureY).toBeGreaterThan(source.y + CARD_HEIGHT);
+    expect(route.departureY).toBeLessThan(route.centerY);
+  }
+  expect(merged).toBeGreaterThan(0);
+});
+
+test('rounded paths soften corners and skip points that do not turn', () => {
+  expect(
+    roundedPath([
+      { x: 0, y: 0 },
+      { x: 0, y: 10 },
+      { x: 0, y: 10 },
+      { x: 0, y: 20 },
+      { x: 20, y: 20 },
+    ]),
+  ).toBe('M 0 0 L 0 16 Q 0 20 4 20 L 20 20');
+  // A child directly under the stem gets a straight drop.
+  expect(
+    roundedPath([
+      { x: 5, y: 0 },
+      { x: 5, y: 10 },
+      { x: 5, y: 10 },
+      { x: 5, y: 30 },
+    ]),
+  ).toBe('M 5 0 L 5 30');
 });

@@ -91,6 +91,65 @@ export function lateralLanes(
   return { edges, laneCounts };
 }
 
+type ParentMerge = {
+  edges: Set<string>;
+  /** Row of the parents' cards. */
+  row: number;
+  /** Column of the single line descending from the merged parents. */
+  stem: number;
+  left: number;
+  right: number;
+};
+/** Parents of one family on one row join into a single stem before reaching
+ * their children. Guardians and cross-row partners keep their own lines, since
+ * they are drawn differently and are not part of the couple. */
+function parentMerges(
+  graph: Pick<GraphResult, 'parents'> & Partial<Pick<GraphResult, 'partners'>>,
+  positions: Map<string, Point>,
+  cardWidth: number,
+  familyId: (edge: { parent: string; child: string }, targetY: number) => string,
+  detours: Map<string, number>,
+) {
+  const partnerLinks = new Set((graph.partners || []).map((edge) => edge.id));
+  const candidates = new Map<
+    string,
+    { edges: Set<string>; centers: Map<string, number>; rows: Set<number> }
+  >();
+  for (const edge of graph.parents) {
+    const source = positions.get(edge.parent),
+      target = positions.get(edge.child);
+    if (!source || !target || target.y <= source.y) continue;
+    if (edge.type === 'guardian' || partnerLinks.has(edge.id)) continue;
+    const id = familyId(edge, target.y);
+    const candidate = candidates.get(id) || {
+      edges: new Set<string>(),
+      centers: new Map<string, number>(),
+      rows: new Set<number>(),
+    };
+    candidate.edges.add(edge.id);
+    candidate.centers.set(edge.parent, source.x + cardWidth / 2);
+    candidate.rows.add(source.y);
+    candidates.set(id, candidate);
+  }
+  const merges = new Map<string, ParentMerge>();
+  for (const [id, { edges, centers, rows }] of candidates) {
+    if (centers.size < 2 || rows.size !== 1) continue;
+    const xs = [...centers.values()];
+    const left = Math.min(...xs),
+      right = Math.max(...xs);
+    const planned = [...edges].map((edge) => detours.get(edge)).find((x) => x !== undefined);
+    const stem = planned ?? (left + right) / 2;
+    merges.set(id, {
+      edges,
+      row: [...rows][0],
+      stem,
+      left: Math.min(left, stem),
+      right: Math.max(right, stem),
+    });
+  }
+  return merges;
+}
+
 /** One arrival bus per recorded parent set; unrelated buses never share a lane. */
 export function connectionLanes(
   graph: Pick<GraphResult, 'parents'> & Partial<Pick<GraphResult, 'partners'>>,
@@ -106,6 +165,9 @@ export function connectionLanes(
     ids.add(edge.parent);
     parentIds.set(edge.child, ids);
   }
+  const familyId = (edge: { parent: string; child: string }, targetY: number) =>
+    JSON.stringify([targetY, [...parentIds.get(edge.child)!].sort()]);
+  const merges = parentMerges(graph, positions, cardWidth, familyId, detours);
   const families = new Map<string, { edges: string[]; left: number; right: number; row: number }>();
   const familyIds = new Map<string, string>();
   const departures = new Map<number, Set<string>>();
@@ -113,8 +175,10 @@ export function connectionLanes(
     const source = positions.get(edge.parent),
       target = positions.get(edge.child);
     if (!source || !target || target.y <= source.y) continue;
-    const id = JSON.stringify([target.y, [...parentIds.get(edge.child)!].sort()]);
+    const id = familyId(edge, target.y);
     familyIds.set(edge.id, id);
+    const merge = merges.get(id);
+    const merged = merge?.edges.has(edge.id);
     const family = families.get(id) || {
       edges: [],
       left: Infinity,
@@ -123,17 +187,14 @@ export function connectionLanes(
     };
     family.edges.push(edge.id);
     // A detoured link arrives along its bus from the detour column, so that
-    // column belongs to the family's lane extent as well.
+    // column belongs to the family's lane extent as well. Merged parents reach
+    // the bus only through their shared stem.
+    const from = merged ? merge!.stem : source.x + cardWidth / 2;
     const detour = detours.get(edge.id) ?? target.x + cardWidth / 2;
-    family.left = Math.min(family.left, source.x + cardWidth / 2, target.x + cardWidth / 2, detour);
-    family.right = Math.max(
-      family.right,
-      source.x + cardWidth / 2,
-      target.x + cardWidth / 2,
-      detour,
-    );
+    family.left = Math.min(family.left, from, target.x + cardWidth / 2, detour);
+    family.right = Math.max(family.right, from, target.x + cardWidth / 2, detour);
     families.set(id, family);
-    if (rowIndex.get(target.y)! > rowIndex.get(source.y)! + 1) {
+    if (!merged && rowIndex.get(target.y)! > rowIndex.get(source.y)! + 1) {
       const ids = departures.get(source.y) || new Set<string>();
       ids.add(id);
       departures.set(source.y, ids);
@@ -161,15 +222,39 @@ export function connectionLanes(
     }
     arrivalCounts.set(y, ends.length);
   }
+  // Couples whose merge segments do not overlap can share a lane, which keeps
+  // rows from growing with every couple. They sit below the long departures.
+  const mergeLanes = new Map<string, number>(),
+    mergeCounts = new Map<number, number>();
+  const mergesByRow = new Map<number, [string, ParentMerge][]>();
+  for (const entry of merges) {
+    const row = mergesByRow.get(entry[1].row) || [];
+    row.push(entry);
+    mergesByRow.set(entry[1].row, row);
+  }
+  for (const [y, row] of mergesByRow) {
+    row.sort(
+      (a, b) => a[1].left - b[1].left || a[1].right - b[1].right || a[0].localeCompare(b[0]),
+    );
+    const ends: number[] = [];
+    for (const [id, merge] of row) {
+      let lane = ends.findIndex((end) => end + 8 < merge.left);
+      if (lane < 0) lane = ends.length;
+      ends[lane] = merge.right;
+      mergeLanes.set(id, lane);
+    }
+    mergeCounts.set(y, ends.length);
+  }
   for (const edge of graph.parents) {
     const source = positions.get(edge.parent),
       target = positions.get(edge.child);
-    if (!source || !target || rowIndex.get(target.y)! <= rowIndex.get(source.y)! + 1) continue;
     const lane = result.get(edge.id);
-    if (lane)
-      lane.departureLane = [...(departures.get(source.y) || [])]
-        .sort()
-        .indexOf(familyIds.get(edge.id)!);
+    if (!source || !target || !lane) continue;
+    const id = familyIds.get(edge.id)!;
+    if (merges.get(id)?.edges.has(edge.id))
+      lane.departureLane = (departures.get(source.y)?.size || 0) + mergeLanes.get(id)!;
+    else if (rowIndex.get(target.y)! > rowIndex.get(source.y)! + 1)
+      lane.departureLane = [...(departures.get(source.y) || [])].sort().indexOf(id);
   }
   const gapLaneCounts = new Map<number, number>();
   const partnerships = lateralLanes(graph, positions, cardWidth);
@@ -178,9 +263,10 @@ export function connectionLanes(
       rows[i],
       (arrivalCounts.get(rows[i]) || 0) +
         (departures.get(rows[i - 1])?.size || 0) +
+        (mergeCounts.get(rows[i - 1]) || 0) +
         (partnerships.laneCounts.get(rows[i]) || 0),
     );
-  return { edges: result, familyIds, gapLaneCounts, rows, rowIndex, partnerships };
+  return { edges: result, familyIds, gapLaneCounts, rows, rowIndex, partnerships, merges };
 }
 
 /** Vertical trunks for links spanning several rows. A trunk that would pass
@@ -196,6 +282,7 @@ export function parentDetours(
   const edges = new Map(graph.parents.map((edge) => [edge.id, edge]));
   const obstacleCache = new Map<string, [number, number][]>();
   const detourColumns: { x: number; owner: string; top: number; bottom: number }[] = [];
+  const stems = new Map<string, number>();
   // Earlier trunks claim columns first, so plan them in geometric order rather
   // than record order; reordering records must not move cards or lanes.
   const order = [...lanes.edges.keys()]
@@ -216,7 +303,21 @@ export function parentDetours(
     const edge = edges.get(id)!,
       source = positions.get(edge.parent)!,
       target = positions.get(edge.child)!;
-    if (lanes.rowIndex.get(target.y)! <= lanes.rowIndex.get(source.y)! + 1) continue;
+    const merge = lanes.merges.get(familyId);
+    const merged = !!merge?.edges.has(id);
+    // Every parent line of a merged family runs down the same stem.
+    const stem = stems.get(familyId);
+    if (merged && stem !== undefined) {
+      result.set(id, stem);
+      continue;
+    }
+    if (lanes.rowIndex.get(target.y)! <= lanes.rowIndex.get(source.y)! + 1) {
+      if (merged) {
+        stems.set(familyId, merge!.stem);
+        result.set(id, merge!.stem);
+      }
+      continue;
+    }
     const key = `${source.y}:${target.y}`;
     let blocked = obstacleCache.get(key);
     if (!blocked) {
@@ -233,10 +334,16 @@ export function parentDetours(
       }
       obstacleCache.set(key, blocked);
     }
-    const sx = source.x + cardWidth / 2,
+    const sx = merged ? merge!.stem : source.x + cardWidth / 2,
       tx = target.x + cardWidth / 2;
     const free = (x: number) => !blocked!.some(([left, right]) => x >= left && x <= right);
-    if (free(sx)) continue;
+    if (free(sx)) {
+      if (merged) {
+        stems.set(familyId, sx);
+        result.set(id, sx);
+      }
+      continue;
+    }
     const distance = (a: number, b: number) =>
       Math.abs(a - sx) + Math.abs(a - tx) - Math.abs(b - sx) - Math.abs(b - tx) ||
       Math.abs(a - sx) - Math.abs(b - sx) ||
@@ -277,6 +384,7 @@ export function parentDetours(
       top: source.y + cardHeight,
       bottom: target.y,
     });
+    if (merged) stems.set(familyId, detourX);
     result.set(id, detourX);
   }
   return result;

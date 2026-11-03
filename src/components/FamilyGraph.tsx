@@ -2,7 +2,7 @@
 import { memberAge } from '@/lib/dates';
 import { namedRelationshipLabel } from '@/lib/i18n';
 import { graphFamily } from '@/lib/graph-family';
-import { parentRoutes } from '@/lib/parent-routes';
+import { parentRoutes, roundedPath } from '@/lib/parent-routes';
 import { lateralLanes } from '@/lib/graph-lanes';
 import { FAMILY_LINE_COLORS, MUTED_LINE_OPACITY, familyConnectionColors } from '@/lib/graph-colors';
 import { Badge } from '@/components/ui/badge';
@@ -162,8 +162,18 @@ function ParentEdge(props: EdgeProps) {
     centerY: props.targetY > props.sourceY + 16 ? route?.centerY : undefined,
   });
   const detour = route?.detourX !== undefined && props.targetY > props.sourceY + 16;
+  // Handles sit half a pixel off the planned column; don't draw that as a kink.
+  const trunkX =
+    detour && Math.abs(route.detourX! - props.targetX) < 1 ? props.targetX : route?.detourX;
   const path = detour
-    ? `M ${props.sourceX} ${props.sourceY} V ${route.departureY ?? props.sourceY + 8} H ${route.detourX} V ${route.centerY} H ${props.targetX} V ${props.targetY}`
+    ? roundedPath([
+        { x: props.sourceX, y: props.sourceY },
+        { x: props.sourceX, y: route.departureY ?? props.sourceY + 8 },
+        { x: trunkX!, y: route.departureY ?? props.sourceY + 8 },
+        { x: trunkX!, y: route.centerY },
+        { x: props.targetX, y: route.centerY },
+        { x: props.targetX, y: props.targetY },
+      ])
     : normal;
   return (
     <BaseEdge
