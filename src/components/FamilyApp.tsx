@@ -82,11 +82,13 @@ import { educationLevels, educationYears, sortEducation } from '@/lib/profile-fi
 import ImageCropper from './ImageCropper';
 import { canRequestProfileChange } from '@/lib/member-access';
 import { memberAge, formatDisplayDate, formatTimestamp } from '@/lib/dates';
+import MemberProposals from './MemberProposals';
 import ProfileRequests from './ProfileRequests';
 import {
   api,
   downloadJson,
   Avatar,
+  comparableName,
   Field,
   Loading,
   GraphLoading,
@@ -102,7 +104,9 @@ const FamilyGraph = dynamic(() => import('./FamilyGraph'), {
     </div>
   ),
 });
-type Page = 'tree' | 'relations' | 'manage' | 'requests';
+type Page = 'tree' | 'relations' | 'manage' | 'requests' | 'proposals';
+/** Pages with their own URL, reached by a full navigation and without the graph. */
+const ownUrlPage = (page: Page) => page === 'manage' || page === 'requests' || page === 'proposals';
 type Profile = {
   person: Person;
   relation: Relation;
@@ -142,7 +146,9 @@ export default function FamilyApp({
   initialPage = 'tree',
   manageSection = '',
   requestId,
+  proposalRelative,
 }: {
+  proposalRelative?: Summary;
   manageSection?: ManageSection;
   initialMeta?: Meta;
   initialPage?: Page;
@@ -263,7 +269,7 @@ export default function FamilyApp({
   // can be shared. The first render keeps the URL it was opened with.
   const lastUrl = useRef<string | null>(null);
   useEffect(() => {
-    if (initialPage === 'manage' || initialPage === 'requests') return;
+    if (ownUrlPage(initialPage)) return;
     const params = new URLSearchParams();
     if (page === 'relations') params.set('tool', 'relations');
     params.set('target', focus.id);
@@ -281,7 +287,7 @@ export default function FamilyApp({
     window.history.pushState(null, '', url);
   }, [page, focus.id, reference.id, mode, depth, branchId]);
   useEffect(() => {
-    if (initialPage === 'manage' || initialPage === 'requests') return;
+    if (ownUrlPage(initialPage)) return;
     const restore = async () => {
       const params = new URLSearchParams(window.location.search);
       const refId = params.get('ref'),
@@ -354,7 +360,7 @@ export default function FamilyApp({
   }, [revision]);
   useEffect(() => {
     let stale = false;
-    if (initialPage === 'manage' || initialPage === 'requests' || !meta) return;
+    if (ownUrlPage(initialPage) || !meta) return;
     const controller = new AbortController();
     setGraphBusy(true);
     setError('');
@@ -476,14 +482,12 @@ export default function FamilyApp({
         ? '/kelola'
         : next === 'requests'
           ? '/permintaan'
-          : next === 'tree'
-            ? '/'
-            : '/?tool=relations';
-    const fullNavigation =
-      next === 'manage' ||
-      next === 'requests' ||
-      initialPage === 'manage' ||
-      initialPage === 'requests';
+          : next === 'proposals'
+            ? '/usulan'
+            : next === 'tree'
+              ? '/'
+              : '/?tool=relations';
+    const fullNavigation = ownUrlPage(next) || ownUrlPage(initialPage);
     if (!(await confirmDiscard(fullNavigation))) return;
     if (fullNavigation) {
       window.location.href = destination;
@@ -495,7 +499,7 @@ export default function FamilyApp({
     setSelected(null);
   };
   const showTree = async (p: Summary) => {
-    const fullNavigation = initialPage === 'manage' || initialPage === 'requests';
+    const fullNavigation = ownUrlPage(initialPage);
     if (!(await confirmDiscard(fullNavigation))) return;
     if (fullNavigation) {
       window.location.href = `/?target=${encodeURIComponent(p.id)}`;
@@ -613,7 +617,7 @@ export default function FamilyApp({
                     { id: 'requests', label: t('Permintaan profil'), icon: ClipboardList },
                     { id: 'manage', label: t('Kelola keluarga'), icon: LayoutDashboard },
                   ]
-                : []),
+                : [{ id: 'proposals', label: t('Usulan anggota'), icon: UserPlus }]),
             ] as const
           ).map((item) => (
             <Button
@@ -687,9 +691,7 @@ export default function FamilyApp({
           onClick={() => setMenu(false)}
         />
       )}
-      <div
-        className={`app-main ${page === 'manage' || page === 'requests' ? 'management-page' : ''}`}
-      >
+      <div className={`app-main ${ownUrlPage(page) ? 'management-page' : ''}`}>
         <header className="workspace-header">
           <Button
             variant="ghost"
@@ -729,9 +731,11 @@ export default function FamilyApp({
                       ? requestId
                         ? 'Detail permintaan'
                         : 'Permintaan profil'
-                      : page === 'relations'
-                        ? 'Cari hubungan'
-                        : 'Silsilah keluarga',
+                      : page === 'proposals'
+                        ? 'Usulan anggota'
+                        : page === 'relations'
+                          ? 'Cari hubungan'
+                          : 'Silsilah keluarga',
                 )}
               </h1>
               <span>
@@ -1044,6 +1048,11 @@ export default function FamilyApp({
                 onRefresh={refresh}
                 notify={notify}
               />
+            </main>
+          )}
+          {page === 'proposals' && role === 'family' && (
+            <main className="management-content">
+              <MemberProposals relative={proposalRelative} writable={meta?.writable !== false} />
             </main>
           )}
           {page === 'requests' && role === 'admin' && (
@@ -1472,7 +1481,17 @@ export default function FamilyApp({
                       <ProfileHistory person={profile.person.id} revision={meta?.revision} />
                     </details>
                   )}
-                  {meta?.writable && (
+                  {role === 'family' && meta?.writable && (
+                    <div className="quick-add-actions">
+                      <Button asChild variant="outline" className="button secondary">
+                        <a href={`/usulan?of=${encodeURIComponent(profile.person.id)}`}>
+                          <UserPlus size={16} />
+                          {t('Usulkan anggota baru')}
+                        </a>
+                      </Button>
+                    </div>
+                  )}
+                  {role === 'admin' && meta?.writable && (
                     <div className="quick-add-actions" aria-label={t('Tambah keluarga')}>
                       {(
                         [
@@ -1764,6 +1783,17 @@ function Relations({
   }, [result]);
   // Changing either member invalidates a lookup that is still in flight.
   const request = useRef(0);
+  // Follow the graph's reference person. Showing a found path sets the reference
+  // to this same member, which must leave that result on screen.
+  useEffect(() => {
+    if (a?.id === reference.id) return;
+    request.current++;
+    setBusy(false);
+    setError('');
+    setA(reference);
+    setB((other) => (other?.id === reference.id ? null : other));
+    setResult(null);
+  }, [reference.id]);
   async function calculate() {
     if (!a || !b) return;
     const current = ++request.current;
@@ -1911,13 +1941,6 @@ const quickAddTitles = {
   parent: 'Tambah orang tua untuk {0}',
   partner: 'Tambah pasangan untuk {0}',
 } as const;
-const comparableName = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase('id-ID')
-    .replace(/\s+/g, ' ')
-    .trim();
 function Editor({
   requestMode = false,
   person,
@@ -2028,7 +2051,7 @@ function Editor({
     setBusy(true);
     setError('');
     try {
-      if (!person && !duplicatesConfirmed.current && values.name.trim()) {
+      if (!person && !requestMode && !duplicatesConfirmed.current && values.name.trim()) {
         const year = values.dob.slice(0, 4);
         const found = await api<{ people: Summary[] }>(
           `/api/family?kind=search&q=${encodeURIComponent(values.name.trim())}`,
@@ -2098,11 +2121,6 @@ function Editor({
       busy={busy || photoBusy}
     >
       <form ref={form} className="editor-form" onChange={() => setDirty(true)} onSubmit={save}>
-        {requestMode && !person && (
-          <p className="modal-description">
-            {t('Anggota baru ditambahkan setelah permintaan ini disetujui pengelola.')}
-          </p>
-        )}
         {quickAdd && !person && quickAdd.as !== 'partner' && (
           <Field label={t('Jenis hubungan orang tua / anak')}>
             <NativeSelect

@@ -204,8 +204,28 @@ export const english: Record<string, string> = {
   'anggota yang diarsipkan': 'a removed member',
   'Permintaan anggota baru {0} disetujui.': 'New member request for {0} approved.',
   'Permintaan anggota baru {0} ditolak.': 'New member request for {0} rejected.',
-  'Anggota baru ditambahkan setelah permintaan ini disetujui pengelola.':
-    'The new member is added once an admin approves this request.',
+  'Usulan anggota': 'Member proposals',
+  'Usulan saya': 'My proposals',
+  'Usulkan anggota baru': 'Propose a new member',
+  'Anggota baru ditambahkan setelah permintaan disetujui pengelola.':
+    'New members are added once an admin approves the request.',
+  'Anggota terkait': 'Related member',
+  'Ganti anggota terkait': 'Change related member',
+  'Cari anggota…': 'Search members…',
+  Meninggal: 'Deceased',
+  'Tambah baris': 'Add row',
+  'Hapus baris': 'Remove row',
+  'Baris {0}': 'Row {0}',
+  'Pasangan dari': 'Partner of',
+  'Anak dari {0}': 'Child of {0}',
+  'Orang tua dari {0}': 'Parent of {0}',
+  'Pasangan dari {0}': 'Partner of {0}',
+  '{0} permintaan dikirim untuk ditinjau.': '{0} requests submitted for review.',
+  'Isi setidaknya satu anggota.': 'Fill in at least one member.',
+  'Isi nama dan pilih anggota terkait.': 'Enter a name and choose the related member.',
+  'Periksa anggota yang mungkin sudah tercatat, lalu kirim lagi untuk lanjut.':
+    'Check the members who may already be recorded, then submit again to continue.',
+  'Mungkin sudah tercatat: {0}': 'May already be recorded: {0}',
   'Hanya anggota keluarga yang dapat mengajukan anggota baru.':
     'Only family members can request a new member.',
   'Anggota ini sudah diajukan dan menunggu tinjauan.':

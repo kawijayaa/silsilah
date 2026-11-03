@@ -162,6 +162,14 @@ export function Modal({
     </Dialog>
   );
 }
+/** Ignores case, accents and spacing when comparing names for likely duplicates. */
+export const comparableName = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('id-ID')
+    .replace(/\s+/g, ' ')
+    .trim();
 export function PersonPicker({
   onSelect,
   placeholder = 'Cari nama atau nama panggilan…',

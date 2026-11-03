@@ -6427,3 +6427,140 @@ textarea::placeholder {
     align-items: stretch;
   }
 }
+
+.member-proposals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+/* The member search list must be able to extend past the table. */
+.proposal-table-wrap {
+  overflow: visible;
+}
+.proposal-table {
+  width: 100%;
+  table-layout: fixed;
+}
+.proposal-table th,
+.proposal-table td {
+  padding-inline: 8px;
+  vertical-align: top;
+}
+.proposal-table th:nth-child(1) {
+  width: 16%;
+}
+.proposal-table th:nth-child(2),
+.proposal-table th:nth-child(4),
+.proposal-table th:nth-child(5) {
+  width: 12.5%;
+}
+.proposal-table th:nth-child(3) {
+  width: 17%;
+}
+.proposal-table th:nth-child(6) {
+  width: 19%;
+}
+.proposal-table th:nth-child(7) {
+  width: 6%;
+}
+.proposal-table th:nth-child(8) {
+  width: 4%;
+}
+.proposal-table input:not([type='checkbox']),
+.proposal-table select {
+  width: 100%;
+  min-width: 0;
+}
+.proposal-table select {
+  padding-inline-start: 10px;
+  text-overflow: ellipsis;
+}
+.proposal-relative .search-hint,
+.proposal-date .field > label,
+.proposal-date .field > .date-field ~ * {
+  display: none;
+}
+.proposal-date .date-field {
+  min-width: 0;
+}
+.proposal-date .field {
+  gap: 0;
+  margin: 0;
+}
+.proposal-chosen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  overflow-wrap: anywhere;
+}
+.proposal-row-message td {
+  padding-top: 0;
+}
+.proposal-row-message p {
+  margin: 0;
+}
+.proposal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+/* Below this the columns can't hold their controls, so each row becomes a card. */
+@media (max-width: 1320px) {
+  .proposal-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .proposal-table,
+  .proposal-table tbody,
+  .proposal-table tr {
+    display: block;
+    width: 100%;
+  }
+  .proposal-table tr.proposal-input-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    padding: 12px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .proposal-table td,
+  .proposal-table td:first-child {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    width: auto;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .proposal-table td[data-label]::before,
+  .proposal-table td:first-child::before {
+    display: block;
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .proposal-table td > * {
+    width: 100%;
+  }
+  .proposal-table td > button[role='checkbox'] {
+    width: 16px;
+  }
+  .proposal-table td.row-actions {
+    justify-content: end;
+    justify-items: end;
+  }
+  .proposal-table td.row-actions > * {
+    width: auto;
+  }
+  .proposal-table .proposal-row-message td {
+    padding: 8px;
+  }
+}
