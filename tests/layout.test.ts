@@ -528,3 +528,44 @@ it('keeps parent lines within one row across random families with uneven ancestr
   // Stacked rows within a generation used to make about half of these lines pass cards.
   expect(skipped / links).toBeLessThan(0.01);
 });
+
+it('places the man left of the woman in a couple, keeping remarriage chains adjacent', () => {
+  const data = graph(0);
+  const person = (id: string, dob: string, gender: 'male' | 'female' | 'unknown') => ({
+    ...data.people[0],
+    id,
+    dob,
+    gender,
+  });
+  data.people = [
+    // The wife is older, so birthday order alone would put her first.
+    person('wife', '1950', 'female'),
+    person('husband', '1955', 'male'),
+    person('child', '1980', 'unknown'),
+    // A woman with two husbands stays between them.
+    person('first-husband', '1940', 'male'),
+    person('remarried', '1945', 'female'),
+    person('second-husband', '1950', 'male'),
+    // Without recorded genders the older partner stays first.
+    person('older', '1930', 'unknown'),
+    person('younger', '1935', 'unknown'),
+  ];
+  data.parents = ['wife', 'husband'].map((parent) => ({
+    id: `${parent}-child`,
+    parent,
+    child: 'child',
+    type: 'biological' as const,
+  }));
+  data.partners = [
+    ['wife', 'husband'],
+    ['first-husband', 'remarried'],
+    ['remarried', 'second-husband'],
+    ['older', 'younger'],
+  ].map(([a, b]) => ({ id: `${a}+${b}`, a, b, former: a === 'first-husband' }));
+  const positions = layoutFullTree(data, data.parents, 'child');
+  const x = (id: string) => positions.get(id)!.x;
+  expect(x('husband')).toBeLessThan(x('wife'));
+  expect(x('first-husband')).toBeLessThan(x('remarried'));
+  expect(x('remarried')).toBeLessThan(x('second-husband'));
+  expect(x('older')).toBeLessThan(x('younger'));
+});

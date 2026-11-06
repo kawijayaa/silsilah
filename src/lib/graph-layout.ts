@@ -423,6 +423,21 @@ export function layoutFullTree(
       }
       if (ordered.length === members.length) groups.set(id, ordered);
     }
+  // Partners read man on the left, woman on the right where possible. Flipping a
+  // whole unit keeps remarriage chains and hubs adjacent; unrecorded or same
+  // gender pairs keep the birthday order.
+  const gender = (id: string) => people.get(id)?.gender;
+  for (const [id, members] of groups) {
+    let balance = 0;
+    for (let index = 1; index < members.length; index++) {
+      const left = members[index - 1],
+        right = members[index];
+      if (!partnerNeighbors.get(left)?.has(right)) continue;
+      if (gender(left) === 'male' && gender(right) === 'female') balance++;
+      if (gender(left) === 'female' && gender(right) === 'male') balance--;
+    }
+    if (balance < 0) groups.set(id, [...members].reverse());
+  }
   const unitWidth = (id: string) => groups.get(id)!.length * (CARD_WIDTH + GAP) - GAP;
   // Reserve descendants' space in their ancestors' slots. A couple with three
   // children needs that children's width even though its own cards are narrower.

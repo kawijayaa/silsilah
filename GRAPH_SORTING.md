@@ -24,7 +24,7 @@ Lineage traversal includes biological, adoptive, and unspecified parent relation
 
 - Connected partners form a placement unit so their cards remain adjacent where possible. Both current and former partnerships participate.
 - A couple is ordered relative to other units by its oldest partner’s recorded date of birth.
-- Within a unit, members normally appear oldest first. For a simple chain of remarriages, partnership order takes precedence so the shared partner sits between their partners.
+- Within a unit, members normally appear oldest first. A couple then reads man on the left, woman on the right: the whole unit flips when that puts more men to the left of their partners, so remarriage chains stay adjacent. Partners without a recorded gender, or of the same gender, keep birthday order. For a simple chain of remarriages, partnership order takes precedence so the shared partner sits between their partners.
 - In a branching or cyclic partnership group, the member with the most partners sits centrally. Reference priority, then birthday and ID, break ties. With three or more partners, full adjacency is impossible; non-adjacent connections use lanes above the cards instead of crossing through them.
 - A couple can belong to either partner’s birth-family sibling group. The layout chooses the parent family with the highest reference priority, then the largest sibling group, then birth-date order.
 - **Within a sibling group, units are ordered by the actual sibling’s birthday, not their spouse’s birthday.** An unknown sibling birthday stays last even when their spouse has a known date.
