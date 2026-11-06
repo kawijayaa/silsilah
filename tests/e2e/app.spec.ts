@@ -569,11 +569,13 @@ test('family requests profile edits and admin reviews without premature changes'
     data: { action: 'approve', id: request.id },
   });
   expect(denied.status()).toBe(403);
+  // An account without assigned members may request changes to any profile; the stale
+  // version proves the permission check passed without leaving a request behind.
   const other = await page.request.post('/api/profile-requests', {
     headers: { Origin: 'http://127.0.0.1:3100' },
-    data: { action: 'submit', id: 'budi', person: original.person },
+    data: { action: 'submit', id: 'budi', person: { ...original.person, version: 999999 } },
   });
-  expect(other.status()).toBe(403);
+  expect(other.status()).toBe(409);
   await admin.getByRole('button', { name: 'Permintaan profil', exact: true }).click();
   await expect(admin).toHaveURL(/\/permintaan$/);
   await expect(admin.locator('.tree-section')).toBeHidden();

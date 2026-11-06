@@ -6,12 +6,17 @@ test('assigned family accounts can choose and request edits only for assigned id
   expect(canChooseIdentity(session, 'adi')).toBe(false);
   expect(canRequestProfileChange(session, 'naufal')).toBe(true);
   expect(canRequestProfileChange(session, 'adi')).toBe(false);
-  expect(canRequestProfileChange({ ...session, memberIds: [] }, 'siti')).toBe(false);
 });
-test('unassigned accounts retain their selected profile and admins can choose any identity', () => {
-  const session = { role: 'family' as const, personId: 'siti', memberIds: null };
-  expect(canChooseIdentity(session, 'adi')).toBe(true);
-  expect(canRequestProfileChange(session, 'siti')).toBe(true);
-  expect(canRequestProfileChange(session, 'adi')).toBe(false);
+test('family accounts without assigned members can request edits to any profile', () => {
+  for (const memberIds of [null, []]) {
+    const session = { role: 'family' as const, personId: 'siti', memberIds };
+    expect(canRequestProfileChange(session, 'siti')).toBe(true);
+    expect(canRequestProfileChange(session, 'adi')).toBe(true);
+    expect(canRequestProfileChange({ ...session, personId: undefined }, 'adi')).toBe(true);
+  }
+  expect(canRequestProfileChange({ role: 'admin', memberIds: null }, 'adi')).toBe(false);
+});
+test('unassigned accounts and admins can choose any identity', () => {
+  expect(canChooseIdentity({ role: 'family', memberIds: null }, 'adi')).toBe(true);
   expect(canChooseIdentity({ role: 'admin', memberIds: ['siti'] }, 'adi')).toBe(true);
 });

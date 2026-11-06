@@ -14,6 +14,7 @@ import {
   validateEducation,
 } from '@/lib/validation';
 import {
+  autoApproveRequest,
   isRequestOwner,
   requestedName,
   reviewProfileRequest,
@@ -38,6 +39,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
     const compact = req.nextUrl.searchParams.get('compact') === '1';
     const person = req.nextUrl.searchParams.get('person');
     return json({
+      ...(session.role === 'admin' ? { autoApprove: !!f.autoApproveRequests } : {}),
       requests: requests
         .filter(
           (r) =>
@@ -74,9 +76,27 @@ export const POST = withRequestData(async (req: NextRequest) => {
     originCheck(req);
     const session = await authorized();
     const b = await body(req);
-    const action = z.enum(['submit', 'approve', 'reject']).parse(b.action);
+    const action = z.enum(['submit', 'approve', 'reject', 'settings']).parse(b.action);
     if (action !== 'submit' && session.role !== 'admin')
       throw new HttpError(403, 'Hanya pengelola yang dapat meninjau permintaan.');
+    if (action === 'settings') {
+      requireFresh(session);
+      const autoApprove = z.boolean().parse(b.autoApprove);
+      await mutateFamily((f) => {
+        if (!sessionValid(session, f))
+          throw new HttpError(401, 'Sesi berakhir. Silakan masuk kembali.');
+        f.autoApproveRequests = autoApprove;
+        f.audit.push({
+          id: randomUUID(),
+          at: new Date().toISOString(),
+          actor: session.username,
+          action: `${autoApprove ? 'nyalakan' : 'matikan'} persetujuan otomatis permintaan`,
+          person: '',
+        });
+        f.audit = f.audit.slice(-1000);
+      });
+      return json({ autoApprove });
+    }
     // Submitting without an id proposes a new member joined to an existing one.
     const link = action === 'submit' && !b.id ? memberLinkSchema.parse(b.link) : undefined;
     const id = link ? '' : z.string().min(1).max(100).parse(b.id);
@@ -100,9 +120,12 @@ export const POST = withRequestData(async (req: NextRequest) => {
         throw new HttpError(401, 'Sesi berakhir. Silakan masuk kembali.');
       const r =
         action === 'submit'
-          ? link
-            ? submitMemberRequest(f, session, input!, link)
-            : submitProfileRequest(f, session, id, input!)
+          ? autoApproveRequest(
+              f,
+              link
+                ? submitMemberRequest(f, session, input!, link)
+                : submitProfileRequest(f, session, id, input!),
+            )
           : reviewProfileRequest(
               f,
               session,
@@ -114,12 +137,17 @@ export const POST = withRequestData(async (req: NextRequest) => {
         id: randomUUID(),
         at: new Date().toISOString(),
         actor: session.username,
-        action: `${action} permintaan ${r.link ? 'anggota baru' : 'profil'} ${requestedName(r)}`,
+        action: `${r.autoApproved ? 'submit dan setujui otomatis' : action} permintaan ${r.link ? 'anggota baru' : 'profil'} ${requestedName(r)}`,
         person: r.personId,
       });
       f.audit = f.audit.slice(-1000);
       // A proposed member has no profile until approved, so point back at the existing one.
-      return { id: link ? link.of : r.personId, requestId: r.id };
+      // An approved new member exists now, so it can be opened directly.
+      return {
+        id: link && r.status !== 'approved' ? link.of : r.personId,
+        requestId: r.id,
+        status: r.status,
+      };
     });
     return json(result);
   } catch (e) {

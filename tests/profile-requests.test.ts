@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { seedFamily } from '../src/lib/seed';
 import type { Session } from '../src/lib/types';
 import {
+  autoApproveRequest,
   MAX_PENDING_MEMBER_REQUESTS,
   reviewProfileRequest,
   submitMemberRequest,
@@ -196,4 +197,40 @@ it('asks for rejection when the second parent of a proposed child was archived',
   });
   f.people.find((p) => p.id === 'siti')!.archived = true;
   expect(() => reviewProfileRequest(f, admin, r.id, 'approve')).toThrow(/Tolak/);
+});
+
+it('applies new requests at once only while automatic approval is on', () => {
+  const f = seedFamily(0),
+    p = f.people.find((p) => p.id === 'siti')!;
+  const pending = autoApproveRequest(
+    f,
+    submitProfileRequest(f, familySession, p.id, { ...p, residence: 'Kota tinjauan' }),
+  );
+  expect(pending.status).toBe('pending');
+  expect(p.residence).not.toBe('Kota tinjauan');
+  reviewProfileRequest(f, admin, pending.id, 'reject', 'Belum');
+  f.autoApproveRequests = true;
+  const version = p.version;
+  const applied = autoApproveRequest(
+    f,
+    submitProfileRequest(f, familySession, p.id, { ...p, residence: 'Kota otomatis' }),
+  );
+  expect(applied).toMatchObject({ status: 'approved', autoApproved: true });
+  expect(p.residence).toBe('Kota otomatis');
+  expect(p.version).toBe(version + 1);
+  const { id: _id, version: _version, archived: _archived, ...blank } = p;
+  const member = autoApproveRequest(
+    f,
+    submitMemberRequest(
+      f,
+      familySession,
+      { ...blank, name: 'Anak Otomatis', email: '', phone: '' },
+      { as: 'child', of: 'siti', type: 'biological' },
+    ),
+  );
+  expect(member.status).toBe('approved');
+  expect(f.people.find((person) => person.id === member.personId)?.name).toBe('Anak Otomatis');
+  expect(f.parents.some((link) => link.parent === 'siti' && link.child === member.personId)).toBe(
+    true,
+  );
 });

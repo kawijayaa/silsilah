@@ -1,6 +1,6 @@
 'use client';
 import { Avatar as PhotoAvatar, AvatarImage, AvatarFallback } from './ui/avatar';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { photoSource } from '@/lib/photo-reference';
 import type { Education, Person, Summary } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -18,9 +18,15 @@ import ImageCropper from './ImageCropper';
 import { usePreferences } from './Preferences';
 import { confirmDiscard, useProgress } from './progress';
 import { withFreshIdentity } from './Reauth';
-import { api, comparableName, Field, Modal, PersonChoice } from './shared';
+import { api, comparableName, Field, Modal, PersonChoice, soleCurrentPartner } from './shared';
 export type QuickAdd = { as: 'child' | 'parent' | 'partner'; of: Summary; coParent?: Summary };
 export type MemberValues = Omit<Person, 'id' | 'version' | 'archived'>;
+type Relation = QuickAdd['as'];
+const relationLabels = {
+  child: 'Anak dari',
+  parent: 'Orang tua dari',
+  partner: 'Pasangan dari',
+} as const;
 const quickAddTitles = {
   child: 'Tambah anak untuk {0}',
   parent: 'Tambah orang tua untuk {0}',
@@ -30,55 +36,61 @@ export default function MemberEditor({
   requestMode = false,
   person,
   quickAdd,
-  draft,
-  draftTitle,
-  onDraft,
+  propose,
   onClose,
   onSaved,
 }: {
   requestMode?: boolean;
   person: Person | null;
   quickAdd?: QuickAdd;
-  /** Starting values for a member not saved yet, such as a proposal table row. */
-  draft?: MemberValues;
-  /** Dialog title in draft mode; defaults to adding a member. */
-  draftTitle?: string;
-  /** Hand the values back instead of saving them. */
-  onDraft?: (values: MemberValues) => void;
+  /** Propose a new relative, choosing the relationship in the form; `of` starts it filled in. */
+  propose?: { of?: Summary };
   onClose: () => void;
-  onSaved?: (id: string) => void;
+  /** `status` is set for requests: approved when automatic approval applied them at once. */
+  onSaved?: (id: string, status?: 'pending' | 'approved') => void;
 }) {
   const { t, locale } = usePreferences();
   const form = useRef<HTMLFormElement>(null);
   const [linkType, setLinkType] = useState('biological');
   const [coParent, setCoParent] = useState<Summary | null>(quickAdd?.coParent || null);
+  const [as, setAs] = useState<Relation>(quickAdd?.as || 'child');
+  const [of, setOf] = useState<Summary | null>(quickAdd?.of || propose?.of || null);
+  /** Whether saving also joins the new member to an existing one. */
+  const linking = !person && (!!quickAdd || !!propose);
+  /** A child's other parent is usually the chosen parent's sole current partner. */
+  const suggestCoParent = (chosen: Summary | null) => {
+    if (!propose || !chosen) return;
+    soleCurrentPartner(chosen.id)
+      .then((partner) => partner && setCoParent((current) => current || partner))
+      .catch(() => {});
+  };
+  useEffect(() => suggestCoParent(of), []);
   // Possible existing records for a new member; saving again confirms intent.
   const [duplicates, setDuplicates] = useState<Summary[] | null>(null);
   const duplicatesConfirmed = useRef(false);
 
-  const source = person ?? draft;
   const [values, setValues] = useState({
-      name: source?.name || '',
-      nickname: source?.nickname || '',
-      nicknames: source?.nicknames || (source?.nickname ? [source.nickname] : []),
-      gender: source?.gender || 'unknown',
-      dob: source?.dob || '',
-      dod: source?.dod || '',
-      residence: source?.residence || '',
-      email: source?.email || '',
-      phone: source?.phone || '',
-      socialLinks: source?.socialLinks || [],
-      occupation: source?.occupation || '',
-      biography: source?.biography || '',
-      deceased: source?.deceased || false,
-      education: sortEducation(source?.education || []),
-      photo: source?.photo || '',
+      name: person?.name || '',
+      nickname: person?.nickname || '',
+      nicknames: person?.nicknames || (person?.nickname ? [person.nickname] : []),
+      gender: person?.gender || 'unknown',
+      dob: person?.dob || '',
+      dod: person?.dod || '',
+      residence: person?.residence || '',
+      email: person?.email || '',
+      phone: person?.phone || '',
+      socialLinks: person?.socialLinks || [],
+      occupation: person?.occupation || '',
+      biography: person?.biography || '',
+      deceased: person?.deceased || false,
+      education: sortEducation(person?.education || []),
+      photo: person?.photo || '',
     }),
     [nicknameText, setNicknameText] = useState(
-      (source?.nicknames || (source?.nickname ? [source.nickname] : [])).join(', '),
+      (person?.nicknames || (person?.nickname ? [person.nickname] : [])).join(', '),
     ),
-    [expertise, setExpertise] = useState(source?.expertise.join(', ') || ''),
-    [interests, setInterests] = useState(source?.interests.join(', ') || ''),
+    [expertise, setExpertise] = useState(person?.expertise.join(', ') || ''),
+    [interests, setInterests] = useState(person?.interests.join(', ') || ''),
     [busy, setBusy] = useState(false),
     [photoBusy, setPhotoBusy] = useState(false),
     [cropImage, setCropImage] = useState<HTMLCanvasElement | null>(null),
@@ -147,13 +159,12 @@ export default function MemberEditor({
     setBusy(true);
     setError('');
     try {
-      if (
-        !person &&
-        !requestMode &&
-        !onDraft &&
-        !duplicatesConfirmed.current &&
-        values.name.trim()
-      ) {
+      if (linking && !of) {
+        setError(t('Pilih anggota terkait.'));
+        setBusy(false);
+        return;
+      }
+      if (!person && !duplicatesConfirmed.current && values.name.trim()) {
         const year = values.dob.slice(0, 4);
         const found = await api<{ people: Summary[] }>(
           `/api/family?kind=search&q=${encodeURIComponent(values.name.trim())}`,
@@ -183,34 +194,32 @@ export default function MemberEditor({
         expertise: tags(expertise),
         interests: tags(interests),
       };
-      if (onDraft) {
-        setDirty(false);
-        onDraft({ ...entered, branchIds: [] });
-        return;
-      }
       const send = () =>
-        api<{ id: string }>(requestMode ? '/api/profile-requests' : '/api/people', {
-          method: 'POST',
-          body: JSON.stringify({
-            action: requestMode ? 'submit' : 'save',
-            id: person?.id,
-            ...(quickAdd && !person
-              ? {
-                  link: {
-                    as: quickAdd.as,
-                    of: quickAdd.of.id,
-                    type: linkType,
-                    ...(quickAdd.as === 'child' && coParent ? { coParent: coParent.id } : {}),
-                  },
-                }
-              : {}),
-            person: { ...entered, version: person?.version || 0 },
-          }),
-        });
+        api<{ id: string; status?: 'pending' | 'approved' }>(
+          requestMode ? '/api/profile-requests' : '/api/people',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              action: requestMode ? 'submit' : 'save',
+              id: person?.id,
+              ...(linking
+                ? {
+                    link: {
+                      as,
+                      of: of!.id,
+                      type: as === 'partner' ? 'biological' : linkType,
+                      ...(as === 'child' && coParent ? { coParent: coParent.id } : {}),
+                    },
+                  }
+                : {}),
+              person: { ...entered, version: person?.version || 0 },
+            }),
+          },
+        );
       // Profile-change requests need a recent identity check on long-lived devices.
       const r = await (requestMode ? withFreshIdentity(send) : send());
       setDirty(false);
-      onSaved?.(r.id);
+      onSaved?.(r.id, r.status);
     } catch (e) {
       setError((requestMode ? t('Permintaan gagal dikirim.') + ' ' : '') + (e as Error).message);
       setBusy(false);
@@ -224,8 +233,8 @@ export default function MemberEditor({
   return (
     <Modal
       title={
-        onDraft
-          ? t(draftTitle || 'Tambah anggota keluarga')
+        propose
+          ? t('Usulkan anggota baru')
           : person
             ? t(requestMode ? 'Ajukan perubahan profil' : 'Edit profil anggota')
             : quickAdd
@@ -237,7 +246,37 @@ export default function MemberEditor({
       busy={busy || photoBusy}
     >
       <form ref={form} className="editor-form" onChange={() => setDirty(true)} onSubmit={save}>
-        {quickAdd && !person && quickAdd.as === 'child' && (
+        {propose && !person && (
+          <div className="relation-fields">
+            <Field label={t('Hubungan')}>
+              <NativeSelect
+                aria-label={t('Hubungan')}
+                value={as}
+                onChange={(e) => setAs(e.target.value as Relation)}
+              >
+                {(Object.keys(relationLabels) as Relation[]).map((relation) => (
+                  <option key={relation} value={relation}>
+                    {t(relationLabels[relation])}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <div className="field">
+              <span>{t('Anggota terkait *')}</span>
+              <PersonChoice
+                person={of}
+                label={t('Anggota terkait')}
+                onChange={(chosen) => {
+                  setDirty(true);
+                  setOf(chosen);
+                  setCoParent(null);
+                  suggestCoParent(chosen);
+                }}
+              />
+            </div>
+          </div>
+        )}
+        {linking && as === 'child' && (
           <div className="field">
             <span>{t('Orang tua kedua (opsional)')}</span>
             <PersonChoice
@@ -250,7 +289,7 @@ export default function MemberEditor({
             />
           </div>
         )}
-        {quickAdd && !person && quickAdd.as !== 'partner' && (
+        {linking && as !== 'partner' && (
           <Field label={t('Jenis hubungan orang tua / anak')}>
             <NativeSelect
               aria-label={t('Jenis hubungan orang tua / anak')}
@@ -675,13 +714,7 @@ export default function MemberEditor({
             aria-busy={busy || photoBusy}
             disabled={busy || photoBusy || !!cropImage}
           >
-            {busy
-              ? t('Menyimpan…')
-              : onDraft
-                ? t('Terapkan')
-                : requestMode
-                  ? t('Kirim permintaan')
-                  : t('Simpan profil')}
+            {busy ? t('Menyimpan…') : requestMode ? t('Kirim permintaan') : t('Simpan profil')}
             <Check size={18} />
           </Button>
         </div>

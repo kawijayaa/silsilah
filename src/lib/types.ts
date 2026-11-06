@@ -64,6 +64,8 @@ export interface Family {
   branches?: FamilyBranch[];
   revision: number;
   profileRequests?: import('./profile-requests').ProfileRequest[];
+  /** Approve profile and new-member requests as soon as they are submitted. */
+  autoApproveRequests?: boolean;
   people: Person[];
   parents: ParentLink[];
   partners: Partnership[];

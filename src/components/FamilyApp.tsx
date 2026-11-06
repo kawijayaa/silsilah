@@ -1634,14 +1634,18 @@ export default function FamilyApp({
             setEdit(undefined);
             setQuickAdd(undefined);
           }}
-          onSaved={(id) => {
+          onSaved={(id, status) => {
             setEdit(undefined);
             setQuickAdd(undefined);
             refresh();
             setSelected(id);
             notify(
               role === 'family'
-                ? t('Permintaan dikirim untuk ditinjau.')
+                ? t(
+                    status === 'approved'
+                      ? 'Perubahan langsung diterapkan.'
+                      : 'Permintaan dikirim untuk ditinjau.',
+                  )
                 : edit
                   ? t('Profil diperbarui.')
                   : t('Anggota baru ditambahkan.'),

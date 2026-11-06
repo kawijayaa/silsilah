@@ -241,6 +241,15 @@ export const english: Record<string, string> = {
   'Terlalu banyak permintaan anggota baru yang menunggu. Tunggu tinjauan pengelola.':
     'Too many new member requests are pending. Wait for an admin to review them.',
   'Permintaan dikirim untuk ditinjau.': 'Request submitted for review.',
+  'Perubahan langsung diterapkan.': 'Changes applied right away.',
+  'Anggota baru langsung ditambahkan.': 'New member added right away.',
+  'Pilih anggota terkait.': 'Choose the related member.',
+  'Anggota terkait *': 'Related member *',
+  'Setujui permintaan secara otomatis': 'Approve requests automatically',
+  'Perubahan profil dan usulan anggota baru langsung diterapkan saat dikirim. Permintaan yang sudah menunggu tetap perlu ditinjau.':
+    'Profile changes and new member proposals are applied as soon as they are sent. Requests already waiting still need review.',
+  'Persetujuan otomatis dinyalakan.': 'Automatic approval turned on.',
+  'Persetujuan otomatis dimatikan.': 'Automatic approval turned off.',
   'Belum ada permintaan.': 'No requests yet.',
   'Menunggu tinjauan': 'Pending review',
   Disetujui: 'Approved',

@@ -5,6 +5,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
+import { withFreshIdentity } from './Reauth';
 import { confirmAction } from './Confirmation';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -93,19 +95,22 @@ export default function ProfileRequests({
     [rejectId, setRejectId] = useState<string | null>(null),
     [reason, setReason] = useState(''),
     [success, setSuccess] = useState(''),
-    [showAll, setShowAll] = useState(false);
+    [showAll, setShowAll] = useState(false),
+    [autoApprove, setAutoApprove] = useState<boolean | null>(null),
+    [savingAuto, setSavingAuto] = useState(false);
   useProgress(!!reason);
   const loadSequence = useRef(0);
   const load = async () => {
     const sequence = ++loadSequence.current;
     try {
-      const result = await api<{ requests: typeof requests }>(
+      const result = await api<{ requests: typeof requests; autoApprove?: boolean }>(
         requestId
           ? `/api/profile-requests?id=${encodeURIComponent(requestId)}`
           : `/api/profile-requests?compact=1${personId ? '&person=' + encodeURIComponent(personId) : ''}`,
       );
       if (sequence !== loadSequence.current) return;
       setRequests(result.requests);
+      if (result.autoApprove !== undefined) setAutoApprove(result.autoApprove);
       setError('');
     } catch (e) {
       if (sequence === loadSequence.current) setError((e as Error).message);
@@ -143,6 +148,31 @@ export default function ProfileRequests({
     } finally {
       setBusy(false);
       setReviewId(null);
+    }
+  }
+  async function toggleAutoApprove(next: boolean) {
+    setSavingAuto(true);
+    setError('');
+    setSuccess('');
+    try {
+      const result = await withFreshIdentity(() =>
+        api<{ autoApprove: boolean }>('/api/profile-requests', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'settings', autoApprove: next }),
+        }),
+      );
+      setAutoApprove(result.autoApprove);
+      setSuccess(
+        t(
+          result.autoApprove
+            ? 'Persetujuan otomatis dinyalakan.'
+            : 'Persetujuan otomatis dimatikan.',
+        ),
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSavingAuto(false);
     }
   }
   function value(key: keyof ProfileValues, v: unknown) {
@@ -222,6 +252,24 @@ export default function ProfileRequests({
       className={`management-card profile-requests ${admin && !requestId ? 'request-list' : ''}`}
     >
       {!standalone && <h2>{t('Permintaan perubahan profil')}</h2>}
+      {admin && !requestId && autoApprove !== null && (
+        <div className="auto-approve">
+          <Checkbox
+            id="auto-approve"
+            checked={autoApprove}
+            disabled={savingAuto}
+            onCheckedChange={(checked) => toggleAutoApprove(checked === true)}
+          />
+          <div>
+            <Label htmlFor="auto-approve">{t('Setujui permintaan secara otomatis')}</Label>
+            <p>
+              {t(
+                'Perubahan profil dan usulan anggota baru langsung diterapkan saat dikirim. Permintaan yang sudah menunggu tetap perlu ditinjau.',
+              )}
+            </p>
+          </div>
+        </div>
+      )}
       {admin && !requestId && (
         <div className="segmented status-tabs" role="group" aria-label={t('Status permintaan')}>
           {(

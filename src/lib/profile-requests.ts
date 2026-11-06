@@ -15,6 +15,8 @@ export interface ProfileRequest {
   rejectionReason?: string;
   reviewedBy?: string;
   reviewedAt?: string;
+  /** Approved on submission because automatic approval was on. */
+  autoApproved?: boolean;
   baseVersion: number;
   before: ProfileValues;
   changes: Partial<ProfileValues>;
@@ -148,7 +150,27 @@ export function reviewProfileRequest(
   const request = f.profileRequests?.find((r) => r.id === id);
   if (!request) throw new HttpError(404, 'Permintaan tidak ditemukan.');
   if (request.status !== 'pending') throw new HttpError(409, 'Permintaan sudah ditinjau.');
-  if (action === 'approve' && request.link) {
+  if (action === 'approve') applyRequest(f, request);
+  else {
+    if (!reason.trim() || reason.trim().length > 1000)
+      throw new HttpError(400, 'Isi alasan penolakan.');
+    request.status = 'rejected';
+    request.rejectionReason = reason.trim();
+  }
+  request.reviewedBy = session.username;
+  request.reviewedAt = new Date().toISOString();
+  return request;
+}
+/** Applies a just-submitted request at once when the family has automatic approval on. */
+export function autoApproveRequest(f: Family, request: ProfileRequest) {
+  if (!f.autoApproveRequests || request.status !== 'pending') return request;
+  applyRequest(f, request);
+  request.autoApproved = true;
+  request.reviewedAt = new Date().toISOString();
+  return request;
+}
+function applyRequest(f: Family, request: ProfileRequest) {
+  if (request.link) {
     const { of, coParent } = request.link;
     if (
       ![of, ...(coParent ? [coParent] : [])].every((id) =>
@@ -164,8 +186,7 @@ export function reviewProfileRequest(
       archived: false,
     });
     linkNewMember(f, request.personId, request.link);
-    request.status = 'approved';
-  } else if (action === 'approve') {
+  } else {
     const person = f.people.find((p) => p.id === request.personId && !p.archived);
     if (!person) throw new HttpError(409, 'Profil tidak lagi tersedia. Tolak permintaan ini.');
     if (person.version !== request.baseVersion)
@@ -174,14 +195,6 @@ export function reviewProfileRequest(
         'Profil berubah sejak permintaan dibuat. Tolak permintaan dan minta pengajuan baru.',
       );
     Object.assign(person, request.changes, { version: person.version + 1 });
-    request.status = 'approved';
-  } else {
-    if (!reason.trim() || reason.trim().length > 1000)
-      throw new HttpError(400, 'Isi alasan penolakan.');
-    request.status = 'rejected';
-    request.rejectionReason = reason.trim();
   }
-  request.reviewedBy = session.username;
-  request.reviewedAt = new Date().toISOString();
-  return request;
+  request.status = 'approved';
 }
