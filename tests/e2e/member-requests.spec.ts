@@ -41,15 +41,13 @@ test('family proposes a relative on any profile, and only approval adds them', a
   await first.getByLabel(/^Nama lengkap ·/).fill(name);
 
   // Every field is available, through the full form, without leaving the table.
-  await first.getByRole('button', { name: /^Lengkapi data ·/ }).click();
-  const details = page.locator('[role="dialog"]').filter({ hasText: 'Lengkapi data anggota' });
+  await first.getByRole('button', { name: /^Ubah data anggota ·/ }).click();
+  const details = page.locator('[role="dialog"]').filter({ hasText: 'Ubah data anggota' });
+  await expect(details.getByLabel('Nama lengkap *', { exact: true })).toHaveValue(name);
   await details.getByLabel('Pekerjaan', { exact: true }).fill('Guru usulan');
   await details.getByRole('button', { name: 'Terapkan', exact: true }).click();
   await expect(details).toHaveCount(0);
   await expect(first.getByLabel(/^Nama lengkap ·/)).toHaveValue(name);
-  await expect(first.getByRole('button', { name: /^Lengkapi data ·/ })).toHaveText(
-    'Lengkapi data (1)',
-  );
 
   // Both parents can be named at once; a sole current partner is suggested.
   const coParent = first.locator('.proposal-co-parent');
@@ -58,10 +56,14 @@ test('family proposes a relative on any profile, and only approval adds them', a
   await coParent.getByRole('combobox').fill('Aminah');
   await page.getByRole('option').filter({ hasText: 'Aminah' }).first().click();
 
-  // A second row with a missing relative holds the whole table back.
-  await page.getByRole('button', { name: 'Tambah baris', exact: true }).click();
+  // A member added through the form becomes a new row; a missing relative holds the table back.
+  await page.getByRole('button', { name: 'Tambah anggota', exact: true }).click();
+  const added = page.locator('[role="dialog"]').filter({ hasText: 'Tambah anggota keluarga' });
+  await added.getByLabel('Nama lengkap *', { exact: true }).fill(partner);
+  await added.getByRole('button', { name: 'Terapkan', exact: true }).click();
+  await expect(added).toHaveCount(0);
   const second = page.locator('.proposal-input-row').nth(1);
-  await second.getByLabel(/^Nama lengkap ·/).fill(partner);
+  await expect(second.getByLabel(/^Nama lengkap ·/)).toHaveValue(partner);
   await second.getByLabel(/^Hubungan ·/).selectOption('partner');
   await page.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
   await expect(page.getByText('Isi nama dan pilih anggota terkait.')).toBeVisible();

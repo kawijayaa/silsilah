@@ -6498,11 +6498,6 @@ textarea::placeholder {
   min-height: 40px;
   overflow-wrap: anywhere;
 }
-.proposal-details {
-  margin-top: 4px;
-  padding-inline: 0;
-  font-size: 13px;
-}
 .proposal-co-parent {
   display: grid;
   gap: 4px;

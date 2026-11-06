@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Plus, Send, Trash2 } from 'lucide-react';
+import { Pencil, Send, Trash2, UserPlus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -22,7 +22,7 @@ type Row = {
   key: number;
   /** Everything about the new member, including what only the full form edits. */
   details: MemberValues;
-  /** Bumped when the full form applies values, so date input text follows them. */
+  /** Bumped when the form applies values, so date input text follows them. */
   applied: number;
   as: Relation;
   of: Summary | null;
@@ -62,22 +62,6 @@ const blankDetails: MemberValues = {
   biography: '',
   deceased: false,
 };
-/** Filled fields the table has no column for. */
-const extraFields = (details: MemberValues) =>
-  [
-    details.nickname || details.nicknames?.length,
-    details.dod,
-    details.residence,
-    details.email,
-    details.phone,
-    details.socialLinks?.length,
-    details.education.length,
-    details.occupation,
-    details.expertise.length,
-    details.interests.length,
-    details.photo,
-    details.biography,
-  ].filter(Boolean).length;
 const relationLabels = {
   child: 'Anak dari',
   parent: 'Orang tua dari',
@@ -122,7 +106,8 @@ export default function MemberProposals({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [reload, setReload] = useState(0);
-  const [editing, setEditing] = useState<number | null>(null);
+  /** The row whose details are open in the form, or 'new' for a member not yet in the table. */
+  const [editing, setEditing] = useState<number | 'new' | null>(null);
   useProgress(rows.some((row) => row.details !== blankDetails));
 
   useEffect(() => {
@@ -264,6 +249,17 @@ export default function MemberProposals({
   }
 
   const editingRow = rows.find((row) => row.key === editing);
+  /** A new member fills the untouched starting row before adding another. */
+  const addMember = (details: MemberValues) =>
+    setRows((current) => {
+      const empty = current.find(
+        (row) => row.details === blankDetails && (!relative || row.of?.id === relative.id),
+      );
+      if (!empty) return [...current, { ...blank(), details }];
+      return current.map((row) =>
+        row === empty ? { ...row, details, applied: row.applied + 1, error: '' } : row,
+      );
+    });
   return (
     <div className="member-proposals">
       <SectionHeader
@@ -323,10 +319,10 @@ export default function MemberProposals({
             variant="outline"
             className="button secondary"
             disabled={busy || rows.length >= 20}
-            onClick={() => setRows((current) => [...current, blank()])}
+            onClick={() => setEditing('new')}
           >
-            <Plus size={16} />
-            {t('Tambah baris')}
+            <UserPlus size={16} />
+            {t('Tambah anggota')}
           </Button>
           <Button
             type="submit"
@@ -340,10 +336,22 @@ export default function MemberProposals({
           </Button>
         </div>
       </form>
+      {editing === 'new' && (
+        <MemberEditor
+          person={null}
+          draft={blankDetails}
+          onClose={() => setEditing(null)}
+          onDraft={(details) => {
+            addMember(details);
+            setEditing(null);
+          }}
+        />
+      )}
       {editingRow && (
         <MemberEditor
           person={null}
           draft={editingRow.details}
+          draftTitle="Ubah data anggota"
           onClose={() => setEditing(null)}
           onDraft={(details) => {
             const before = editingRow.details;
@@ -454,7 +462,6 @@ function ProposalRow({
   const detail = (change: Partial<MemberValues>) => ({
     details: { ...row.details, ...change },
   });
-  const extras = extraFields(row.details);
   return (
     <>
       <tr className="proposal-input-row">
@@ -467,15 +474,6 @@ function ProposalRow({
               update(row.key, { ...detail({ name: event.target.value }), matches: null })
             }
           />
-          <Button
-            type="button"
-            variant="ghost"
-            className="text-button proposal-details"
-            aria-label={label('Lengkapi data')}
-            onClick={edit}
-          >
-            {t(extras ? `Lengkapi data (${extras})` : 'Lengkapi data')}
-          </Button>
         </td>
         <td data-label={t('Hubungan')}>
           <NativeSelect
@@ -547,6 +545,16 @@ function ProposalRow({
           />
         </td>
         <td className="row-actions">
+          <Button
+            type="button"
+            variant="ghost"
+            className="icon-button"
+            aria-label={label('Ubah data anggota')}
+            title={t('Ubah data anggota')}
+            onClick={edit}
+          >
+            <Pencil size={16} />
+          </Button>
           {removable && (
             <Button
               type="button"

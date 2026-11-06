@@ -31,6 +31,7 @@ export default function MemberEditor({
   person,
   quickAdd,
   draft,
+  draftTitle,
   onDraft,
   onClose,
   onSaved,
@@ -40,6 +41,8 @@ export default function MemberEditor({
   quickAdd?: QuickAdd;
   /** Starting values for a member not saved yet, such as a proposal table row. */
   draft?: MemberValues;
+  /** Dialog title in draft mode; defaults to adding a member. */
+  draftTitle?: string;
   /** Hand the values back instead of saving them. */
   onDraft?: (values: MemberValues) => void;
   onClose: () => void;
@@ -222,7 +225,7 @@ export default function MemberEditor({
     <Modal
       title={
         onDraft
-          ? t('Lengkapi data anggota')
+          ? t(draftTitle || 'Tambah anggota keluarga')
           : person
             ? t(requestMode ? 'Ajukan perubahan profil' : 'Edit profil anggota')
             : quickAdd
