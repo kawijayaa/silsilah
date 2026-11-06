@@ -5,6 +5,20 @@ import { Input } from '@/components/ui/input';
 import { formatTimestamp } from '@/lib/dates';
 import { api, Loading } from './shared';
 import { usePreferences } from './Preferences';
+/** Older request entries were stored as "submit permintaan …"; show them like new ones. */
+const legacyVerbs: Record<string, string> = {
+  submit: 'Mengajukan',
+  approve: 'Menyetujui',
+  reject: 'Menolak',
+  'submit dan setujui otomatis': 'Mengajukan dan otomatis menyetujui',
+  nyalakan: 'Menyalakan',
+  matikan: 'Mematikan',
+};
+const auditText = (action: string) =>
+  action.replace(
+    /^(submit dan setujui otomatis|submit|approve|reject|nyalakan|matikan)(?= (?:permintaan|persetujuan otomatis))/,
+    (verb) => legacyVerbs[verb],
+  );
 type AuditEntry = { id: string; at: string; actor: string; action: string; person: string };
 /** Admin change history, optionally limited to one member. */
 export default function AuditLog({
@@ -112,7 +126,7 @@ export default function AuditLog({
               {entries.map((a) => (
                 <tr key={a.id}>
                   <td data-label={t('Tindakan')}>
-                    <strong>{t(a.action)}</strong>
+                    <strong>{t(auditText(a.action))}</strong>
                   </td>
                   <td data-label={t('Oleh')}>{a.actor}</td>
                   <td data-label={t('Waktu')} className="nowrap">
@@ -129,7 +143,7 @@ export default function AuditLog({
             <div key={a.id}>
               <span className="audit-dot" />
               <span>
-                <strong>{t(a.action)}</strong>
+                <strong>{t(auditText(a.action))}</strong>
                 <small>
                   {a.actor} · {formatTimestamp(a.at, locale)} · {time(a.at)}
                 </small>

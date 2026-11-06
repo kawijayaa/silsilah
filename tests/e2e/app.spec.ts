@@ -115,7 +115,7 @@ test('individual admin can add/edit, link, reject cycles, and archive/restore', 
   await page.getByLabel('Keahlian (pisahkan dengan koma)').fill('Mengajar, Musik');
   await page.getByRole('button', { name: 'Tambah pendidikan', exact: true }).click();
   await page.getByLabel('Institusi 1', { exact: true }).fill('Universitas Uji');
-  await page.getByLabel('Jenjang / jurusan', { exact: true }).fill('S1 Pendidikan');
+  await page.getByLabel('Jurusan / gelar', { exact: true }).fill('S1 Pendidikan');
   await page.getByLabel('Jenjang pendidikan', { exact: true }).selectOption('S1');
   await page.getByLabel('Tahun mulai', { exact: true }).fill('2001');
   await page.getByLabel('Tahun akhir', { exact: true }).fill('2005');

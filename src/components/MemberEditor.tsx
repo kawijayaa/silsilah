@@ -470,7 +470,7 @@ export default function MemberEditor({
                   onChange={(event) => education(i, 'institution', event.target.value)}
                 />
               </Field>
-              <Field label={t('Jenjang / jurusan')}>
+              <Field label={t('Jurusan / gelar')}>
                 <Input
                   value={e.qualification}
                   maxLength={300}

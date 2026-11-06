@@ -7,7 +7,7 @@ import {
   ROW_GAP,
 } from '../src/lib/graph-layout';
 import { seedFamily } from '../src/lib/seed';
-import { summary } from '../src/lib/types';
+import { summary, type GraphPerson } from '../src/lib/types';
 import { Kinship } from '../src/lib/kinship';
 function graph(extra: number) {
   const family = seedFamily(extra);
@@ -229,7 +229,7 @@ it('care relationships cannot flatten valid ancestry by introducing a placement 
   expect(positions.get('hasan')!.y).toBeLessThan(positions.get('siti')!.y);
 });
 
-it('stacks competing spouse ancestry vertically instead of displacing their descendants', () => {
+it('keeps competing spouse ancestry on one row per generation, in order above its children', () => {
   const data = graph(0);
   const ids = ['a', 'b', 'child'];
   const ancestors = ['a-father', 'a-mother', 'b-father', 'b-mother'];
@@ -266,13 +266,15 @@ it('stacks competing spouse ancestry vertically instead of displacing their desc
   ];
   const positions = layoutFullTree(data),
     centre = (id: string) => positions.get(id)!.x + CARD_WIDTH / 2;
-  for (const child of ['a', 'b', ...ancestors]) {
-    const midpoint = (centre(`${child}-father`) + centre(`${child}-mother`)) / 2;
-    expect(Math.abs(midpoint - centre(child))).toBeLessThanOrEqual(172.001);
+  const midpoint = (child: string) => (centre(`${child}-father`) + centre(`${child}-mother`)) / 2;
+  for (const child of ['a', 'b', ...ancestors])
     expect(positions.get(`${child}-father`)!.y).toBeLessThan(positions.get(child)!.y);
-  }
-  const rows = new Set(grandparents.map((id) => positions.get(id)!.y));
-  expect(rows.size).toBeGreaterThan(1);
+  // Stacking ancestry made lines pass the cards above; one row each, with
+  // couples in the same left-to-right order as their children, keeps lines clear.
+  expect(new Set(grandparents.map((id) => positions.get(id)!.y)).size).toBe(1);
+  expect(new Set(ancestors.map((id) => positions.get(id)!.y)).size).toBe(1);
+  const byCentre = [...ancestors].sort((x, y) => centre(x) - centre(y));
+  expect([...byCentre].sort((x, y) => midpoint(x) - midpoint(y))).toEqual(byCentre);
   for (const a of data.people)
     for (const b of data.people) {
       if (a.id === b.id) continue;
@@ -387,4 +389,142 @@ it('keeps a childless sibling beside a married sibling whose spouse has deeper a
   expect(positions.get('spouse')!.y).toBe(positions.get('older')!.y);
   for (const link of data.parents)
     expect(positions.get(link.parent)!.y).toBeLessThan(positions.get(link.child)!.y);
+});
+
+it('seats unpartnered co-parents together and keeps every parent line within one row', () => {
+  const data = graph(0);
+  const ids = [
+    ['barmana', ''],
+    ['hassanah', ''],
+    ['raden', '1912'],
+    ['mardiah', '1918'],
+    ['made-father', '1880'],
+    ['made-mother', '1882'],
+    ['made-grandfather', '1850'],
+    ['made-grandmother', '1852'],
+    ['rini', '1947'],
+    ['rap', ''],
+    ['made', '1938'],
+    ['nafiah', '1941'],
+    ['abdul', '1946'],
+    ['susi', '1965'],
+    ['susi-brother', '1963'],
+    ['brother-wife', '1964'],
+    ['yudha', '1965'],
+    ['iman', '1968'],
+    ['grandchild', '1990'],
+  ];
+  data.people = ids.map(([id, dob]) => ({ ...data.people[0], id, dob }));
+  const link = (parent: string, child: string) => ({
+    id: `${parent}-${child}`,
+    parent,
+    child,
+    type: 'biological' as const,
+  });
+  data.parents = [
+    // Rini's parents have no partnership on record.
+    link('barmana', 'rini'),
+    link('hassanah', 'rini'),
+    ...['nafiah', 'abdul'].flatMap((child) => [link('raden', child), link('mardiah', child)]),
+    link('made-grandfather', 'made-father'),
+    link('made-grandmother', 'made-father'),
+    link('made-father', 'made'),
+    link('made-mother', 'made'),
+    ...['susi', 'susi-brother'].flatMap((child) => [link('rini', child), link('rap', child)]),
+    ...['yudha', 'iman'].flatMap((child) => [link('made', child), link('nafiah', child)]),
+    link('susi', 'grandchild'),
+    link('yudha', 'grandchild'),
+  ];
+  data.partners = [
+    ['raden', 'mardiah'],
+    ['made-grandfather', 'made-grandmother'],
+    ['made-father', 'made-mother'],
+    ['rini', 'rap'],
+    ['made', 'nafiah'],
+    ['susi', 'yudha'],
+    ['susi-brother', 'brother-wife'],
+  ].map(([a, b]) => ({ id: `${a}+${b}`, a, b, former: false }));
+  const positions = layoutFullTree(data, data.parents, 'yudha');
+  const rows = [...new Set([...positions.values()].map((point) => point.y))].sort((a, b) => a - b);
+  const row = (id: string) => rows.indexOf(positions.get(id)!.y);
+  expect(row('barmana')).toBe(row('hassanah'));
+  expect(Math.abs(positions.get('barmana')!.x - positions.get('hassanah')!.x)).toBe(
+    CARD_WIDTH + 24,
+  );
+  for (const edge of data.parents) expect(row(edge.child) - row(edge.parent), edge.id).toBe(1);
+});
+
+/** Lineages that start at different depths and marry across them, like real families. */
+function randomFamily(seed: number) {
+  let state = seed;
+  const random = (max: number) => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state % max;
+  };
+  const people: { id: string; dob: string }[] = [];
+  const parents: { id: string; parent: string; child: string; type: 'biological' }[] = [];
+  const partners: { id: string; a: string; b: string; former: boolean }[] = [];
+  const add = (gen: number) => {
+    const id = `p${people.length}`;
+    people.push({ id, dob: random(5) ? String(1850 + gen * 28 + random(15)) : '' });
+    return id;
+  };
+  // Lineages start at different depths, so marriages join unequal ancestry.
+  let generation: string[] = [];
+  for (let g = 0; g < 5; g++) {
+    for (let f = 0, n = 1 + random(3); f < n; f++) generation.push(add(g));
+    const next: string[] = [];
+    const pool = [...generation];
+    while (pool.length) {
+      const a = pool.splice(random(pool.length), 1)[0];
+      const b = random(4) ? add(g) : pool.length ? pool.splice(random(pool.length), 1)[0] : add(g);
+      if (random(5)) partners.push({ id: `${a}+${b}`, a, b, former: false });
+      for (let k = 0, kids = random(4); k < kids; k++) {
+        const child = add(g + 1);
+        next.push(child);
+        parents.push({ id: `${a}>${child}`, parent: a, child, type: 'biological' });
+        if (random(6)) parents.push({ id: `${b}>${child}`, parent: b, child, type: 'biological' });
+      }
+    }
+    // Some children marry a generation down.
+    if (next.length > 3 && random(2)) generation = next.slice(0, next.length - 1);
+    else generation = next;
+    if (generation.length > 40) generation = generation.slice(0, 40);
+  }
+  return {
+    people: people.map((p) => ({
+      ...p,
+      name: p.id,
+      nickname: '',
+      residence: '',
+      gender: 'unknown',
+      deceased: false,
+      hasPhoto: false,
+      version: 1,
+      generation: '',
+      level: null,
+      levels: [],
+    })) as GraphPerson[],
+    parents,
+    partners,
+  };
+}
+it('keeps parent lines within one row across random families with uneven ancestry', () => {
+  let links = 0,
+    skipped = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const family = randomFamily(seed);
+    const positions = layoutFullTree(family, family.parents, family.people.at(-1)!.id);
+    const rows = [...new Set([...positions.values()].map((point) => point.y))].sort(
+      (a, b) => a - b,
+    );
+    const row = (id: string) => rows.indexOf(positions.get(id)!.y);
+    for (const edge of family.parents) {
+      links++;
+      expect(row(edge.child)).toBeGreaterThan(row(edge.parent));
+      if (row(edge.child) - row(edge.parent) > 1) skipped++;
+    }
+  }
+  // Stacked rows within a generation used to make about half of these lines pass cards.
+  expect(skipped / links).toBeLessThan(0.01);
 });

@@ -37,7 +37,7 @@ Dates sort from oldest to youngest. Missing dates sort last, and member IDs brea
 
 Birth dates establish the initial order and resolve ties. Nearby sibling cohorts retain birthday order on one row throughout final alignment: this applies when the owning parent unit has priority at least 16 (within two lineage links of the reference). It covers the reference’s siblings, children, grandchildren, and usually their parents’ sibling families. Where generation constraints conflict, parent-before-child still takes precedence.
 
-Remote sibling cohorts may follow their descendants’ horizontal anchors or use internal vertical tiers to avoid long connections. Strict birthday ordering is therefore not guaranteed across the whole graph. With no valid reference, placement still groups siblings and partners, but does not apply the nearby-family ordering constraint.
+Remote sibling cohorts may follow their descendants’ horizontal anchors to avoid long connections. Strict birthday ordering is therefore not guaranteed across the whole graph. With no valid reference, placement still groups siblings and partners, but does not apply the nearby-family ordering constraint.
 
 ## Generations and vertical space
 
@@ -45,13 +45,17 @@ Parents are placed above children. Siblings are assigned the same generation whe
 
 If sibling equality conflicts with inter-generation relationships, the layout preserves parent-before-child ordering. Guardians influence placement only when the child has no recorded lineage parent in the displayed graph and the guardian link would not create a placement cycle.
 
-Competing family groups can occupy additional vertical tiers within a generation. Closely related ancestors receive tiers nearest the reference and their children; closely related descendants receive the upper tiers nearest their parents. Visual rows are therefore not exact generation-level labels.
+Each generation occupies a single row. Competing family groups move sideways rather than onto extra rows, because a line into a stacked row has to pass the cards above it.
+
+Sibling equality is a preference, not a rule. After ranks are assigned, a family block (a unit plus the relatives that only lead into it) moves up or down a row whenever that removes more parent lines that pass a row of cards than it adds; each skipped row per drawn line costs four times as much as one sibling sitting on a different row from another. Parents always stay above their children.
+
+Two parents of one child are placed side by side like a couple even when no partnership is recorded between them.
 
 ## Compact alignment and connections
 
 The layout reserves space for immediate descendants, compacts unused space, and repeatedly aligns family blocks. Ancestors are anchored over the midpoint of their actual children, with both partners’ ancestry considered. Sibling blocks are aligned as a whole rather than moving each card independently.
 
-When horizontal alignment would create excessive displacement or overlap, the layout uses additional vertical tiers. It avoids independently compacting children after ancestor alignment, which could move them far away from their parents.
+When ancestry is wider than the row of children below it, ancestors spread sideways and connect with longer horizontal runs in the gap between rows. The layout avoids independently compacting children after ancestor alignment, which could move them far away from their parents.
 
 Cards are **320 × 200 px**, with a **24 px** horizontal gap and at least **120 px** between rows. Crowded connections increase vertical spacing to reserve readable routing lanes. Parents of one family on the same row first join below their cards into a single stem, centered between them, which then descends to the children's bus. Couples whose joining segments do not overlap share a lane so rows stay compact; guardians and partners separated across rows keep their own lines. Parent arrival buses sit above non-adjacent partnership and same-row care lanes, with space reserved for both. A long connection that detours around intermediate cards reserves its arrival bus from the detour column, so it never shares a lane segment with an unrelated family. If cycle handling separates partners onto different rows, their connection uses the same obstacle-aware routing as a long parent connection. Care links that cannot influence placement can also route upward or above their row without changing lineage or card order. This aims to keep connections short and traceable; it is a heuristic, not a guarantee of globally shortest lines or zero crossings.
 
@@ -82,7 +86,7 @@ If combining partners would create an ancestry cycle, only partnership component
 | Filtered, disconnected, empty graphs                  | Every supplied member receives a position. Missing endpoints are ignored. Missing references use the unweighted layout.                                                                                   |
 | Record reordering                                     | Reversing people, parent records, partnership records, or partnership endpoint orientation preserves geometry (apart from negligible floating-point rounding).                                            |
 
-These are placement rules, not definitions of kinship. Dense families can still require long links, additional tiers, and panning. Gender, deceased status, and relationship labels do not change sorting.
+These are placement rules, not definitions of kinship. Dense families can still require long links, wide rows, and panning; a large interlinked branch that sits a generation off can still leave a line passing one row. Gender, deceased status, and relationship labels do not change sorting.
 
 ## Implementation
 

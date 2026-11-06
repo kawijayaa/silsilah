@@ -72,10 +72,20 @@ test('synthetic demo exercises both partners’ ancestors, long edges and compac
     (total, edge) => total + Math.abs(positions.get(edge.parent)!.x - positions.get(edge.child)!.x),
     0,
   );
-  expect(horizontalTravel).toBeLessThan(1800000);
-  // Every ancestor unit remains directly over its actual offspring in the full
-  // 494-member layout. Overlapping spouse ancestry uses vertical tiers instead
-  // of moving children away to satisfy a per-row gap cap.
+  // Ancestry wider than its children's row spreads sideways instead of stacking.
+  expect(horizontalTravel).toBeLessThan(4500000);
+  // Each generation keeps one row, so parent lines rarely pass a row of cards.
+  const rowOf = new Map(
+    [...new Set([...positions.values()].map((point) => point.y))]
+      .sort((a, b) => a - b)
+      .map((y, index) => [y, index]),
+  );
+  const skipped = graph.parents.filter(
+    (edge) =>
+      edge.type !== 'guardian' &&
+      rowOf.get(positions.get(edge.child)!.y)! - rowOf.get(positions.get(edge.parent)!.y)! > 1,
+  ).length;
+  expect(skipped / graph.parents.length).toBeLessThan(0.05);
   const units = new Map(family.people.map((person) => [person.id, person.id]));
   const root = (id: string): string => (units.get(id) === id ? id : root(units.get(id)!));
   for (const pair of family.partners) units.set(root(pair.b), root(pair.a));
@@ -99,9 +109,9 @@ test('synthetic demo exercises both partners’ ancestors, long edges and compac
     ];
     if (children.length)
       expect(
-        Math.abs(midpoint(ids) - midpoint(children)),
-        `Ancestor anchor ${id}`,
-      ).toBeLessThanOrEqual(172.001);
+        Math.max(...ids.map((member) => positions.get(member)!.y)),
+        `Ancestor row ${id}`,
+      ).toBeLessThan(Math.min(...children.map((child) => positions.get(child)!.y)));
   }
   expect(midpoint(['adi', 'siti'])).toBeCloseTo(midpoint(['naufal', 'aisha']));
   expect(Math.max(...[...positions.values()].map((point) => point.y))).toBeLessThan(20000);

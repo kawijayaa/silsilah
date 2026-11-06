@@ -22,6 +22,7 @@ import {
   submitProfileRequest,
 } from '@/lib/profile-requests';
 export const runtime = 'nodejs';
+const auditVerbs = { submit: 'Mengajukan', approve: 'Menyetujui', reject: 'Menolak' } as const;
 export const GET = withRequestData(async (req: NextRequest) => {
   try {
     const session = await authorized();
@@ -90,7 +91,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
           id: randomUUID(),
           at: new Date().toISOString(),
           actor: session.username,
-          action: `${autoApprove ? 'nyalakan' : 'matikan'} persetujuan otomatis permintaan`,
+          action: `${autoApprove ? 'Menyalakan' : 'Mematikan'} persetujuan otomatis permintaan`,
           person: '',
         });
         f.audit = f.audit.slice(-1000);
@@ -137,7 +138,9 @@ export const POST = withRequestData(async (req: NextRequest) => {
         id: randomUUID(),
         at: new Date().toISOString(),
         actor: session.username,
-        action: `${r.autoApproved ? 'submit dan setujui otomatis' : action} permintaan ${r.link ? 'anggota baru' : 'profil'} ${requestedName(r)}`,
+        action: `${
+          r.autoApproved ? 'Mengajukan dan otomatis menyetujui' : auditVerbs[action]
+        } permintaan ${r.link ? 'anggota baru' : 'profil'} ${requestedName(r)}`,
         person: r.personId,
       });
       f.audit = f.audit.slice(-1000);
