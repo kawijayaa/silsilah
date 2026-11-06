@@ -84,7 +84,7 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
           data.open(data.id);
         }
       }}
-      className={`member-card ${data.startLink ? 'relation-draggable nopan' : ''} ${data.reference ? 'reference' : ''} ${data.highlighted ? 'highlighted' : ''} ${data.selected ? 'selected' : ''}`}
+      className={`member-card ${data.deceased ? 'deceased' : ''} ${data.startLink ? 'relation-draggable nopan' : ''} ${data.reference ? 'reference' : ''} ${data.highlighted ? 'highlighted' : ''} ${data.selected ? 'selected' : ''}`}
     >
       <Handle id="parent-in" type="target" position={Position.Top} />
       {[Position.Left, Position.Right].map((side) => (

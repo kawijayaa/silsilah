@@ -54,8 +54,8 @@ export const POST = withRequestData(async (req: NextRequest) => {
           f.people.push({ ...input, id: personId, version: 1, archived: false });
           action = `Menambahkan ${input.name}`;
           if (quickLink) {
-            const other = linkNewMember(f, personId, quickLink);
-            action += ` (${quickLink.as === 'child' ? 'anak' : quickLink.as === 'parent' ? 'orang tua' : 'pasangan'} ${other.name})`;
+            const relatives = linkNewMember(f, personId, quickLink);
+            action += ` (${quickLink.as === 'child' ? 'anak' : quickLink.as === 'parent' ? 'orang tua' : 'pasangan'} ${relatives.map((p) => p.name).join(' dan ')})`;
           }
         }
       } else if (b.action === 'archive' || b.action === 'restore') {

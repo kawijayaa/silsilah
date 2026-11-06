@@ -162,6 +162,43 @@ export function Modal({
     </Dialog>
   );
 }
+/** The partner to suggest as a child's other parent: only an unambiguous current one. */
+export async function soleCurrentPartner(id: string) {
+  const { partners } = await api<{ partners: { person: Summary; former: boolean }[] }>(
+    `/api/family?kind=profile&id=${encodeURIComponent(id)}`,
+  );
+  const current = partners.filter((partner) => !partner.former);
+  return current.length === 1 ? current[0].person : null;
+}
+/** Search for a member, then show who was chosen with a way to change it. */
+export function PersonChoice({
+  person,
+  onChange,
+  label,
+  placeholder = 'Cari anggota…',
+}: {
+  person: Summary | null;
+  onChange: (person: Summary | null) => void;
+  label: string;
+  placeholder?: string;
+}) {
+  const { t } = usePreferences();
+  if (!person) return <PersonPicker compact placeholder={placeholder} onSelect={onChange} />;
+  return (
+    <span className="person-choice">
+      <strong>{person.name}</strong>
+      <Button
+        type="button"
+        variant="ghost"
+        className="icon-button"
+        aria-label={`${t('Ganti')}: ${label}`}
+        onClick={() => onChange(null)}
+      >
+        <X size={16} />
+      </Button>
+    </span>
+  );
+}
 /** Ignores case, accents and spacing when comparing names for likely duplicates. */
 export const comparableName = (name: string) =>
   name

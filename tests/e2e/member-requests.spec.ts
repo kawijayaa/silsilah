@@ -37,18 +37,36 @@ test('family proposes a relative on any profile, and only approval adds them', a
   await page.getByRole('link', { name: 'Usulkan anggota baru', exact: true }).click();
   await expect(page).toHaveURL(/\/usulan\?of=/);
   const first = page.locator('.proposal-input-row').first();
-  await expect(first.locator('.proposal-chosen')).toContainText('Budi');
-  await first.getByLabel('Nama lengkap').fill(name);
+  await expect(first.locator('.proposal-relative .person-choice').first()).toContainText('Budi');
+  await first.getByLabel(/^Nama lengkap ·/).fill(name);
+
+  // Every field is available, through the full form, without leaving the table.
+  await first.getByRole('button', { name: /^Lengkapi data ·/ }).click();
+  const details = page.locator('[role="dialog"]').filter({ hasText: 'Lengkapi data anggota' });
+  await details.getByLabel('Pekerjaan', { exact: true }).fill('Guru usulan');
+  await details.getByRole('button', { name: 'Terapkan', exact: true }).click();
+  await expect(details).toHaveCount(0);
+  await expect(first.getByLabel(/^Nama lengkap ·/)).toHaveValue(name);
+  await expect(first.getByRole('button', { name: /^Lengkapi data ·/ })).toHaveText(
+    'Lengkapi data (1)',
+  );
+
+  // Both parents can be named at once; a sole current partner is suggested.
+  const coParent = first.locator('.proposal-co-parent');
+  await expect(coParent.locator('.person-choice')).toBeVisible();
+  await coParent.getByRole('button', { name: /^Ganti: Orang tua kedua/ }).click();
+  await coParent.getByRole('combobox').fill('Aminah');
+  await page.getByRole('option').filter({ hasText: 'Aminah' }).first().click();
 
   // A second row with a missing relative holds the whole table back.
   await page.getByRole('button', { name: 'Tambah baris', exact: true }).click();
   const second = page.locator('.proposal-input-row').nth(1);
-  await second.getByLabel('Nama lengkap').fill(partner);
+  await second.getByLabel(/^Nama lengkap ·/).fill(partner);
   await second.getByLabel(/^Hubungan ·/).selectOption('partner');
   await page.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
   await expect(page.getByText('Isi nama dan pilih anggota terkait.')).toBeVisible();
   await expect(page.locator('.proposal-row')).toHaveCount(0);
-  await second.locator('.proposal-relative').getByRole('combobox').fill('Budi');
+  await second.locator('.proposal-relative').getByRole('combobox').first().fill('Budi');
   await page.getByRole('option').filter({ hasText: 'Budi' }).first().click();
   await page.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
   await expect(page.getByText('2 permintaan dikirim untuk ditinjau.')).toBeVisible();
@@ -85,6 +103,13 @@ test('family proposes a relative on any profile, and only approval adds them', a
 
   const [member] = await search(admin, name);
   expect(member.name).toBe(name);
+  const created = await (
+    await admin.request.get(`/api/family?kind=profile&id=${member.id}`)
+  ).json();
+  expect(created.person.occupation).toBe('Guru usulan');
+  expect(created.links.map((e: { person: { name: string } }) => e.person.name).join()).toContain(
+    'Aminah',
+  );
   const profile = await (
     await admin.request.get(`/api/family?kind=profile&id=${member.id}`)
   ).json();
@@ -116,6 +141,29 @@ test('family proposes a relative on any profile, and only approval adds them', a
     `Permintaan anggota baru ${name} disetujui.`,
   );
   await context.close();
+});
+
+test('admins name both parents when adding a child, with the partner suggested', async ({
+  page,
+}) => {
+  await page.request.post('/api/auth', {
+    headers: { Origin: origin },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  const name = `Anak Berdua ${Date.now()}`;
+  await page.goto('/');
+  await openProfile(page, 'Siti Nurhaliza');
+  await page.getByRole('button', { name: 'Tambah anak', exact: true }).click();
+  const dialog = page.locator('[role="dialog"]').filter({ hasText: 'Tambah anak untuk' });
+  await expect(dialog.locator('.person-choice')).toContainText('Aditya');
+  await dialog.getByLabel('Nama lengkap', { exact: false }).first().fill(name);
+  await dialog.getByRole('button', { name: 'Simpan profil', exact: true }).click();
+  await expect(page.getByText('Anggota baru ditambahkan.', { exact: true })).toBeVisible();
+  const [member] = await search(page, name);
+  const profile = await (await page.request.get(`/api/family?kind=profile&id=${member.id}`)).json();
+  const parents = profile.links.map((e: { person: { name: string } }) => e.person.name).join();
+  expect(parents).toContain('Siti');
+  expect(parents).toContain('Aditya');
 });
 
 test('admins keep direct adding and are sent away from the proposals page', async ({ page }) => {

@@ -3230,6 +3230,7 @@ h3 {
 }
 
 :root {
+  --deceased-text: #8f3d2e;
   color-scheme: light;
   --text-879187: #546054;
   --text-9a4230: #9a4230;
@@ -3311,6 +3312,7 @@ h3 {
   --text-d4e1cc: #595f55;
 }
 :root[data-theme='dark'] {
+  --deceased-text: #f2bda6;
   color-scheme: dark;
   --forest: #b3f0c8;
   --forest-deep: #1d5638;
@@ -3408,6 +3410,7 @@ h3 {
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme='system'] {
+    --deceased-text: #f2bda6;
     color-scheme: dark;
     --forest: #b3f0c8;
     --forest-deep: #1d5638;
@@ -6487,13 +6490,25 @@ textarea::placeholder {
   gap: 0;
   margin: 0;
 }
-.proposal-chosen {
+.person-choice {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-height: 40px;
   overflow-wrap: anywhere;
+}
+.proposal-details {
+  margin-top: 4px;
+  padding-inline: 0;
+  font-size: 13px;
+}
+.proposal-co-parent {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
 }
 .proposal-row-message td {
   padding-top: 0;
@@ -6563,4 +6578,8 @@ textarea::placeholder {
   .proposal-table .proposal-row-message td {
     padding: 8px;
   }
+}
+/* Color supplements the "Alm." label; it is never the only sign someone has died. */
+.member-card.deceased .member-bottom > span:first-child {
+  color: var(--deceased-text);
 }

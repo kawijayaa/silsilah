@@ -41,14 +41,27 @@ export const GET = withRequestData(async (req: NextRequest) => {
       requests: requests
         .filter(
           (r) =>
-            (!id || r.id === id) && (!person || r.personId === person || r.link?.of === person),
+            (!id || r.id === id) &&
+            (!person ||
+              r.personId === person ||
+              r.link?.of === person ||
+              r.link?.coParent === person),
         )
         .map((r) => {
           const personName = f.people.find((p) => p.id === r.personId)?.name || requestedName(r);
           const linkName = r.link && f.people.find((p) => p.id === r.link!.of)?.name;
-          if (!compact) return { ...r, personName, linkName };
+          const coParentName = r.link?.coParent
+            ? f.people.find((p) => p.id === r.link!.coParent)?.name
+            : undefined;
+          if (!compact) return { ...r, personName, linkName, coParentName };
           const { before: _before, changes, ...metadata } = r;
-          return { ...metadata, personName, linkName, changedFields: Object.keys(changes) };
+          return {
+            ...metadata,
+            personName,
+            linkName,
+            coParentName,
+            changedFields: Object.keys(changes),
+          };
         })
         .reverse(),
     });

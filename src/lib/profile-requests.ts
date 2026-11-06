@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Family, Person, Session } from './types';
 import { HttpError } from './http';
 import { normalizePerson } from './profile-fields';
-import { linkNewMember, type MemberLink } from './validation';
+import { assertMemberLink, linkNewMember, type MemberLink } from './validation';
 export type ProfileValues = Omit<Person, 'id' | 'version' | 'archived'>;
 export interface ProfileRequest {
   id: string;
@@ -83,8 +83,7 @@ export function submitMemberRequest(
 ) {
   if (session.role !== 'family')
     throw new HttpError(403, 'Hanya anggota keluarga yang dapat mengajukan anggota baru.');
-  if (!f.people.some((p) => p.id === link.of && !p.archived))
-    throw new HttpError(404, 'Anggota tidak ditemukan.');
+  assertMemberLink(f, link);
   const requests = (f.profileRequests ||= []);
   const pending = requests.filter((r) => r.link && r.status === 'pending');
   if (pending.filter((r) => isRequestOwner(session, r)).length >= MAX_PENDING_MEMBER_REQUESTS)
@@ -95,8 +94,9 @@ export function submitMemberRequest(
   if (
     pending.some(
       (r) =>
-        r.link!.of === link.of &&
         r.link!.as === link.as &&
+        // The same child may be proposed starting from either parent.
+        [r.link!.of, r.link!.coParent].some((id) => id === link.of || id === link.coParent) &&
         comparableName(r.changes.name || '') === comparableName(input.name),
     )
   )
@@ -149,7 +149,12 @@ export function reviewProfileRequest(
   if (!request) throw new HttpError(404, 'Permintaan tidak ditemukan.');
   if (request.status !== 'pending') throw new HttpError(409, 'Permintaan sudah ditinjau.');
   if (action === 'approve' && request.link) {
-    if (!f.people.some((p) => p.id === request.link!.of && !p.archived))
+    const { of, coParent } = request.link;
+    if (
+      ![of, ...(coParent ? [coParent] : [])].every((id) =>
+        f.people.some((p) => p.id === id && !p.archived),
+      )
+    )
       throw new HttpError(409, 'Profil tidak lagi tersedia. Tolak permintaan ini.');
     f.people.push({
       ...request.before,

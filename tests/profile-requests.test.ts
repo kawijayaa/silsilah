@@ -138,3 +138,62 @@ it('asks for rejection when the relative of a proposed member was archived', () 
   expect(() => reviewProfileRequest(f, admin, r.id, 'approve')).toThrow(/Tolak/);
   expect(f.people.some((p) => p.id === r.personId)).toBe(false);
 });
+
+it('adds both parents of a proposed child on approval, and only then', () => {
+  const f = seedFamily(0),
+    parents = f.parents.length;
+  const link = { as: 'child', of: 'budi', coParent: 'siti', type: 'biological' } as const;
+  const r = submitMemberRequest(f, familySession, proposed('Anak Berdua'), link);
+  expect(f.parents).toHaveLength(parents);
+  // The same child can't be queued again from the other parent's side.
+  expect(() =>
+    submitMemberRequest(f, familySession, proposed('anak berdua'), {
+      as: 'child',
+      of: 'siti',
+      type: 'biological',
+    }),
+  ).toThrow();
+  reviewProfileRequest(f, admin, r.id, 'approve');
+  expect(f.parents.filter((e) => e.child === r.personId).map((e) => e.parent)).toEqual([
+    'budi',
+    'siti',
+  ]);
+});
+it('rejects a second parent that is the same person, unknown, or not for a child', () => {
+  const f = seedFamily(0);
+  const submit = (link: Parameters<typeof submitMemberRequest>[3]) =>
+    submitMemberRequest(f, familySession, proposed('Anak'), link);
+  expect(() => submit({ as: 'child', of: 'budi', coParent: 'budi', type: 'biological' })).toThrow();
+  expect(() =>
+    submit({ as: 'child', of: 'budi', coParent: 'nobody', type: 'biological' }),
+  ).toThrow();
+  expect(() =>
+    submit({ as: 'partner', of: 'budi', coParent: 'siti', type: 'biological' }),
+  ).toThrow();
+});
+it('keeps every field of a proposed member through approval', () => {
+  const f = seedFamily(0);
+  const r = submitMemberRequest(
+    f,
+    familySession,
+    { ...proposed('Lengkap'), residence: 'Bandung', biography: 'Cerita', occupation: 'Guru' },
+    { as: 'child', of: 'budi', type: 'biological' },
+  );
+  reviewProfileRequest(f, admin, r.id, 'approve');
+  expect(f.people.find((p) => p.id === r.personId)).toMatchObject({
+    residence: 'Bandung',
+    biography: 'Cerita',
+    occupation: 'Guru',
+  });
+});
+it('asks for rejection when the second parent of a proposed child was archived', () => {
+  const f = seedFamily(0);
+  const r = submitMemberRequest(f, familySession, proposed('Anak Baru'), {
+    as: 'child',
+    of: 'budi',
+    coParent: 'siti',
+    type: 'biological',
+  });
+  f.people.find((p) => p.id === 'siti')!.archived = true;
+  expect(() => reviewProfileRequest(f, admin, r.id, 'approve')).toThrow(/Tolak/);
+});

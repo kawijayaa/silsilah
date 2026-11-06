@@ -37,6 +37,7 @@ type RequestView = Omit<ProfileRequest, 'before' | 'changes'> & {
   changes?: Partial<ProfileValues>;
   changedFields?: (keyof ProfileValues)[];
   linkName?: string;
+  coParentName?: string;
 };
 const newMemberRoles = {
   child: 'Anggota baru: anak dari {0}',
@@ -208,7 +209,12 @@ export default function ProfileRequests({
       : requests;
   const newMemberRole = (r: RequestView) =>
     r.link
-      ? t(newMemberRoles[r.link.as].replace('{0}', r.linkName || t('anggota yang diarsipkan')))
+      ? t(
+          (r.coParentName
+            ? 'Anggota baru: anak dari {0} dan {1}'.replace('{1}', r.coParentName)
+            : newMemberRoles[r.link.as]
+          ).replace('{0}', r.linkName || t('anggota yang diarsipkan')),
+        )
       : '';
   if (quiet && !visible.length && !error) return null;
   return (

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Plus, Send, Trash2, X } from 'lucide-react';
+import { Plus, Send, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -10,22 +10,24 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { formatTimestamp } from '@/lib/dates';
 import type { Summary } from '@/lib/types';
 import DateField from './DateField';
+import MemberEditor, { type MemberValues } from './MemberEditor';
 import { usePreferences } from './Preferences';
 import { useProgress } from './progress';
 import { withFreshIdentity } from './Reauth';
 import SectionHeader from './SectionHeader';
-import { api, comparableName, PersonPicker } from './shared';
+import { api, comparableName, PersonChoice, soleCurrentPartner } from './shared';
 
 type Relation = 'child' | 'parent' | 'partner';
 type Row = {
   key: number;
-  name: string;
+  /** Everything about the new member, including what only the full form edits. */
+  details: MemberValues;
+  /** Bumped when the full form applies values, so date input text follows them. */
+  applied: number;
   as: Relation;
   of: Summary | null;
+  coParent: Summary | null;
   type: 'biological' | 'adoptive' | 'unspecified';
-  gender: 'male' | 'female' | 'unknown';
-  dob: string;
-  deceased: boolean;
   error: string;
   /** Existing members this may duplicate; sending again confirms the row. */
   matches: Summary[] | null;
@@ -34,11 +36,48 @@ type Proposal = {
   id: string;
   personName: string;
   linkName?: string;
+  coParentName?: string;
   link?: { as: Relation };
   status: 'pending' | 'approved' | 'rejected';
   createdAt: string;
   rejectionReason?: string;
 };
+const blankDetails: MemberValues = {
+  name: '',
+  nickname: '',
+  nicknames: [],
+  branchIds: [],
+  gender: 'unknown',
+  dob: '',
+  dod: '',
+  residence: '',
+  email: '',
+  phone: '',
+  socialLinks: [],
+  education: [],
+  occupation: '',
+  expertise: [],
+  interests: [],
+  photo: '',
+  biography: '',
+  deceased: false,
+};
+/** Filled fields the table has no column for. */
+const extraFields = (details: MemberValues) =>
+  [
+    details.nickname || details.nicknames?.length,
+    details.dod,
+    details.residence,
+    details.email,
+    details.phone,
+    details.socialLinks?.length,
+    details.education.length,
+    details.occupation,
+    details.expertise.length,
+    details.interests.length,
+    details.photo,
+    details.biography,
+  ].filter(Boolean).length;
 const relationLabels = {
   child: 'Anak dari',
   parent: 'Orang tua dari',
@@ -66,13 +105,12 @@ export default function MemberProposals({
   const nextKey = useRef(0);
   const blank = (of: Summary | null = null): Row => ({
     key: nextKey.current++,
-    name: '',
+    details: blankDetails,
+    applied: 0,
     as: 'child',
     of,
+    coParent: null,
     type: 'biological',
-    gender: 'unknown',
-    dob: '',
-    deceased: false,
     error: '',
     matches: null,
   });
@@ -84,7 +122,8 @@ export default function MemberProposals({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [reload, setReload] = useState(0);
-  useProgress(rows.some((row) => row.name.trim() || row.dob));
+  const [editing, setEditing] = useState<number | null>(null);
+  useProgress(rows.some((row) => row.details !== blankDetails));
 
   useEffect(() => {
     let stale = false;
@@ -110,15 +149,35 @@ export default function MemberProposals({
     setRows((current) =>
       current.map((row) => (row.key === key ? { ...row, error: '', ...change } : row)),
     );
+  /** A child's other parent is usually the chosen parent's partner; suggest only that. */
+  const choose = (key: number, of: Summary | null) => {
+    update(key, { of });
+    if (!of) return;
+    soleCurrentPartner(of.id)
+      .then((partner) => {
+        if (!partner) return;
+        setRows((current) =>
+          current.map((row) =>
+            row.key === key && row.of?.id === of.id && !row.coParent
+              ? { ...row, coParent: partner }
+              : row,
+          ),
+        );
+      })
+      .catch(() => {});
+  };
+  useEffect(() => {
+    if (relative) choose(rows[0].key, relative);
+  }, []);
 
   async function findMatches(row: Row) {
     const found = await api<{ people: Summary[] }>(
-      `/api/family?kind=search&q=${encodeURIComponent(row.name.trim())}`,
+      `/api/family?kind=search&q=${encodeURIComponent(row.details.name.trim())}`,
     );
-    const year = row.dob.slice(0, 4);
+    const year = row.details.dob.slice(0, 4);
     return found.people.filter(
       (candidate) =>
-        comparableName(candidate.name) === comparableName(row.name) &&
+        comparableName(candidate.name) === comparableName(row.details.name) &&
         (!year || !candidate.dob || candidate.dob.slice(0, 4) === year),
     );
   }
@@ -132,27 +191,9 @@ export default function MemberProposals({
           as: row.as,
           of: row.of!.id,
           type: row.as === 'partner' ? 'biological' : row.type,
+          ...(row.as === 'child' && row.coParent ? { coParent: row.coParent.id } : {}),
         },
-        person: {
-          name: row.name.trim(),
-          nickname: '',
-          nicknames: [],
-          gender: row.gender,
-          dob: row.dob,
-          dod: '',
-          deceased: row.deceased,
-          residence: '',
-          email: '',
-          phone: '',
-          socialLinks: [],
-          occupation: '',
-          biography: '',
-          education: [],
-          expertise: [],
-          interests: [],
-          photo: '',
-          version: 0,
-        },
+        person: { ...row.details, name: row.details.name.trim(), version: 0 },
       }),
     });
 
@@ -160,12 +201,14 @@ export default function MemberProposals({
     event.preventDefault();
     setNotice('');
     setError('');
-    const filled = rows.filter((row) => row.name.trim() || row.of !== (relative || null));
+    const filled = rows.filter(
+      (row) => row.details !== blankDetails || row.of?.id !== relative?.id,
+    );
     if (!filled.length) {
       setError(t('Isi setidaknya satu anggota.'));
       return;
     }
-    const incomplete = filled.filter((row) => !row.name.trim() || !row.of);
+    const incomplete = filled.filter((row) => !row.details.name.trim() || !row.of);
     if (incomplete.length) {
       const keys = new Set(incomplete.map((row) => row.key));
       setRows((current) =>
@@ -220,6 +263,7 @@ export default function MemberProposals({
     }
   }
 
+  const editingRow = rows.find((row) => row.key === editing);
   return (
     <div className="member-proposals">
       <SectionHeader
@@ -252,6 +296,8 @@ export default function MemberProposals({
                     position={t(`Baris ${index + 1}`)}
                     removable={rows.length > 1}
                     update={update}
+                    choose={choose}
+                    edit={() => setEditing(row.key)}
                     remove={() =>
                       setRows((current) => current.filter((other) => other.key !== row.key))
                     }
@@ -294,6 +340,25 @@ export default function MemberProposals({
           </Button>
         </div>
       </form>
+      {editingRow && (
+        <MemberEditor
+          person={null}
+          draft={editingRow.details}
+          onClose={() => setEditing(null)}
+          onDraft={(details) => {
+            const before = editingRow.details;
+            update(editingRow.key, {
+              details,
+              applied: editingRow.applied + 1,
+              matches:
+                before.name === details.name && before.dob === details.dob
+                  ? editingRow.matches
+                  : null,
+            });
+            setEditing(null);
+          }}
+        />
+      )}
       <section className="management-card">
         <h2>{t('Usulan saya')}</h2>
         {loading && !proposals.length && (
@@ -338,10 +403,10 @@ export default function MemberProposals({
                     </td>
                     <td data-label={t('Hubungan')}>
                       {t(
-                        relationOf[proposal.link!.as].replace(
-                          '{0}',
-                          proposal.linkName || t('anggota yang diarsipkan'),
-                        ),
+                        (proposal.coParentName
+                          ? 'Anak dari {0} dan {1}'.replace('{1}', proposal.coParentName)
+                          : relationOf[proposal.link!.as]
+                        ).replace('{0}', proposal.linkName || t('anggota yang diarsipkan')),
                       )}
                     </td>
                     <td data-label={t('Tanggal')} className="nowrap">
@@ -372,26 +437,45 @@ function ProposalRow({
   position,
   removable,
   update,
+  choose,
+  edit,
   remove,
 }: {
   row: Row;
   position: string;
   removable: boolean;
   update: (key: number, change: Partial<Row>) => void;
+  choose: (key: number, of: Summary | null) => void;
+  edit: () => void;
   remove: () => void;
 }) {
   const { t } = usePreferences();
   const label = (text: string) => `${t(text)} · ${position}`;
+  const detail = (change: Partial<MemberValues>) => ({
+    details: { ...row.details, ...change },
+  });
+  const extras = extraFields(row.details);
   return (
     <>
       <tr className="proposal-input-row">
         <td data-label={t('Nama lengkap')}>
           <Input
             aria-label={label('Nama lengkap')}
-            value={row.name}
+            value={row.details.name}
             maxLength={120}
-            onChange={(event) => update(row.key, { name: event.target.value, matches: null })}
+            onChange={(event) =>
+              update(row.key, { ...detail({ name: event.target.value }), matches: null })
+            }
           />
+          <Button
+            type="button"
+            variant="ghost"
+            className="text-button proposal-details"
+            aria-label={label('Lengkapi data')}
+            onClick={edit}
+          >
+            {t(extras ? `Lengkapi data (${extras})` : 'Lengkapi data')}
+          </Button>
         </td>
         <td data-label={t('Hubungan')}>
           <NativeSelect
@@ -407,25 +491,20 @@ function ProposalRow({
           </NativeSelect>
         </td>
         <td data-label={t('Anggota terkait')} className="proposal-relative">
-          {row.of ? (
-            <span className="proposal-chosen">
-              <strong>{row.of.name}</strong>
-              <Button
-                type="button"
-                variant="ghost"
-                className="icon-button"
-                aria-label={label('Ganti anggota terkait')}
-                onClick={() => update(row.key, { of: null })}
-              >
-                <X size={16} />
-              </Button>
-            </span>
-          ) : (
-            <PersonPicker
-              compact
-              placeholder="Cari anggota…"
-              onSelect={(person) => update(row.key, { of: person })}
-            />
+          <PersonChoice
+            person={row.of}
+            label={label('Anggota terkait')}
+            onChange={(of) => choose(row.key, of)}
+          />
+          {row.as === 'child' && (
+            <div className="proposal-co-parent">
+              <span>{t('Orang tua kedua (opsional)')}</span>
+              <PersonChoice
+                person={row.coParent}
+                label={label('Orang tua kedua')}
+                onChange={(coParent) => update(row.key, { coParent })}
+              />
+            </div>
           )}
         </td>
         <td data-label={t('Jenis hubungan')}>
@@ -443,8 +522,10 @@ function ProposalRow({
         <td data-label={t('Jenis kelamin')}>
           <NativeSelect
             aria-label={label('Jenis kelamin')}
-            value={row.gender}
-            onChange={(event) => update(row.key, { gender: event.target.value as Row['gender'] })}
+            value={row.details.gender}
+            onChange={(event) =>
+              update(row.key, detail({ gender: event.target.value as MemberValues['gender'] }))
+            }
           >
             <option value="unknown">{t('Belum dicatat')}</option>
             <option value="male">{t('Laki-laki')}</option>
@@ -452,13 +533,17 @@ function ProposalRow({
           </NativeSelect>
         </td>
         <td data-label={t('Tanggal lahir')} className="proposal-date">
-          <DateField value={row.dob} onChange={(dob) => update(row.key, { dob, matches: null })} />
+          <DateField
+            key={row.applied}
+            value={row.details.dob}
+            onChange={(dob) => update(row.key, { ...detail({ dob }), matches: null })}
+          />
         </td>
         <td data-label={t('Meninggal')}>
           <Checkbox
             aria-label={label('Sudah meninggal dunia')}
-            checked={row.deceased}
-            onCheckedChange={(value) => update(row.key, { deceased: value === true })}
+            checked={row.details.deceased}
+            onCheckedChange={(value) => update(row.key, detail({ deceased: value === true }))}
           />
         </td>
         <td className="row-actions">

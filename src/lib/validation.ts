@@ -110,20 +110,36 @@ export const memberLinkSchema = z.object({
   as: z.enum(['child', 'parent', 'partner']),
   of: z.string().min(1).max(100),
   type: z.enum(['biological', 'adoptive', 'unspecified']).default('biological'),
+  /** The other parent, when adding a child with both parents known. */
+  coParent: z.string().min(1).max(100).optional(),
 });
 export type MemberLink = z.infer<typeof memberLinkSchema>;
-/** Connects a member already in `f.people` to the existing member named by the link. */
+export function assertMemberLink(f: Family, link: MemberLink) {
+  const active = (id: string) => f.people.some((p) => p.id === id && !p.archived);
+  if (!active(link.of)) throw new HttpError(404, 'Anggota tidak ditemukan.');
+  if (link.coParent === undefined) return;
+  if (link.as !== 'child')
+    throw new HttpError(400, 'Orang tua kedua hanya berlaku untuk anak baru.');
+  if (link.coParent === link.of) throw new HttpError(400, 'Pilih dua orang tua yang berbeda.');
+  if (!active(link.coParent)) throw new HttpError(404, 'Anggota tidak ditemukan.');
+}
+/** Connects a member already in `f.people` to the existing members named by the link. */
 export function linkNewMember(f: Family, personId: string, link: MemberLink) {
-  const other = f.people.find((p) => p.id === link.of && !p.archived);
-  if (!other) throw new HttpError(400, 'Anggota tidak ditemukan.');
+  assertMemberLink(f, link);
+  const other = f.people.find((p) => p.id === link.of)!;
+  const coParent = f.people.find((p) => p.id === link.coParent);
   if (link.as === 'partner') {
     f.partners.push({ id: randomUUID(), a: other.id, b: personId, former: false });
   } else {
     const [parent, child] = link.as === 'child' ? [other.id, personId] : [personId, other.id];
     assertParentLink(f, parent, child, link.type);
     f.parents.push({ id: randomUUID(), parent, child, type: link.type });
+    if (coParent) {
+      assertParentLink(f, coParent.id, personId, link.type);
+      f.parents.push({ id: randomUUID(), parent: coParent.id, child: personId, type: link.type });
+    }
   }
-  return other;
+  return coParent ? [other, coParent] : [other];
 }
 export function assertParentLink(f: Family, parent: string, child: string, type: string) {
   if (parent === child)

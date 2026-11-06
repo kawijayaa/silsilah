@@ -1,16 +1,10 @@
 'use client';
-import { Avatar as PhotoAvatar, AvatarImage, AvatarFallback } from './ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import RelativeFinder from './RelativeFinder';
 import RelationMemberPicker from './RelationMemberPicker';
-import { photoSource } from '@/lib/photo-reference';
 import { formatFamilyName, namedRelationshipLabel } from '@/lib/i18n';
 import type { FamilyMeta as Meta } from '@/lib/family-meta';
-import { Card } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Label } from '@/components/ui/label';
 import { confirmAction } from './Confirmation';
@@ -43,8 +37,6 @@ import {
   BookOpen,
   Pencil,
   Archive,
-  RefreshCw,
-  Download,
   Link2,
   Trash2,
   Check,
@@ -54,12 +46,10 @@ import {
   Menu,
   PanelLeftOpen,
   PanelLeftClose,
-  ImagePlus,
   LayoutDashboard,
   UserPlus,
 } from 'lucide-react';
 import type {
-  Education,
   GraphResult,
   Person,
   Relation,
@@ -74,21 +64,16 @@ import { MemberAccount } from './AccountManager';
 import ManagePage from './ManagePage';
 import AuditLog from './AuditLog';
 import type { ManageSection } from '@/lib/manage-sections';
-import { withFreshIdentity } from './Reauth';
-import DateField from './DateField';
-import { beginActivity } from './activity';
 import { confirmDiscard, useProgress } from './progress';
-import { educationLevels, educationYears, sortEducation } from '@/lib/profile-fields';
-import ImageCropper from './ImageCropper';
+import { educationYears, sortEducation } from '@/lib/profile-fields';
 import { canRequestProfileChange } from '@/lib/member-access';
-import { memberAge, formatDisplayDate, formatTimestamp } from '@/lib/dates';
+import { memberAge, formatDisplayDate } from '@/lib/dates';
+import MemberEditor, { type QuickAdd } from './MemberEditor';
 import MemberProposals from './MemberProposals';
 import ProfileRequests from './ProfileRequests';
 import {
   api,
-  downloadJson,
   Avatar,
-  comparableName,
   Field,
   Loading,
   GraphLoading,
@@ -1505,7 +1490,15 @@ export default function FamilyApp({
                           variant="outline"
                           className="button secondary"
                           onClick={() => {
-                            setQuickAdd({ as, of: summary(profile.person) });
+                            const partners = profile.partners.filter((p) => !p.former);
+                            setQuickAdd({
+                              as,
+                              of: summary(profile.person),
+                              coParent:
+                                as === 'child' && partners.length === 1
+                                  ? partners[0].person
+                                  : undefined,
+                            });
                             setEdit(null);
                           }}
                         >
@@ -1633,7 +1626,7 @@ export default function FamilyApp({
         </Modal>
       )}
       {edit !== undefined && (
-        <Editor
+        <MemberEditor
           person={edit}
           quickAdd={edit ? undefined : quickAdd}
           requestMode={role === 'family'}
@@ -1933,625 +1926,6 @@ function Relations({
         </div>
       )}
     </section>
-  );
-}
-type QuickAdd = { as: 'child' | 'parent' | 'partner'; of: Summary };
-const quickAddTitles = {
-  child: 'Tambah anak untuk {0}',
-  parent: 'Tambah orang tua untuk {0}',
-  partner: 'Tambah pasangan untuk {0}',
-} as const;
-function Editor({
-  requestMode = false,
-  person,
-  quickAdd,
-  onClose,
-  onSaved,
-}: {
-  requestMode?: boolean;
-  person: Person | null;
-  quickAdd?: QuickAdd;
-  onClose: () => void;
-  onSaved: (id: string) => void;
-}) {
-  const { t, locale } = usePreferences();
-  const form = useRef<HTMLFormElement>(null);
-  const [linkType, setLinkType] = useState('biological');
-  // Possible existing records for a new member; saving again confirms intent.
-  const [duplicates, setDuplicates] = useState<Summary[] | null>(null);
-  const duplicatesConfirmed = useRef(false);
-
-  const [values, setValues] = useState({
-      name: person?.name || '',
-      nickname: person?.nickname || '',
-      nicknames: person?.nicknames || (person?.nickname ? [person.nickname] : []),
-      gender: person?.gender || 'unknown',
-      dob: person?.dob || '',
-      dod: person?.dod || '',
-      residence: person?.residence || '',
-      email: person?.email || '',
-      phone: person?.phone || '',
-      socialLinks: person?.socialLinks || [],
-      occupation: person?.occupation || '',
-      biography: person?.biography || '',
-      deceased: person?.deceased || false,
-      education: sortEducation(person?.education || []),
-      photo: person?.photo || '',
-    }),
-    [nicknameText, setNicknameText] = useState(
-      (person?.nicknames || (person?.nickname ? [person.nickname] : [])).join(', '),
-    ),
-    [expertise, setExpertise] = useState(person?.expertise.join(', ') || ''),
-    [interests, setInterests] = useState(person?.interests.join(', ') || ''),
-    [busy, setBusy] = useState(false),
-    [photoBusy, setPhotoBusy] = useState(false),
-    [cropImage, setCropImage] = useState<HTMLCanvasElement | null>(null),
-    [error, setError] = useState(''),
-    [dirty, setDirty] = useState(false);
-  useProgress(dirty || !!cropImage);
-  const set = (key: string, value: unknown) => {
-    setDirty(true);
-    if (key === 'name' || key === 'dob') {
-      duplicatesConfirmed.current = false;
-      setDuplicates(null);
-    }
-    setValues((v) => ({ ...v, [key]: value }));
-  };
-  async function photo(file?: File) {
-    if (!file) return;
-    if (cropImage && !(await confirmDiscard())) return;
-    if (
-      !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
-      file.size > 10 * 1024 * 1024
-    ) {
-      setError(t('Gunakan foto JPG, PNG, atau WebP hingga 10 MB.'));
-      return;
-    }
-    setPhotoBusy(true);
-    const finish = beginActivity();
-    setError('');
-    try {
-      const image = await createImageBitmap(file);
-      if (image.width * image.height > 20000000) {
-        image.close();
-        throw new Error('Image exceeds the pixel limit');
-      }
-      const scale = Math.min(1, 2048 / Math.max(image.width, image.height)),
-        canvas = document.createElement('canvas');
-      canvas.width = Math.round(image.width * scale);
-      canvas.height = Math.round(image.height * scale);
-      canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
-      setCropImage(canvas);
-      image.close();
-    } catch {
-      setError(t('Foto tidak dapat dibaca. Coba gambar lain.'));
-    }
-    setPhotoBusy(false);
-    finish();
-  }
-  async function cropExistingPhoto() {
-    if (!values.photo || photoBusy || busy || cropImage) return;
-    setPhotoBusy(true);
-    setError('');
-    const finish = beginActivity();
-    try {
-      const response = await fetch(photoSource(values.photo));
-      if (!response.ok) throw new Error('Photo unavailable');
-      const blob = await response.blob();
-      await photo(new File([blob], 'profile-photo', { type: blob.type }));
-    } catch {
-      setError(t('Foto tidak tersedia. Coba lagi.'));
-    } finally {
-      setPhotoBusy(false);
-      finish();
-    }
-  }
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      if (!person && !requestMode && !duplicatesConfirmed.current && values.name.trim()) {
-        const year = values.dob.slice(0, 4);
-        const found = await api<{ people: Summary[] }>(
-          `/api/family?kind=search&q=${encodeURIComponent(values.name.trim())}`,
-        );
-        const matches = found.people.filter(
-          (candidate) =>
-            comparableName(candidate.name) === comparableName(values.name) &&
-            (!year || !candidate.dob || candidate.dob.slice(0, 4) === year),
-        );
-        if (matches.length) {
-          setDuplicates(matches);
-          setBusy(false);
-          return;
-        }
-      }
-      const tags = (s: string) => [
-        ...new Set(
-          s
-            .split(',')
-            .map((x) => x.trim())
-            .filter(Boolean),
-        ),
-      ];
-      const send = () =>
-        api<{ id: string }>(requestMode ? '/api/profile-requests' : '/api/people', {
-          method: 'POST',
-          body: JSON.stringify({
-            action: requestMode ? 'submit' : 'save',
-            id: person?.id,
-            ...(quickAdd && !person
-              ? { link: { as: quickAdd.as, of: quickAdd.of.id, type: linkType } }
-              : {}),
-            person: {
-              ...values,
-              nicknames: [...new Set([...tags(nicknameText), values.nickname].filter(Boolean))],
-              expertise: tags(expertise),
-              interests: tags(interests),
-              version: person?.version || 0,
-            },
-          }),
-        });
-      // Profile-change requests need a recent identity check on long-lived devices.
-      const r = await (requestMode ? withFreshIdentity(send) : send());
-      setDirty(false);
-      onSaved(r.id);
-    } catch (e) {
-      setError((requestMode ? t('Permintaan gagal dikirim.') + ' ' : '') + (e as Error).message);
-      setBusy(false);
-    }
-  }
-  const education = (index: number, key: keyof Education, value: string) =>
-    set(
-      'education',
-      values.education.map((e, i) => (i === index ? { ...e, [key]: value } : e)),
-    );
-  return (
-    <Modal
-      title={
-        person
-          ? t(requestMode ? 'Ajukan perubahan profil' : 'Edit profil anggota')
-          : quickAdd
-            ? t(quickAddTitles[quickAdd.as].replace('{0}', quickAdd.of.name))
-            : t('Tambah anggota keluarga')
-      }
-      onClose={onClose}
-      wide
-      busy={busy || photoBusy}
-    >
-      <form ref={form} className="editor-form" onChange={() => setDirty(true)} onSubmit={save}>
-        {quickAdd && !person && quickAdd.as !== 'partner' && (
-          <Field label={t('Jenis hubungan orang tua / anak')}>
-            <NativeSelect
-              aria-label={t('Jenis hubungan orang tua / anak')}
-              value={linkType}
-              onChange={(e) => setLinkType(e.target.value)}
-            >
-              <option value="biological">{t('Biologis')}</option>
-              <option value="adoptive">{t('Adopsi')}</option>
-              <option value="unspecified">{t('Belum dicatat')}</option>
-            </NativeSelect>
-          </Field>
-        )}
-        {cropImage && (
-          <ImageCropper
-            image={cropImage}
-            onDismiss={() => setCropImage(null)}
-            onCancel={async () => {
-              if (await confirmDiscard()) setCropImage(null);
-            }}
-            onApply={(photo) => {
-              set('photo', photo);
-              setCropImage(null);
-            }}
-          />
-        )}
-        <div className="photo-editor">
-          <PhotoAvatar asChild>
-            <div>
-              {values.photo && (
-                <AvatarImage
-                  alt={t('Pratinjau foto anggota')}
-                  src={photoSource(values.photo)}
-                  onLoadingStatusChange={(status) => {
-                    if (status === 'error') setError(t('Foto tidak tersedia. Coba lagi.'));
-                  }}
-                />
-              )}
-              <AvatarFallback>
-                <ImagePlus size={31} />
-              </AvatarFallback>
-            </div>
-          </PhotoAvatar>
-          <Label className="button secondary">
-            {photoBusy ? t('Menyiapkan foto…') : t('Pilih foto')}
-            <Input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              disabled={photoBusy}
-              onChange={(e) => {
-                photo(e.target.files?.[0]);
-                e.target.value = '';
-              }}
-            />
-          </Label>
-          {values.photo && (
-            <Button
-              variant="outline"
-              type="button"
-              disabled={busy || photoBusy || !!cropImage}
-              onClick={cropExistingPhoto}
-            >
-              {photoBusy ? t('Menyiapkan foto…') : t('Potong foto')}
-            </Button>
-          )}
-          {values.photo && (
-            <Button
-              variant="ghost"
-              type="button"
-              className="text-button danger"
-              disabled={busy || photoBusy || !!cropImage}
-              onClick={async () => {
-                if (await confirmAction(t('Hapus foto ini?'))) set('photo', '');
-              }}
-            >
-              {t('Hapus foto')}
-            </Button>
-          )}
-          <small>{t('Pilih foto, lalu sesuaikan potongannya.')}</small>
-        </div>
-        <div className="form-grid">
-          <Field label={t('Nama lengkap *')}>
-            <Input
-              required
-              maxLength={120}
-              value={values.name}
-              onChange={(e) => set('name', e.target.value)}
-              autoFocus
-            />
-          </Field>
-          <Field label={t('Nama panggilan lainnya (pisahkan dengan koma)')}>
-            <Input
-              maxLength={1600}
-              value={nicknameText}
-              onChange={(e) => {
-                setDirty(true);
-                setNicknameText(e.target.value);
-              }}
-              placeholder={t('Pisahkan dengan koma')}
-            />
-          </Field>
-          <Field label={t('Nama panggilan pilihan')}>
-            <NativeSelect
-              aria-label={t('Nama panggilan pilihan')}
-              value={values.nickname}
-              onChange={(e) => set('nickname', e.target.value)}
-            >
-              <option value="">{t('Tanpa nama panggilan pilihan')}</option>
-              {[
-                ...new Set(
-                  [
-                    ...nicknameText
-                      .split(',')
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                    values.nickname,
-                  ].filter(Boolean),
-                ),
-              ].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-
-          <DateField value={values.dob} onChange={(value) => set('dob', value)} />
-          <Field label={t('Jenis kelamin (untuk istilah hubungan)')}>
-            <NativeSelect value={values.gender} onChange={(e) => set('gender', e.target.value)}>
-              <option value="unknown">{t('Belum dicatat')}</option>
-              <option value="male">{t('Laki-laki')}</option>
-              <option value="female">{t('Perempuan')}</option>
-            </NativeSelect>
-          </Field>
-          <Field label={values.deceased ? t('Domisili terakhir') : t('Domisili saat ini')}>
-            <Input
-              placeholder={t('Kota, provinsi, negara')}
-              maxLength={300}
-              value={values.residence}
-              onChange={(e) => set('residence', e.target.value)}
-            />
-          </Field>
-          <Field label={t('Pekerjaan')}>
-            <Input
-              maxLength={300}
-              value={values.occupation}
-              onChange={(e) => set('occupation', e.target.value)}
-            />
-          </Field>
-        </div>
-        <Label className="checkbox">
-          <Checkbox
-            checked={values.deceased}
-            onCheckedChange={(value) => {
-              set('deceased', value === true);
-              if (value !== true) set('dod', '');
-            }}
-          />{' '}
-          {t('Sudah meninggal dunia')}
-        </Label>
-        {values.deceased && (
-          <DateField
-            label={t('Tanggal meninggal')}
-            value={values.dod}
-            onChange={(value) => set('dod', value)}
-          />
-        )}
-        <div className="editor-section">
-          <h3>
-            <GraduationCap size={20} />
-            {t('Riwayat pendidikan')}
-          </h3>
-          {values.education.map((e, i) => (
-            <div className="education-row" key={i}>
-              <Field label={t(`Institusi ${i + 1}`)}>
-                <Input
-                  value={e.institution}
-                  maxLength={300}
-                  onChange={(event) => education(i, 'institution', event.target.value)}
-                />
-              </Field>
-              <Field label={t('Jenjang / jurusan')}>
-                <Input
-                  value={e.qualification}
-                  maxLength={300}
-                  onChange={(event) => education(i, 'qualification', event.target.value)}
-                />
-              </Field>
-              <Field label={t('Jenjang pendidikan')}>
-                <NativeSelect
-                  aria-label={t('Jenjang pendidikan')}
-                  required
-                  value={e.level || ''}
-                  onChange={(event) => education(i, 'level', event.target.value)}
-                >
-                  <option value="">{t('Pilih jenjang')}</option>
-                  {educationLevels.map((level) => (
-                    <option key={level} value={level}>
-                      {t(level)}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <Field label={t('Tahun mulai')}>
-                <Input
-                  type="number"
-                  min="1"
-                  max="9999"
-                  required
-                  value={e.startYear || ''}
-                  onChange={(event) => education(i, 'startYear', event.target.value)}
-                />
-              </Field>
-              <Field label={t('Tahun akhir')}>
-                <Input
-                  type="number"
-                  min={e.startYear || 1}
-                  max="9999"
-                  required
-                  value={e.endYear || ''}
-                  onChange={(event) => education(i, 'endYear', event.target.value)}
-                />
-              </Field>
-              <Button
-                variant="ghost"
-                type="button"
-                className="icon-button danger"
-                aria-label={t(`Hapus pendidikan ${i + 1}`)}
-                onClick={async () =>
-                  (await confirmAction(t('Hapus riwayat pendidikan ini?'))) &&
-                  set(
-                    'education',
-                    values.education.filter((_, j) => j !== i),
-                  )
-                }
-              >
-                <Trash2 size={18} />
-              </Button>
-            </div>
-          ))}
-          <Button
-            variant="outline"
-            type="button"
-            className="button secondary"
-            disabled={values.education.length >= 15}
-            onClick={() =>
-              set('education', [
-                ...values.education,
-                {
-                  institution: '',
-                  qualification: '',
-                  years: '',
-                  level: '',
-                  startYear: '',
-                  endYear: '',
-                },
-              ])
-            }
-          >
-            <Plus size={16} />
-            {t('Tambah pendidikan')}
-          </Button>
-        </div>
-        <div className="form-grid">
-          <Field label={t('Keahlian (pisahkan dengan koma)')}>
-            <Input
-              value={expertise}
-              onChange={(e) => {
-                setDirty(true);
-                setExpertise(e.target.value);
-              }}
-              placeholder={t('Mengajar, arsitektur, memasak')}
-            />
-          </Field>
-          <Field label={t('Minat (pisahkan dengan koma)')}>
-            <Input
-              value={interests}
-              onChange={(e) => {
-                setDirty(true);
-                setInterests(e.target.value);
-              }}
-              placeholder={t('Musik, membaca, berkebun')}
-            />
-          </Field>
-        </div>
-        <div className="form-grid">
-          <Field label={t('Email')}>
-            <Input
-              type="email"
-              maxLength={254}
-              value={values.email}
-              onChange={(e) => set('email', e.target.value)}
-            />
-          </Field>
-          <Field label={t('Telepon / WhatsApp')}>
-            <Input
-              type="tel"
-              placeholder="+62…"
-              maxLength={40}
-              value={values.phone}
-              onChange={(e) => set('phone', e.target.value)}
-            />
-          </Field>
-        </div>
-        <section className="editor-section">
-          <h3>{t('Media sosial')}</h3>
-          {values.socialLinks.map((social, i) => (
-            <div className="social-row" key={i}>
-              <Field label={t('Platform')}>
-                <Input
-                  value={social.label}
-                  maxLength={60}
-                  required
-                  onChange={(e) =>
-                    set(
-                      'socialLinks',
-                      values.socialLinks.map((s, j) =>
-                        j === i ? { ...s, label: e.target.value } : s,
-                      ),
-                    )
-                  }
-                />
-              </Field>
-              <Field label={t('Tautan')}>
-                <Input
-                  type="url"
-                  required
-                  placeholder="https://"
-                  maxLength={500}
-                  value={social.url}
-                  onChange={(e) =>
-                    set(
-                      'socialLinks',
-                      values.socialLinks.map((s, j) =>
-                        j === i ? { ...s, url: e.target.value } : s,
-                      ),
-                    )
-                  }
-                />
-              </Field>
-              <Button
-                variant="ghost"
-                type="button"
-                className="icon-button danger"
-                aria-label={t('Hapus tautan')}
-                onClick={async () => {
-                  if (await confirmAction(t('Hapus tautan ini?')))
-                    set(
-                      'socialLinks',
-                      values.socialLinks.filter((_, j) => j !== i),
-                    );
-                }}
-              >
-                <Trash2 size={18} />
-              </Button>
-            </div>
-          ))}
-          <Button
-            variant="outline"
-            type="button"
-            className="button secondary"
-            disabled={values.socialLinks.length >= 10}
-            onClick={() => set('socialLinks', [...values.socialLinks, { label: '', url: '' }])}
-          >
-            {t('Tambah media sosial')}
-          </Button>
-        </section>
-        <Field label={t('Cerita singkat')}>
-          <Textarea
-            rows={3}
-            maxLength={3000}
-            value={values.biography}
-            onChange={(e) => set('biography', e.target.value)}
-          />
-        </Field>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        {duplicates && (
-          <div className="duplicate-warning" role="alert">
-            <strong>{t('Mungkin sudah tercatat:')}</strong>
-            <ul>
-              {duplicates.map((candidate) => (
-                <li key={candidate.id}>
-                  {candidate.name}
-                  {candidate.dob ? ` (${candidate.dob.slice(0, 4)})` : ''}
-                  {candidate.residence ? ` · ${candidate.residence}` : ''}
-                </li>
-              ))}
-            </ul>
-            <Button
-              type="button"
-              variant="outline"
-              className="button secondary"
-              disabled={busy}
-              onClick={() => {
-                duplicatesConfirmed.current = true;
-                setDuplicates(null);
-                form.current?.requestSubmit();
-              }}
-            >
-              {t('Tetap simpan')}
-            </Button>
-          </div>
-        )}
-        <div className="form-actions">
-          <Button
-            variant="outline"
-            type="button"
-            className="button secondary"
-            onClick={async () => {
-              if (await confirmDiscard()) onClose();
-            }}
-          >
-            {t('Batal')}
-          </Button>
-          <Button
-            variant="default"
-            type="submit"
-            className="button primary"
-            aria-busy={busy || photoBusy}
-            disabled={busy || photoBusy || !!cropImage}
-          >
-            {busy ? t('Menyimpan…') : requestMode ? t('Kirim permintaan') : t('Simpan profil')}
-            <Check size={18} />
-          </Button>
-        </div>
-      </form>
-    </Modal>
   );
 }
 function LinkEditor({

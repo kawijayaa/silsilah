@@ -167,3 +167,54 @@ for (const theme of ['light', 'dark', 'system'] as const) {
     });
   });
 }
+
+test('text beneath a deceased member stands out and stays readable in both themes', async ({
+  page,
+  context,
+}) => {
+  const origin = 'http://127.0.0.1:3100';
+  await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
+  await page.request.post('/api/auth', {
+    headers: { Origin: origin },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  const graph = await (await page.request.get('/api/family?mode=all')).json();
+  const deceased = graph.people.find((person: { deceased: boolean }) => person.deceased);
+  const living = graph.people.find((person: { deceased: boolean }) => !person.deceased);
+  const measure = (selector: string) =>
+    page.evaluate((target) => {
+      const luminance = (color: string) => {
+        const [r, g, b] = color
+          .match(/[\d.]+/g)!
+          .slice(0, 3)
+          .map((v) => {
+            const n = Number(v) / 255;
+            return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+          });
+        return r * 0.2126 + g * 0.7152 + b * 0.0722;
+      };
+      const text = (node: Element) =>
+        getComputedStyle(node.querySelector('.member-bottom > span')!).color;
+      const card = document.querySelector(target)!;
+      const other = document.querySelector('.member-card:not(.deceased):not(.reference)');
+      const foreground = luminance(text(card)),
+        background = luminance(getComputedStyle(card).backgroundColor);
+      return {
+        contrast:
+          (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05),
+        differs: !other || text(card) !== text(other),
+      };
+    }, selector);
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const reference of [living.id, deceased.id]) {
+      await page.goto(`/?ref=${reference}&target=${deceased.id}`);
+      const selector =
+        reference === deceased.id ? '.member-card.deceased.reference' : '.member-card.deceased';
+      await expect(page.locator(selector).first()).toBeVisible();
+      const result = await measure(selector);
+      expect(result.differs).toBe(true);
+      expect(result.contrast, `${scheme} ${reference}`).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+});
