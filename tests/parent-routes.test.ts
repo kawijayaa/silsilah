@@ -6,6 +6,7 @@ import {
   lateralLanes,
   routedLanes,
   routingConnections,
+  arrivalLaneOrder,
 } from '../src/lib/graph-lanes';
 import { demoFamily } from '../src/lib/demo-family';
 import { summary } from '../src/lib/types';
@@ -363,4 +364,29 @@ test("a stem steps aside rather than running along another family's line", () =>
   const { detourX } = parentRoutes({ parents }, positions).get('pair-a')!;
   expect(detourX).not.toBe(332);
   expect(Math.abs(detourX! - 332)).toBeLessThanOrEqual(96);
+});
+
+test('overlapping family buses stack so fewer lines cross another family', () => {
+  // A wide family whose children straddle a neighbouring family's only child:
+  // the neighbour's stem starts inside the wide bus, its child lies within it.
+  const bus = (id: string, sources: number[], targets: number[]) => ({
+    id,
+    left: Math.min(...sources, ...targets),
+    right: Math.max(...sources, ...targets),
+    sources: new Set(sources),
+    targets: new Set(targets),
+  });
+  const buses = [
+    bus('left', [102], [485, 580, 675]),
+    bus('wide', [655], [790, 1029, 1525]),
+    bus('inner', [845], [1220]),
+  ];
+  const [left, wide, inner] = arrivalLaneOrder(buses);
+  // The left family's drops stay clear of the wide bus by running below it.
+  expect(left).toBeLessThan(wide);
+  // Above the wide bus, the inner family's line crosses it once (its drop);
+  // below, its stem and the wide family's middle drop would both cross.
+  expect(inner).toBeGreaterThan(wide);
+  // Families that do not overlap still share lanes.
+  expect(arrivalLaneOrder([bus('a', [0], [100]), bus('b', [300], [400])])).toEqual([0, 0]);
 });

@@ -689,9 +689,10 @@ export function layoutFullTree(
     place(blocks, y);
   }
   // Plan lanes on the drawn coordinates: shifting afterwards rounds x values,
-  // and routing compares them exactly.
+  // and routing compares them exactly. Snap away the floating-point noise that
+  // record order leaves, so routing ties resolve the same way for any order.
   const origin = reference ? (positions.get(reference)?.x ?? 0) : 0;
-  for (const point of positions.values()) point.x -= origin;
+  for (const point of positions.values()) point.x = Math.round((point.x - origin) * 1000) / 1000;
   // Reserve readable lanes instead of squeezing every relationship into a fixed gap.
   // Lanes are planned on the final geometry, which can need more lanes than the
   // provisional evenly spaced rows did; widen any short gap until it all fits.

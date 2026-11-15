@@ -162,6 +162,90 @@ const midpoint = (group: DescentGroup) => {
   return (Math.min(...xs) + Math.max(...xs)) / 2;
 };
 
+type Bus = { id: string; left: number; right: number; sources: Set<number>; targets: Set<number> };
+const BUS_CLEARANCE = 8;
+const overlaps = (a: Bus, b: Bus) =>
+  a.left <= b.right + BUS_CLEARANCE && b.left <= a.right + BUS_CLEARANCE;
+/** Crossings when `upper` runs above `lower`: the upper bus's drops to its
+ * children pass the lower bus, and the lower bus's stem passes the upper one. */
+const crossings = (upper: Bus, lower: Bus) => {
+  const within = (x: number, bus: Bus) =>
+    x >= bus.left - BUS_CLEARANCE && x <= bus.right + BUS_CLEARANCE;
+  let count = 0;
+  for (const x of upper.targets) if (within(x, lower)) count++;
+  for (const x of lower.sources) if (within(x, upper)) count++;
+  return count;
+};
+/** Larger clusters keep plain first-fit packing; ordering them is quadratic. */
+const MAX_ORDERED_CLUSTER = 48;
+/** Arrival lanes for one row; lane 0 sits nearest the children. Overlapping
+ * buses are stacked so that fewer lines cross another family's bus, and
+ * buses that do not overlap share a lane. */
+export function arrivalLaneOrder(buses: Bus[]) {
+  const order = buses
+    .map((bus, index) => ({ bus, index }))
+    .sort((a, b) => a.bus.left - b.bus.left || a.bus.id.localeCompare(b.bus.id));
+  const lanes = new Array<number>(buses.length).fill(0);
+  // Overlapping buses form clusters; only buses within a cluster interact.
+  const clusters: (typeof order)[] = [];
+  let reach = -Infinity;
+  for (const entry of order) {
+    if (!clusters.length || entry.bus.left > reach + BUS_CLEARANCE) clusters.push([]);
+    clusters.at(-1)!.push(entry);
+    reach = Math.max(reach, entry.bus.right);
+  }
+  for (const cluster of clusters) {
+    if (cluster.length > MAX_ORDERED_CLUSTER) {
+      const ends: number[] = [];
+      for (const { bus, index } of cluster) {
+        let lane = ends.findIndex((end) => end + BUS_CLEARANCE < bus.left);
+        if (lane < 0) lane = ends.length;
+        ends[lane] = bus.right;
+        lanes[index] = lane;
+      }
+      continue;
+    }
+    // above[i][j]: bus i belongs above bus j, since that crosses fewer lines.
+    const above = cluster.map(({ bus }) =>
+      cluster.map(
+        ({ bus: other }) =>
+          bus !== other && overlaps(bus, other) && crossings(bus, other) < crossings(other, bus),
+      ),
+    );
+    const placed: number[] = [];
+    const remaining = new Set(cluster.map((_, i) => i));
+    while (remaining.size) {
+      // Place the bus that the fewest remaining buses must sit below next;
+      // left-to-right order breaks ties, as in plain first-fit packing.
+      let next = -1,
+        waits = Infinity;
+      for (const i of remaining) {
+        let count = 0;
+        for (const j of remaining) if (above[i][j]) count++;
+        if (count < waits) {
+          next = i;
+          waits = count;
+        }
+      }
+      remaining.delete(next);
+      const bus = cluster[next].bus;
+      const taken = new Set<number>();
+      let lowest = 0;
+      for (const j of placed) {
+        if (!overlaps(bus, cluster[j].bus)) continue;
+        const lane = lanes[cluster[j].index];
+        taken.add(lane);
+        if (above[next][j]) lowest = Math.max(lowest, lane + 1);
+      }
+      let lane = lowest;
+      while (taken.has(lane)) lane++;
+      lanes[cluster[next].index] = lane;
+      placed.push(next);
+    }
+  }
+  return lanes;
+}
+
 /** One arrival bus per recorded parent set; unrelated buses never share a lane. */
 export function connectionLanes(
   graph: Pick<GraphResult, 'parents'> & Partial<Pick<GraphResult, 'partners'>>,
@@ -179,7 +263,18 @@ export function connectionLanes(
   }
   const { groups, groupOf } = descentGroups(graph, positions, cardWidth);
   const spansRows = (top: number, bottom: number) => rowIndex.get(bottom)! > rowIndex.get(top)! + 1;
-  const families = new Map<string, { edges: string[]; left: number; right: number; row: number }>();
+  const families = new Map<
+    string,
+    {
+      edges: string[];
+      left: number;
+      right: number;
+      row: number;
+      /** Where lines come down onto the bus, and where they leave it for children. */
+      sources: Set<number>;
+      targets: Set<number>;
+    }
+  >();
   const familyIds = new Map<string, string>();
   const departures = new Map<number, Set<string>>();
   for (const edge of graph.parents) {
@@ -196,6 +291,8 @@ export function connectionLanes(
       left: Infinity,
       right: -Infinity,
       row: target.y,
+      sources: new Set<number>(),
+      targets: new Set<number>(),
     };
     family.edges.push(edge.id);
     // The bus starts where the line reaches it: the shared stem or detour column
@@ -204,6 +301,8 @@ export function connectionLanes(
     const from = detour ?? (couple ? midpoint(group!) : source.x + cardWidth / 2);
     family.left = Math.min(family.left, from, target.x + cardWidth / 2);
     family.right = Math.max(family.right, from, target.x + cardWidth / 2);
+    family.sources.add(from);
+    family.targets.add(target.x + cardWidth / 2);
     families.set(id, family);
     if (
       !couple &&
@@ -226,15 +325,11 @@ export function connectionLanes(
     byRow.set(entry[1].row, row);
   }
   for (const [y, row] of byRow) {
-    row.sort((a, b) => a[1].left - b[1].left || a[0].localeCompare(b[0]));
-    const ends: number[] = [];
-    for (const [, family] of row) {
-      let lane = ends.findIndex((end) => end + 8 < family.left);
-      if (lane < 0) lane = ends.length;
-      ends[lane] = family.right;
-      for (const id of family.edges) result.set(id, { lane });
-    }
-    arrivalCounts.set(y, ends.length);
+    const lanes = arrivalLaneOrder(row.map(([id, family]) => ({ id, ...family })));
+    row.forEach(([, family], index) => {
+      for (const id of family.edges) result.set(id, { lane: lanes[index] });
+    });
+    arrivalCounts.set(y, Math.max(0, ...lanes.map((lane) => lane + 1)));
   }
   // Couples whose joining segments do not overlap can share a lane, which keeps
   // rows from growing with every couple. They sit below the long departures.
