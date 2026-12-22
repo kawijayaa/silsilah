@@ -8,7 +8,8 @@ export async function storedPhotoResponse(photo: string, thumbnail: boolean, req
   const headers = {
     'Content-Type': 'image/webp',
     // Never use a shared CDN cache. A different login cookie must miss browser cache.
-    'Cache-Control': 'private, max-age=60, must-revalidate',
+    // An address always means the same picture, so a day only delays revoked access.
+    'Cache-Control': 'private, max-age=86400, must-revalidate',
     Vary: 'Cookie',
     ETag: etag,
     'X-Content-Type-Options': 'nosniff',

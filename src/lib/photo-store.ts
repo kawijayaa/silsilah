@@ -5,6 +5,7 @@ import { HttpError } from './http';
 import { isStoredPhoto, photoPath } from './photo-reference';
 import type { Family, Person, Session } from './types';
 import { PhotoCache } from './photo-cache';
+import { readSharedPhoto, saveSharedPhoto } from './shared-photo-cache';
 import { isRequestOwner } from './profile-requests';
 import { hosted } from './storage';
 import { timed } from './request-data';
@@ -48,9 +49,10 @@ async function download(bucket: Bucket, path: string) {
   const { data, error } = await bucket.download(path);
   return error || !data ? null : Buffer.from(await data.arrayBuffer());
 }
+const matchesDigest = (content: Buffer, path: string) =>
+  digest(content) === path.slice('profiles/'.length, -'.webp'.length);
 function assertDigest(content: Buffer, path: string) {
-  if (digest(content) !== path.slice('profiles/'.length, -'.webp'.length))
-    throw new HttpError(503, 'Verifikasi foto gagal.');
+  if (!matchesDigest(content, path)) throw new HttpError(503, 'Verifikasi foto gagal.');
 }
 export async function optimizePhoto(photo: string): Promise<Buffer> {
   const match = photo.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
@@ -141,10 +143,13 @@ export async function readStoredPhoto(reference: string, thumbnail = false) {
   if (!cache) images.set(client, (cache = new PhotoCache()));
   const path = photoPath(reference, thumbnail);
   return cache.read(path, async () => {
+    const shared = await timed('photo_cache', () => readSharedPhoto(path));
+    if (shared && (thumbnail || matchesDigest(shared, path))) return shared;
     const bucket = await privateBucket();
     const content = await timed('storage_download', () => download(bucket, path));
     if (!content) throw new HttpError(503, 'Foto tidak tersedia. Coba lagi.');
     if (!thumbnail) assertDigest(content, path);
+    saveSharedPhoto(path, content);
     return content;
   });
 }

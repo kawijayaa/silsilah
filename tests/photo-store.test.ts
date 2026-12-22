@@ -15,11 +15,32 @@ import { submitProfileRequest } from '../src/lib/profile-requests';
 import { prepareImport, optimizeImportPhotos } from '../src/lib/import-family';
 import type { Session } from '../src/lib/types';
 
+const shared = vi.hoisted(() => ({
+  entries: new Map<string, unknown>(),
+  get: undefined as undefined | (() => Promise<unknown>),
+  fail: false,
+}));
+vi.mock('@vercel/functions', () => ({
+  waitUntil: () => {},
+  getCache: () => ({
+    get: async (key: string) => {
+      if (shared.fail) throw new Error('paused');
+      return shared.get ? shared.get() : (shared.entries.get(key) ?? null);
+    },
+    set: async (key: string, value: unknown) => {
+      if (shared.fail) throw new Error('paused');
+      shared.entries.set(key, value);
+    },
+  }),
+}));
 const database = vi.hoisted(() => ({ client: undefined as unknown }));
 vi.mock('../src/lib/supabase', () => ({ databaseClient: () => database.client }));
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
+  shared.entries.clear();
+  shared.get = undefined;
+  shared.fail = false;
 });
 function setup() {
   vi.stubEnv('SUPABASE_URL', 'https://storage.invalid');
@@ -206,7 +227,7 @@ test('serves stable private cached photos and revalidates without another Storag
   expect(state.downloads).toBe(before + 1);
   const response = await storedPhotoResponse(ref, true, new Headers());
   expect(response.status).toBe(200);
-  expect(response.headers.get('cache-control')).toBe('private, max-age=60, must-revalidate');
+  expect(response.headers.get('cache-control')).toBe('private, max-age=86400, must-revalidate');
   expect(response.headers.get('vary')).toBe('Cookie');
   expect(Buffer.from(await response.arrayBuffer()).equals(a)).toBe(true);
   const etag = response.headers.get('etag')!;
@@ -220,4 +241,49 @@ test('serves stable private cached photos and revalidates without another Storag
   const profile = await storedPhotoResponse(ref, false, new Headers({ 'if-none-match': etag }));
   expect(profile.status).toBe(200);
   expect(profile.headers.get('etag')).not.toBe(etag);
+});
+
+/** A new client is what a freshly started server has: nothing in its own memory. */
+const restart = () => {
+  database.client = { ...(database.client as object) };
+};
+test('a restarted server on Vercel reuses photos another one downloaded', async () => {
+  const { state } = setup();
+  vi.stubEnv('VERCEL', '1');
+  const ref = await preparePhoto(await image());
+  for (const thumbnail of [false, true]) {
+    const first = await readStoredPhoto(ref, thumbnail);
+    const downloads = state.downloads;
+    restart();
+    expect((await readStoredPhoto(ref, thumbnail)).equals(first)).toBe(true);
+    expect(state.downloads).toBe(downloads);
+  }
+});
+test('photos still load when the shared cache is wrong, broken or slow', async () => {
+  const { state, objects } = setup();
+  vi.stubEnv('VERCEL', '1');
+  const ref = await preparePhoto(await image());
+  const path = photoPath(ref);
+  const expected = objects.get(path)!;
+  shared.entries.set(path, Buffer.from('something else').toString('base64'));
+  expect((await readStoredPhoto(ref)).equals(expected)).toBe(true);
+  shared.fail = true;
+  restart();
+  expect((await readStoredPhoto(ref)).equals(expected)).toBe(true);
+  shared.fail = false;
+  shared.get = () => new Promise(() => {});
+  restart();
+  expect((await readStoredPhoto(ref)).equals(expected)).toBe(true);
+  expect(state.downloads).toBe(3);
+});
+test('a corrupt download is never shared, and nothing is shared outside Vercel', async () => {
+  const { state } = setup();
+  vi.stubEnv('VERCEL', '1');
+  const ref = await preparePhoto(await image());
+  state.corrupt = true;
+  await expect(readStoredPhoto(ref)).rejects.toThrow('Verifikasi foto gagal');
+  state.corrupt = false;
+  vi.stubEnv('VERCEL', '');
+  await readStoredPhoto(ref);
+  expect(shared.entries.size).toBe(0);
 });
