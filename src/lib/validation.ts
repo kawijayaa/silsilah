@@ -4,6 +4,7 @@ import type { Family } from './types';
 import { HttpError } from './http';
 import { todayInJakarta } from './dates';
 import { normalizeEducation, sortEducation } from './profile-fields';
+import { tidyName } from './person-names';
 const text = (n = 300) => z.string().trim().max(n);
 const year = z
   .string()
@@ -24,9 +25,9 @@ const educationSchema = z
     path: ['endYear'],
   });
 export const personSchema = z.object({
-  name: text(120).min(1),
-  nickname: text(80),
-  nicknames: z.array(text(80).min(1)).max(20).default([]),
+  name: text(120).min(1).transform(tidyName),
+  nickname: text(80).transform(tidyName),
+  nicknames: z.array(text(80).min(1).transform(tidyName)).max(20).default([]),
   /** Always derived from the family tree, so incoming values are ignored. */
   branchIds: z
     .unknown()

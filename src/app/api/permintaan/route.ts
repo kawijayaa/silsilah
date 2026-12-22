@@ -7,6 +7,7 @@ import { authorized, body, errorResponse, HttpError, json, originCheck } from '@
 import { readFamily, mutateFamily } from '@/lib/store';
 import { addAudit } from '@/lib/audit';
 import { isFresh, requireFresh, sessionValid } from '@/lib/auth';
+import { keepUntouchedNames } from '@/lib/person-names';
 import { memberLinkSchema, personSchema, validateLifeDates } from '@/lib/validation';
 import {
   autoApproveRequest,
@@ -157,6 +158,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
       const request =
         action === 'approve' ? family.profileRequests?.find((r) => r.id === id) : undefined;
       const current = family.people.find((p) => p.id === (request?.personId || id) && !p.archived);
+      if (action === 'submit' && current) keepUntouchedNames(input, b.person, current);
       input.photo = await preparePhoto(input.photo, {
         allowedReference:
           request && input.photo === request.changes.photo ? input.photo : current?.photo,

@@ -14,7 +14,7 @@ import { HttpError } from './http';
 const id = z.string().trim().min(1).max(100);
 const importPerson = personSchema.extend({
   id,
-  nickname: z.string().trim().max(80).default(''),
+  nickname: personSchema.shape.nickname.default(''),
   gender: z.enum(['male', 'female', 'unknown']).default('unknown'),
   dob: personSchema.shape.dob.default(''),
   residence: personSchema.shape.residence.default(''),

@@ -14,6 +14,7 @@ test('anonymous and tampered sessions cannot read protected endpoints or pages',
     ),
     '/api/foto?foto=storage:profiles/' + 'a'.repeat(64) + '.webp',
     '/api/akun',
+    '/api/nama',
     '/api/permintaan',
   ];
   for (const Cookie of ['', 'silsilah_session=eyJyb2xlIjoiYWRtaW4ifQ.invalid']) {
@@ -52,10 +53,22 @@ test('family sessions cannot access administrator reads or mutations', async ({ 
       })
     ).status(),
   ).toBe(200);
-  for (const endpoint of ['/api/akun', '/api/keluarga?jenis=ekspor', '/api/keluarga?jenis=arsip']) {
+  for (const endpoint of [
+    '/api/akun',
+    '/api/nama',
+    '/api/keluarga?jenis=ekspor',
+    '/api/keluarga?jenis=arsip',
+  ]) {
     expect((await request.get(endpoint)).status(), endpoint).toBe(403);
   }
-  for (const endpoint of ['/api/akun', '/api/anggota', '/api/cabang', '/api/akses', '/api/impor']) {
+  for (const endpoint of [
+    '/api/akun',
+    '/api/anggota',
+    '/api/cabang',
+    '/api/akses',
+    '/api/impor',
+    '/api/nama',
+  ]) {
     expect((await request.post(endpoint, { headers, data: {} })).status(), endpoint).toBe(403);
   }
   expect((await request.delete('/api/sesi', { headers })).status()).toBe(200);

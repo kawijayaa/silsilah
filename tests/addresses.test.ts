@@ -56,6 +56,7 @@ test('every API route has an Indonesian path', () => {
       'impor',
       'keluarga',
       'kunci-sandi',
+      'nama',
       'pemulihan',
       'perangkat',
       'permintaan',

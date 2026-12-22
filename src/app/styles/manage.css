@@ -91,6 +91,18 @@
 .table-wrap {
   overflow-x: auto;
 }
+.name-tidier {
+  max-width: 720px;
+  margin-top: 40px;
+}
+.name-tidier-list {
+  max-height: 420px;
+  margin-block: 12px;
+  overflow-y: auto;
+}
+.name-tidier-list td {
+  overflow-wrap: anywhere;
+}
 .table-empty {
   padding-block: 20px;
   color: var(--muted);

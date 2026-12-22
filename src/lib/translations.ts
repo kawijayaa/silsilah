@@ -1253,4 +1253,21 @@ export const english: Record<string, string> = {
   'Ini orang yang sama. Pilih orang lain.': 'This is the same person. Choose someone else.',
   'Usia sebaya mengikuti orang pada “Dilihat dari”. Pilih seseorang yang masih hidup dan tanggal lahirnya tercatat.':
     'Similar age follows the person under “Seen from”. Choose someone who is living and has a recorded birth date.',
+  'Rapikan nama': 'Tidy names',
+  'Memeriksa nama…': 'Checking names…',
+  'Muat ulang daftar': 'Reload the list',
+  'Tidak ada nama yang seluruhnya huruf besar.': 'No names are written entirely in capitals.',
+  'Nama dan panggilan ini seluruhnya huruf besar. Periksa penulisan barunya, lalu ubah sekaligus. Unduh salinan data lebih dulu.':
+    'These names and nicknames are entirely in capitals. Check the new spelling, then change them all at once. Download a copy of the data first.',
+  'Daftar nama yang akan diubah': 'Names that will change',
+  Sekarang: 'Now',
+  Menjadi: 'Becomes',
+  'Rapikan nama {0} anggota': 'Tidy the names of {0} members',
+  'Nama {0} anggota dirapikan.': 'Tidied the names of {0} members.',
+  'Merapikan penulisan nama {0} anggota': 'Tidied the names of {0} members',
+  'Nama yang kurang tepat dapat diperbaiki lewat profilnya.':
+    'Any name that is not quite right can be corrected in its profile.',
+  'Data berubah sejak daftar ini dibuat. Periksa lagi daftarnya.':
+    'The data changed after this list was made. Check the list again.',
+  'Semua nama sudah rapi.': 'All names are already tidy.',
 };

@@ -25,6 +25,7 @@ import AccountManager from './AccountManager';
 import AuditLog from './AuditLog';
 import BranchManager from './BranchManager';
 import ImportPanel from './ImportPanel';
+import NameTidier from './NameTidier';
 import SectionHeader from './SectionHeader';
 import { api, downloadJson, Loading } from './shared';
 import { confirmDiscard } from './progress';
@@ -136,6 +137,12 @@ export default function ManagePage({
               <Backup />
               <ImportPanel writable={writable} onRefresh={onRefresh} notify={notify} />
             </div>
+            <NameTidier
+              revision={meta?.revision}
+              writable={writable}
+              onRefresh={onRefresh}
+              notify={notify}
+            />
           </>
         )}
         {section === 'riwayat' && (
