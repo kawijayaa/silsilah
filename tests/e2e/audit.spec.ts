@@ -99,13 +99,9 @@ for (const theme of ['light', 'dark'])
           ]),
         );
       const toggleStarted = performance.now();
-      await expect(
-        page.getByRole('button', { name: 'Hanya garis keluarga ini', exact: true }),
-      ).toHaveAttribute('aria-pressed', 'true');
-      await page.getByRole('button', { name: 'Hanya garis keluarga ini', exact: true }).click();
-      await expect(
-        page.getByRole('button', { name: 'Tampilkan semua garis', exact: true }),
-      ).toHaveAttribute('aria-pressed', 'false');
+      await page.getByRole('button', { name: 'Opsi silsilah', exact: true }).click();
+      await page.getByLabel('Hanya garis keluarga ini', { exact: true }).check();
+      await expect(page.getByLabel('Hanya garis keluarga ini', { exact: true })).toBeChecked();
       await info.attach('connection-toggle-ms', {
         body: String(Math.round(performance.now() - toggleStarted)),
         contentType: 'text/plain',
@@ -158,7 +154,7 @@ for (const theme of ['light', 'dark'])
         data: { username: 'admin', password: 'admin12345' },
       });
       await page.goto('/kelola');
-      await expect(page.locator('.stat-grid')).toBeVisible();
+      await expect(page.locator('.overview-pending')).toBeVisible();
       await snapshot(page, info, 'manage');
       await page.goto('/kelola/akun');
       await expect(page.getByRole('button', { name: 'Tambah akun', exact: true })).toBeVisible();
@@ -177,7 +173,7 @@ for (const theme of ['light', 'dark'])
       );
       if (mobile)
         expect(
-          (await page.locator('.request-card-identity').first().boundingBox())!.width,
+          (await page.locator('.request-list .profile-request td').first().boundingBox())!.width,
         ).toBeGreaterThan(150);
       await snapshot(page, info, 'requests');
       await page.goto(`/permintaan/${pending.id}`);
@@ -221,6 +217,10 @@ for (const theme of ['light', 'dark'])
         .getByRole('button', { name: 'Batal', exact: true })
         .click();
       await page.getByRole('button', { name: 'Tutup', exact: true }).click();
+      await page
+        .locator('.confirmation-modal')
+        .getByRole('button', { name: 'Buang', exact: true })
+        .click();
       await page.getByRole('button', { name: 'Tutup profil', exact: true }).click();
       if (mobile) await page.getByRole('button', { name: 'Buka navigasi', exact: true }).click();
       await page.getByRole('button', { name: 'Pengaturan', exact: true }).click();

@@ -24,7 +24,7 @@ test('saving an account preserves its member while the linked profile is unavail
           username,
           password: 'audit-local-password',
           role: 'family',
-          memberId: 'siti',
+          memberIds: ['siti'],
           active: true,
         },
       })
@@ -38,7 +38,7 @@ test('saving an account preserves its member while the linked profile is unavail
     }),
   );
   await page.getByRole('button', { name: `Edit akun ${username}`, exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('Profil sementara tidak tersedia.');
+  await expect(page.locator('.selected-account-member')).toContainText('Siti Nurhaliza');
   await page.getByRole('combobox', { name: 'Peran', exact: true }).selectOption('admin');
   await page.getByRole('button', { name: 'Simpan akun', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -171,6 +171,10 @@ test('invalid date typing alone is protected by discard confirmation', async ({ 
     .click();
   await expect(page.getByLabel('Tanggal lahir', { exact: true })).toHaveValue('31/02/2000');
   await page.getByRole('dialog').getByRole('button', { name: 'Tutup', exact: true }).click();
+  await page
+    .locator('.confirmation-modal')
+    .getByRole('button', { name: 'Buang', exact: true })
+    .click();
   await expect(page.locator('.editor-form')).toHaveCount(0);
   await expect(page.locator('.confirmation-modal')).toHaveCount(0);
 });
@@ -208,7 +212,7 @@ test('accounts linked to archived members can be disabled and explicitly unlinke
           username,
           password: 'audit-local-password',
           role: 'family',
-          memberId: id,
+          memberIds: [id],
           active: true,
         },
       })
@@ -219,7 +223,9 @@ test('accounts linked to archived members can be disabled and explicitly unlinke
   ).toBe(true);
   await page.goto('/kelola/akun');
   await page.getByRole('button', { name: `Edit akun ${username}`, exact: true }).click();
-  await expect(page.locator('.selected-account-member')).toContainText('Profil tidak tersedia');
+  await expect(page.locator('.selected-account-member')).toContainText(
+    'Archived account audit member',
+  );
   await page.getByRole('checkbox', { name: 'Aktif', exact: true }).uncheck();
   await page.getByRole('button', { name: 'Simpan akun', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -230,7 +236,9 @@ test('accounts linked to archived members can be disabled and explicitly unlinke
   expect((await loadAccount()).active).toBe(false);
   expect((await loadAccount()).member_id).toBe(id);
   await page.getByRole('button', { name: `Edit akun ${username}`, exact: true }).click();
-  await expect(page.locator('.selected-account-member')).toContainText('Profil tidak tersedia');
+  await expect(page.locator('.selected-account-member')).toContainText(
+    'Archived account audit member',
+  );
   await page
     .locator('.selected-account-member')
     .getByRole('button', { name: 'Hapus', exact: true })

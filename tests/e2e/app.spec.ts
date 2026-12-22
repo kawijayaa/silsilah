@@ -19,8 +19,14 @@ async function expectReadableFeedback(locator: Locator) {
         });
       return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
     };
+    let painted: Element = element;
+    while (
+      painted.parentElement &&
+      ['transparent', 'rgba(0, 0, 0, 0)'].includes(getComputedStyle(painted).backgroundColor)
+    )
+      painted = painted.parentElement;
     const foreground = luminance(style.color),
-      background = luminance(style.backgroundColor);
+      background = luminance(getComputedStyle(painted).backgroundColor);
     const rect = element.getBoundingClientRect();
     const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
     return {
@@ -34,8 +40,6 @@ async function expectReadableFeedback(locator: Locator) {
 }
 async function login(page: Page, admin = false) {
   await page.goto(admin ? '/masuk/admin' : '/masuk');
-  if (!(await page.context().cookies()).some((cookie) => cookie.name === 'silsilah_locale'))
-    await page.getByRole('button', { name: 'Bahasa Indonesia', exact: true }).click();
   await page.getByLabel('Nama pengguna', { exact: true }).fill(admin ? 'admin' : 'keluarga');
   await page.getByLabel('Kata sandi', { exact: true }).fill(admin ? 'admin12345' : 'keluarga123');
   await page
@@ -162,10 +166,7 @@ test('individual admin can add/edit, link, reject cycles, and archive/restore', 
   });
   expect(cycle.status()).toBe(400);
   await page.getByRole('button', { name: 'Arsipkan anggota', exact: true }).click();
-  await page
-    .locator('.confirmation-modal')
-    .getByRole('button', { name: 'Lanjutkan', exact: true })
-    .click();
+  await expect(page.locator('.toast')).toContainText('Anggota diarsipkan.');
   await page.getByRole('button', { name: 'Kelola keluarga', exact: true }).click();
   await page.getByRole('link', { name: 'Arsip anggota', exact: true }).click();
   await expect(page).toHaveURL(/\/kelola\/arsip$/);
@@ -238,13 +239,13 @@ test('language and appearance persist, full tree filters, tools preserve graph, 
   const full = await (await page.request.get('/api/family')).json();
   expect(full.shown).toBe(full.count);
   expect(full.shown).toBeGreaterThan(700);
-  await expect(page.getByLabel('Jangkauan generasi')).toHaveValue('0');
+  await expect(page.getByLabel('Jumlah generasi')).toHaveCount(0);
   const background = () =>
     page.locator('.graph-area').evaluate((e) => getComputedStyle(e).backgroundColor);
-  await expect.poll(background).toBe('rgb(21, 35, 28)');
+  await expect.poll(background).toBe('rgb(20, 25, 23)');
   await page.getByRole('button', { name: 'Pengaturan', exact: true }).click();
   await page.getByLabel('Tampilan', { exact: true }).selectOption('light');
-  await expect.poll(background).toBe('rgb(244, 247, 240)');
+  await expect.poll(background).toBe('rgb(245, 246, 244)');
   await page.getByLabel('Bahasa', { exact: true }).selectOption('en');
   await expect(page.getByRole('heading', { name: 'Family tree', exact: true })).toBeVisible();
   await page.getByLabel('Appearance', { exact: true }).selectOption('dark');
@@ -252,9 +253,10 @@ test('language and appearance persist, full tree filters, tools preserve graph, 
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(page.getByLabel('Appearance', { exact: true })).toHaveValue('dark');
-  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.member-card.reference')).toBeVisible();
-  await page.getByLabel('Generation depth').selectOption('1');
+  await page.getByRole('button', { name: 'Close family', exact: true }).click();
+  await page.getByLabel('Generations', { exact: true }).selectOption('1');
   await expect(page.getByRole('button', { name: 'Close family', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -280,7 +282,9 @@ test('language and appearance persist, full tree filters, tools preserve graph, 
   await expect(
     page.getByRole('button', { name: 'Open profile of Hasan Wiratama', exact: true }),
   ).toBeInViewport();
+  await page.getByRole('button', { name: 'Tree options', exact: true }).click();
   await page.getByRole('button', { name: 'Pan down', exact: true }).click();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Return to reference', exact: true }).click();
   await expect(
     page.getByRole('button', { name: 'Open profile of Hasan Wiratama', exact: true }),
@@ -318,7 +322,7 @@ test('JSON import previews, applies atomically, rejects viewer and stale revisio
     personId = `json-${suffix}`,
     data = {
       people: [{ id: personId, name: `Impor Uji ${suffix}`, dob: '1920' }],
-      parents: [{ parent: personId, child: 'siti', type: 'biological' }],
+      parents: [{ parent: personId, child: 'siti', type: 'adoptive' }],
       partners: [],
     };
   await page.getByRole('button', { name: 'Kelola keluarga', exact: true }).click();
@@ -422,7 +426,6 @@ test('database accounts use family/admin roles, role changes revoke sessions, en
     relative = await family.newPage();
   try {
     await relative.goto('/masuk');
-    await relative.getByRole('button', { name: 'Bahasa Indonesia', exact: true }).click();
     await relative.getByLabel('Nama pengguna', { exact: true }).fill(username);
     await relative.getByLabel('Kata sandi', { exact: true }).fill('relative-password');
     await relative.getByRole('button', { name: 'Masuk', exact: true }).click();
@@ -455,7 +458,7 @@ test('database accounts use family/admin roles, role changes revoke sessions, en
         version: user.version,
         role: 'admin',
         active: true,
-        memberId: 'siti',
+        memberIds: ['siti'],
       },
     });
     expect(promotion.status()).toBe(200);
@@ -522,8 +525,8 @@ test('family requests profile edits and admin reviews without premature changes'
   const original = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
   await page.getByRole('button', { name: 'Ajukan perubahan profil', exact: true }).click();
   await page.getByLabel('Pekerjaan', { exact: true }).fill('Pekerjaan usulan');
-  await page.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
-  await expect(page.getByText('Permintaan dikirim untuk ditinjau.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Kirim usulan', exact: true }).click();
+  await expect(page.getByText('Usulan dikirim untuk ditinjau.', { exact: true })).toBeVisible();
   await expect(page.locator('.profile-panel .profile-feedback')).toBeVisible();
   await expectReadableFeedback(page.locator('.profile-panel .profile-feedback'));
   await page.screenshot({ path: '/tmp/silsilah-profile-feedback-dark.png' });
@@ -534,23 +537,21 @@ test('family requests profile edits and admin reviews without premature changes'
   expect(pending.person.occupation).toBe(original.person.occupation);
   await page.getByRole('button', { name: 'Ajukan perubahan profil', exact: true }).click();
   await page.getByLabel('Pekerjaan', { exact: true }).fill('Permintaan duplikat');
-  await page.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'Permintaan gagal dikirim.' }),
-  ).toBeVisible();
+  await page.getByRole('button', { name: 'Kirim usulan', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Usulan gagal dikirim.' })).toBeVisible();
   await expectReadableFeedback(
-    page.getByRole('alert').filter({ hasText: 'Permintaan gagal dikirim.' }),
+    page.getByRole('alert').filter({ hasText: 'Usulan gagal dikirim.' }),
   );
   await page.emulateMedia({ colorScheme: 'dark' });
   await expectReadableFeedback(
-    page.getByRole('alert').filter({ hasText: 'Permintaan gagal dikirim.' }),
+    page.getByRole('alert').filter({ hasText: 'Usulan gagal dikirim.' }),
   );
   await page.screenshot({ path: '/tmp/silsilah-profile-error-dark.png' });
   await expect(page.getByLabel('Pekerjaan', { exact: true })).toHaveValue('Permintaan duplikat');
   await page.locator('[role="dialog"]').getByRole('button', { name: 'Batal', exact: true }).click();
   await page
     .locator('.confirmation-modal')
-    .getByRole('button', { name: 'Lanjutkan', exact: true })
+    .getByRole('button', { name: 'Buang', exact: true })
     .click();
 
   const requests = await (await page.request.get('/api/profile-requests')).json();
@@ -576,7 +577,7 @@ test('family requests profile edits and admin reviews without premature changes'
     data: { action: 'submit', id: 'budi', person: { ...original.person, version: 999999 } },
   });
   expect(other.status()).toBe(409);
-  await admin.getByRole('button', { name: 'Permintaan profil', exact: true }).click();
+  await admin.getByRole('button', { name: 'Usulan', exact: true }).click();
   await expect(admin).toHaveURL(/\/permintaan$/);
   await expect(admin.locator('.tree-section')).toBeHidden();
   await expect(admin.locator('.request-profile-details')).toHaveCount(0);
@@ -599,11 +600,11 @@ test('family requests profile edits and admin reviews without premature changes'
     admin.locator('.profile-request').getByText('Pekerjaan usulan', { exact: true }),
   ).toBeVisible();
   await admin.getByRole('button', { name: 'Setujui', exact: true }).click();
-  await expect(admin.getByText('Permintaan disetujui.', { exact: true })).toBeVisible();
-  await admin.getByRole('link', { name: 'Permintaan profil', exact: true }).click();
+  await expect(admin.getByText('Usulan disetujui.', { exact: true })).toBeVisible();
+  await admin.getByRole('link', { name: 'Semua usulan', exact: true }).click();
   await expect(admin.locator('.profile-request')).toHaveCount(0);
   await admin
-    .getByRole('group', { name: 'Status permintaan' })
+    .getByRole('group', { name: 'Status usulan' })
     .getByRole('button', { name: /^Disetujui/ })
     .click();
   await expect(admin.locator('.profile-request')).toHaveCount(1);
@@ -611,7 +612,7 @@ test('family requests profile edits and admin reviews without premature changes'
     admin.locator('.profile-request').getByRole('button', { name: 'Setujui', exact: true }),
   ).toHaveCount(0);
   await admin
-    .getByRole('group', { name: 'Status permintaan' })
+    .getByRole('group', { name: 'Status usulan' })
     .getByRole('button', { name: /^Menunggu tinjauan/ })
     .click();
   const updated = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
@@ -623,14 +624,14 @@ test('family requests profile edits and admin reviews without premature changes'
   ).toBeVisible();
   await page.getByRole('button', { name: 'Ajukan perubahan profil', exact: true }).click();
   await page.getByLabel('Pekerjaan', { exact: true }).fill('Ditolak usulan');
-  await page.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
-  await expect(page.getByText('Permintaan dikirim untuk ditinjau.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Kirim usulan', exact: true }).click();
+  await expect(page.getByText('Usulan dikirim untuk ditinjau.', { exact: true })).toBeVisible();
   await admin.reload();
-  await admin.getByRole('button', { name: 'Permintaan profil', exact: true }).click();
+  await admin.getByRole('button', { name: 'Usulan', exact: true }).click();
   await admin.getByRole('link', { name: 'Lihat detail', exact: true }).click();
   await admin.getByRole('button', { name: 'Tolak', exact: true }).click();
   await admin.getByLabel('Alasan penolakan', { exact: true }).fill('Mohon lengkapi pekerjaan.');
-  await admin.getByRole('link', { name: 'Permintaan profil', exact: true }).click();
+  await admin.getByRole('link', { name: 'Semua usulan', exact: true }).click();
   await expect(admin.locator('.confirmation-modal')).toBeVisible();
   await admin
     .locator('.confirmation-modal')
@@ -640,8 +641,8 @@ test('family requests profile edits and admin reviews without premature changes'
     'Mohon lengkapi pekerjaan.',
   );
   await admin.getByRole('button', { name: 'Kirim penolakan', exact: true }).click();
-  await expect(admin.getByText('Permintaan ditolak.', { exact: true })).toBeVisible();
-  await admin.getByRole('link', { name: 'Permintaan profil', exact: true }).click();
+  await expect(admin.getByText('Usulan ditolak.', { exact: true })).toBeVisible();
+  await admin.getByRole('link', { name: 'Semua usulan', exact: true }).click();
   await expect(admin.locator('.profile-request')).toHaveCount(0);
   const unchanged = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
   expect(unchanged.person.occupation).toBe('Pekerjaan usulan');
@@ -698,10 +699,7 @@ test('date entry and picker use day/month/year and photo cropping is explicit', 
   await page.getByLabel('Posisi horizontal', { exact: true }).focus();
   await page.getByLabel('Posisi horizontal', { exact: true }).press('End');
   await page.getByRole('button', { name: 'Batal potong', exact: true }).click();
-  await page
-    .locator('.confirmation-modal')
-    .getByRole('button', { name: 'Lanjutkan', exact: true })
-    .click();
+  await expect(page.locator('.confirmation-modal')).toHaveCount(0);
   await expect(page.locator('.photo-editor img')).toHaveCount(0);
   await page
     .locator('input[type=file]')
@@ -739,10 +737,7 @@ test('date entry and picker use day/month/year and photo cropping is explicit', 
   await page.getByRole('button', { name: 'Potong foto', exact: true }).click();
   await expect(selection).toBeVisible();
   await page.getByRole('button', { name: 'Batal potong', exact: true }).click();
-  await page
-    .locator('.confirmation-modal')
-    .getByRole('button', { name: 'Lanjutkan', exact: true })
-    .click();
+  await expect(page.locator('.confirmation-modal')).toHaveCount(0);
   await expect(page.locator('.photo-editor img')).toHaveAttribute('src', existingPhoto!);
   await page.getByRole('button', { name: 'Potong foto', exact: true }).click();
   await page.getByLabel('Perbesar foto', { exact: true }).focus();
@@ -776,7 +771,7 @@ test('dedicated admin pages show loading feedback and protect unfinished edits',
   await page.locator('[role="dialog"]').getByRole('button', { name: 'Batal', exact: true }).click();
   await page
     .locator('.confirmation-modal')
-    .getByRole('button', { name: 'Lanjutkan', exact: true })
+    .getByRole('button', { name: 'Buang', exact: true })
     .click();
   await expect(page.locator('[role="dialog"]')).toHaveCount(0);
   await page.route('**/api/accounts', async (route) => {
@@ -785,17 +780,17 @@ test('dedicated admin pages show loading feedback and protect unfinished edits',
   });
   await page.getByRole('button', { name: 'Kelola keluarga', exact: true }).click();
   await expect(page).toHaveURL(/\/kelola$/);
-  await expect(page.getByRole('progressbar')).toBeVisible();
   await page.getByRole('link', { name: 'Akun', exact: true }).click();
+  await expect(page.getByRole('progressbar')).toBeVisible();
   await expect(page).toHaveURL(/\/kelola\/akun$/);
   await expect(page.locator('.skeleton').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Tambah akun', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Akses keluarga', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Permintaan profil', exact: true }).click();
+  await page.getByRole('button', { name: 'Usulan', exact: true }).click();
   await expect(page).toHaveURL(/\/permintaan$/);
   await expect(page.locator('.tree-section')).toBeHidden();
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Permintaan profil', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Usulan', exact: true })).toBeVisible();
 });
 
 test('member age, death year and larger photos display in both languages', async ({ page }) => {

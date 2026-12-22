@@ -1,6 +1,7 @@
 import { familyMeta } from '@/lib/family-meta';
 import { redirect, notFound } from 'next/navigation';
-import { getSession, isDemo } from '@/lib/auth';
+import { signInPath } from '@/lib/next-path';
+import { getSession } from '@/lib/auth';
 import FamilyApp from '@/components/FamilyApp';
 import { readFamily } from '@/lib/store';
 import { summary } from '@/lib/types';
@@ -10,7 +11,7 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
   const { id } = await params;
   return withRequestData(async () => {
     const session = await getSession();
-    if (!session) redirect('/masuk');
+    if (!session) redirect(signInPath(`/permintaan/${encodeURIComponent(id)}`));
     if (session.role !== 'admin') redirect('/');
     const family = await readFamily();
     if (!family.profileRequests?.some((request) => request.id === id)) notFound();
@@ -23,7 +24,6 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
         ownPersonId={session.personId}
         role={session.role}
         username={session.username}
-        demo={isDemo()}
         defaultPerson={person ? summary(person) : undefined}
       />
     );

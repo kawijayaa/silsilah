@@ -1,0 +1,354 @@
+.app-shell {
+  display: flex;
+  height: 100dvh;
+  overflow: hidden;
+}
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 232px;
+  width: 232px;
+  padding: 20px 12px 12px;
+  border-right: 1px solid var(--line);
+  background: var(--paper);
+  transition: transform 0.18s;
+}
+.sidebar .brand {
+  margin: 0 12px 24px;
+}
+.sidebar nav {
+  display: grid;
+  gap: 2px;
+}
+.sidebar-hidden .sidebar {
+  display: none;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--muted);
+  text-align: left;
+}
+.nav-item:hover {
+  background: var(--canvas);
+  color: var(--ink);
+}
+.nav-item.active {
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+.pending-badge {
+  margin-left: auto;
+  background: var(--accent);
+  color: #fff;
+}
+.sidebar-bottom {
+  margin-top: auto;
+}
+.account {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  padding: 8px 0 0 12px;
+  border-top: 1px solid var(--line);
+}
+.account-name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.account small {
+  color: var(--muted);
+}
+.preference-controls {
+  display: grid;
+  gap: 14px;
+}
+.preference-controls label {
+  display: grid;
+  gap: 6px;
+  font-size: 1rem;
+}
+.preference-controls select {
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.app-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.workspace-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.sidebar-toggle {
+  flex-shrink: 0;
+}
+.sidebar-hidden .sidebar-toggle {
+  width: auto;
+  padding: 0 10px;
+}
+.collapsed-brand {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.workspace-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.workspace-title span {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.workspace-search {
+  flex: 1;
+  max-width: 520px;
+  margin-left: auto;
+}
+.mobile-menu,
+.mobile-navigation-close {
+  display: none;
+}
+.page-error,
+.review-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.page-error {
+  color: var(--danger);
+}
+.review-notice p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.review-notice small {
+  color: var(--muted);
+}
+.review-notice-actions {
+  display: flex;
+  flex-shrink: 0;
+}
+.workspace-content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.management-content {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 24px;
+}
+
+/* Relationship tools beside the tree */
+.workspace-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 400px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  background: var(--paper);
+}
+.tool-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.relationship-tool {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  padding: 20px;
+}
+.relation-picker-grid {
+  display: grid;
+  gap: 12px;
+}
+.relation-member-field,
+.relation-filter-fields {
+  display: grid;
+  gap: 8px;
+}
+.relation-field-label {
+  font-weight: 600;
+}
+.chosen-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+}
+.chosen-person.placeholder {
+  color: var(--muted);
+}
+.swap-button {
+  justify-self: center;
+  padding: 10px;
+  border-radius: 6px;
+}
+.swap-button:hover {
+  background: var(--accent-soft);
+}
+.swap-button svg {
+  rotate: 90deg;
+}
+.relation-result {
+  display: grid;
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.relation-result > small {
+  color: var(--muted);
+}
+.path-item > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  border-radius: 4px;
+  text-align: left;
+}
+.path-item > button:hover {
+  background: var(--accent-soft);
+}
+.path-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 2px 12px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.path-step svg {
+  rotate: 90deg;
+}
+.path-explanation {
+  display: grid;
+  gap: 8px;
+}
+.path-explanation ol {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
+  list-style: decimal;
+}
+.relative-results li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.relative-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+@media (max-width: 1100px) {
+  .workspace-panel {
+    flex-basis: 340px;
+  }
+  .workspace-title span {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .sidebar,
+  .sidebar-hidden .sidebar {
+    position: fixed;
+    z-index: 45;
+    inset: 0 auto 0 0;
+    display: flex;
+    width: min(300px, 86vw);
+    overflow-y: auto;
+    transform: translateX(-100%);
+    visibility: hidden;
+  }
+  .sidebar.mobile-open {
+    transform: none;
+    visibility: visible;
+  }
+  .sidebar-overlay {
+    position: fixed;
+    z-index: 44;
+    inset: 0;
+    width: 100%;
+    background: var(--scrim);
+  }
+  .sidebar-toggle {
+    display: none;
+  }
+  .mobile-menu,
+  .mobile-navigation-close {
+    display: inline-flex;
+  }
+  .mobile-navigation-close {
+    position: absolute;
+    top: 14px;
+    right: 8px;
+  }
+  .workspace-header {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .workspace-title {
+    flex: 1;
+  }
+  .workspace-search {
+    flex: 1 0 100%;
+    order: 1;
+    max-width: none;
+    margin: 0;
+  }
+  .add-button span {
+    display: none;
+  }
+  .management-content {
+    padding: 16px 12px;
+  }
+  .workspace-content {
+    position: relative;
+  }
+  .workspace-panel {
+    position: absolute;
+    z-index: 15;
+    inset: 0;
+    border-left: 0;
+  }
+  .toast {
+    right: 16px;
+    bottom: 16px;
+    left: 16px;
+  }
+}

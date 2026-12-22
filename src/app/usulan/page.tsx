@@ -1,6 +1,7 @@
 import { familyMeta } from '@/lib/family-meta';
 import { redirect } from 'next/navigation';
-import { getSession, isDemo } from '@/lib/auth';
+import { signInPath } from '@/lib/next-path';
+import { getSession } from '@/lib/auth';
 import FamilyApp from '@/components/FamilyApp';
 import { readFamily } from '@/lib/store';
 import { summary } from '@/lib/types';
@@ -14,7 +15,10 @@ export default async function ProposalsPage({
   const { of } = await searchParams;
   return withRequestData(async () => {
     const session = await getSession();
-    if (!session) redirect('/masuk');
+    if (!session)
+      redirect(
+        signInPath(typeof of === 'string' ? `/usulan?of=${encodeURIComponent(of)}` : '/usulan'),
+      );
     // Admins add members directly and review proposals on /permintaan.
     if (session.role !== 'family') redirect('/permintaan');
     const family = await readFamily();
@@ -30,7 +34,6 @@ export default async function ProposalsPage({
         memberIds={session.memberIds}
         role={session.role}
         username={session.username}
-        demo={isDemo()}
         defaultPerson={person ? summary(person) : undefined}
       />
     );

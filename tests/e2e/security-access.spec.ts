@@ -9,7 +9,6 @@ test('anonymous and tampered sessions cannot read protected endpoints or pages',
   request,
 }) => {
   const endpoints = [
-    '/api/auth',
     ...[
       'graph',
       'search',
@@ -37,7 +36,9 @@ test('anonymous and tampered sessions cannot read protected endpoints or pages',
       const response = await request.get(endpoint, { headers: { Cookie }, maxRedirects: 0 });
       // A redirect after streaming begins is carried in the HTML/RSC payload.
       if (response.status() === 307) {
-        expect(response.headers().location).toBe('/masuk');
+        expect(response.headers().location).toMatch(
+          endpoint === '/' ? /^\/masuk$/ : /^\/masuk\?next=%2F/,
+        );
       } else {
         expect(response.status(), endpoint).toBe(200);
         const html = await response.text();

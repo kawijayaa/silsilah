@@ -3,16 +3,15 @@ import { Avatar as PhotoAvatar, AvatarImage, AvatarFallback } from './ui/avatar'
 import { useEffect, useRef, useState } from 'react';
 import { photoSource } from '@/lib/photo-reference';
 import type { Education, Person, Summary } from '@/lib/types';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
-import { Check, GraduationCap, ImagePlus, Plus, Trash2 } from 'lucide-react';
+import { ImagePlus, Plus, Trash2 } from 'lucide-react';
 import { educationLevels, sortEducation } from '@/lib/profile-fields';
 import { beginActivity } from './activity';
-import { confirmAction } from './Confirmation';
 import DateField from './DateField';
 import ImageCropper from './ImageCropper';
 import { usePreferences } from './Preferences';
@@ -32,6 +31,21 @@ const quickAddTitles = {
   parent: 'Tambah orang tua untuk {0}',
   partner: 'Tambah pasangan untuk {0}',
 } as const;
+/** Fields that show their own validation message; anything else appears above the buttons. */
+const shownFields = new Set([
+  'name',
+  'nickname',
+  'nicknames',
+  'dob',
+  'dod',
+  'residence',
+  'occupation',
+  'expertise',
+  'interests',
+  'email',
+  'phone',
+  'biography',
+]);
 export default function MemberEditor({
   requestMode = false,
   person,
@@ -49,7 +63,7 @@ export default function MemberEditor({
   /** `status` is set for requests: approved when automatic approval applied them at once. */
   onSaved?: (id: string, status?: 'pending' | 'approved') => void;
 }) {
-  const { t, locale } = usePreferences();
+  const { t } = usePreferences();
   const form = useRef<HTMLFormElement>(null);
   const [linkType, setLinkType] = useState('biological');
   const [coParent, setCoParent] = useState<Summary | null>(quickAdd?.coParent || null);
@@ -95,8 +109,20 @@ export default function MemberEditor({
     [photoBusy, setPhotoBusy] = useState(false),
     [cropImage, setCropImage] = useState<HTMLCanvasElement | null>(null),
     [error, setError] = useState(''),
+    [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null),
     [dirty, setDirty] = useState(false);
-  useProgress(dirty || !!cropImage);
+  useProgress(dirty);
+  /** The server's complaint about `field` or anything nested in it, e.g. `education.0`. */
+  const errorFor = (field: string) =>
+    fieldError && `${fieldError.field}.`.startsWith(`${field}.`) ? fieldError.message : undefined;
+  useEffect(() => {
+    if (fieldError)
+      form.current
+        ?.querySelector('.field-error')
+        ?.closest('.field, .education-row, .social-row')
+        ?.querySelector<HTMLElement>('input, select, textarea')
+        ?.focus();
+  }, [fieldError]);
   const set = (key: string, value: unknown) => {
     setDirty(true);
     if (key === 'name' || key === 'dob') {
@@ -107,7 +133,6 @@ export default function MemberEditor({
   };
   async function photo(file?: File) {
     if (!file) return;
-    if (cropImage && !(await confirmDiscard())) return;
     if (
       !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
       file.size > 10 * 1024 * 1024
@@ -158,6 +183,7 @@ export default function MemberEditor({
     e.preventDefault();
     setBusy(true);
     setError('');
+    setFieldError(null);
     try {
       if (linking && !of) {
         setError(t('Pilih anggota terkait.'));
@@ -221,7 +247,12 @@ export default function MemberEditor({
       setDirty(false);
       onSaved?.(r.id, r.status);
     } catch (e) {
-      setError((requestMode ? t('Permintaan gagal dikirim.') + ' ' : '') + (e as Error).message);
+      const { message, field } = e as Error & { field?: string };
+      const key = field?.replace(/^person\./, '');
+      const shown =
+        key && (shownFields.has(key.split('.')[0]) || /^(education|socialLinks)\.\d/.test(key));
+      if (key && shown) setFieldError({ field: key, message });
+      else setError((requestMode ? t('Usulan gagal dikirim.') + ' ' : '') + message);
       setBusy(false);
     }
   }
@@ -248,7 +279,8 @@ export default function MemberEditor({
       <form ref={form} className="editor-form" onChange={() => setDirty(true)} onSubmit={save}>
         {propose && !person && (
           <div className="relation-fields">
-            <Field label={t('Hubungan')}>
+            <div className="field">
+              <span>{t('Hubungan')}</span>
               <NativeSelect
                 aria-label={t('Hubungan')}
                 value={as}
@@ -260,10 +292,11 @@ export default function MemberEditor({
                   </option>
                 ))}
               </NativeSelect>
-            </Field>
+            </div>
             <div className="field">
               <span>{t('Anggota terkait *')}</span>
               <PersonChoice
+                autoFocus={!of}
                 person={of}
                 label={t('Anggota terkait')}
                 onChange={(chosen) => {
@@ -305,10 +338,7 @@ export default function MemberEditor({
         {cropImage && (
           <ImageCropper
             image={cropImage}
-            onDismiss={() => setCropImage(null)}
-            onCancel={async () => {
-              if (await confirmDiscard()) setCropImage(null);
-            }}
+            onCancel={() => setCropImage(null)}
             onApply={(photo) => {
               set('photo', photo);
               setCropImage(null);
@@ -332,7 +362,7 @@ export default function MemberEditor({
               </AvatarFallback>
             </div>
           </PhotoAvatar>
-          <Label className="button secondary">
+          <Label className={buttonVariants({ variant: 'outline' })}>
             {photoBusy ? t('Menyiapkan foto…') : t('Pilih foto')}
             <Input
               type="file"
@@ -356,30 +386,31 @@ export default function MemberEditor({
           )}
           {values.photo && (
             <Button
-              variant="ghost"
+              size="text"
+              variant="link"
               type="button"
-              className="text-button danger"
+              className="text-destructive"
               disabled={busy || photoBusy || !!cropImage}
-              onClick={async () => {
-                if (await confirmAction(t('Hapus foto ini?'))) set('photo', '');
-              }}
+              onClick={() => set('photo', '')}
             >
               {t('Hapus foto')}
             </Button>
           )}
-          <small>{t('Pilih foto, lalu sesuaikan potongannya.')}</small>
         </div>
         <div className="form-grid">
-          <Field label={t('Nama lengkap *')}>
+          <Field label={t('Nama lengkap *')} error={errorFor('name')}>
             <Input
               required
               maxLength={120}
               value={values.name}
               onChange={(e) => set('name', e.target.value)}
-              autoFocus
+              autoFocus={!propose || !!propose.of}
             />
           </Field>
-          <Field label={t('Nama panggilan lainnya (pisahkan dengan koma)')}>
+          <Field
+            label={t('Nama panggilan lainnya (pisahkan dengan koma)')}
+            error={errorFor('nicknames')}
+          >
             <Input
               maxLength={1600}
               value={nicknameText}
@@ -387,16 +418,16 @@ export default function MemberEditor({
                 setDirty(true);
                 setNicknameText(e.target.value);
               }}
-              placeholder={t('Pisahkan dengan koma')}
+              placeholder={t('Budi, Pak Budi')}
             />
           </Field>
-          <Field label={t('Nama panggilan pilihan')}>
+          <Field label={t('Nama panggilan utama')} error={errorFor('nickname')}>
             <NativeSelect
-              aria-label={t('Nama panggilan pilihan')}
+              aria-label={t('Nama panggilan utama')}
               value={values.nickname}
               onChange={(e) => set('nickname', e.target.value)}
             >
-              <option value="">{t('Tanpa nama panggilan pilihan')}</option>
+              <option value="">{t('Tanpa nama panggilan utama')}</option>
               {[
                 ...new Set(
                   [
@@ -415,15 +446,22 @@ export default function MemberEditor({
             </NativeSelect>
           </Field>
 
-          <DateField value={values.dob} onChange={(value) => set('dob', value)} />
-          <Field label={t('Jenis kelamin (untuk istilah hubungan)')}>
+          <DateField
+            value={values.dob}
+            error={errorFor('dob')}
+            onChange={(value) => set('dob', value)}
+          />
+          <Field label={t('Jenis kelamin')}>
             <NativeSelect value={values.gender} onChange={(e) => set('gender', e.target.value)}>
               <option value="unknown">{t('Belum dicatat')}</option>
               <option value="male">{t('Laki-laki')}</option>
               <option value="female">{t('Perempuan')}</option>
             </NativeSelect>
           </Field>
-          <Field label={values.deceased ? t('Domisili terakhir') : t('Domisili saat ini')}>
+          <Field
+            label={values.deceased ? t('Domisili terakhir') : t('Domisili saat ini')}
+            error={errorFor('residence')}
+          >
             <Input
               placeholder={t('Kota, provinsi, negara')}
               maxLength={300}
@@ -431,7 +469,7 @@ export default function MemberEditor({
               onChange={(e) => set('residence', e.target.value)}
             />
           </Field>
-          <Field label={t('Pekerjaan')}>
+          <Field label={t('Pekerjaan')} error={errorFor('occupation')}>
             <Input
               maxLength={300}
               value={values.occupation}
@@ -453,14 +491,12 @@ export default function MemberEditor({
           <DateField
             label={t('Tanggal meninggal')}
             value={values.dod}
+            error={errorFor('dod')}
             onChange={(value) => set('dod', value)}
           />
         )}
         <div className="editor-section">
-          <h3>
-            <GraduationCap size={20} />
-            {t('Riwayat pendidikan')}
-          </h3>
+          <h3>{t('Riwayat pendidikan')}</h3>
           {values.education.map((e, i) => (
             <div className="education-row" key={i}>
               <Field label={t(`Institusi ${i + 1}`)}>
@@ -480,7 +516,6 @@ export default function MemberEditor({
               <Field label={t('Jenjang pendidikan')}>
                 <NativeSelect
                   aria-label={t('Jenjang pendidikan')}
-                  required
                   value={e.level || ''}
                   onChange={(event) => education(i, 'level', event.target.value)}
                 >
@@ -497,7 +532,6 @@ export default function MemberEditor({
                   type="number"
                   min="1"
                   max="9999"
-                  required
                   value={e.startYear || ''}
                   onChange={(event) => education(i, 'startYear', event.target.value)}
                 />
@@ -507,18 +541,17 @@ export default function MemberEditor({
                   type="number"
                   min={e.startYear || 1}
                   max="9999"
-                  required
                   value={e.endYear || ''}
                   onChange={(event) => education(i, 'endYear', event.target.value)}
                 />
               </Field>
               <Button
+                size="icon"
                 variant="ghost"
                 type="button"
-                className="icon-button danger"
+                className="text-destructive"
                 aria-label={t(`Hapus pendidikan ${i + 1}`)}
-                onClick={async () =>
-                  (await confirmAction(t('Hapus riwayat pendidikan ini?'))) &&
+                onClick={() =>
                   set(
                     'education',
                     values.education.filter((_, j) => j !== i),
@@ -527,12 +560,17 @@ export default function MemberEditor({
               >
                 <Trash2 size={18} />
               </Button>
+              {errorFor(`education.${i}`) && (
+                <small className="field-error" role="alert">
+                  {errorFor(`education.${i}`)}
+                </small>
+              )}
             </div>
           ))}
           <Button
             variant="outline"
             type="button"
-            className="button secondary"
+
             disabled={values.education.length >= 15}
             onClick={() =>
               set('education', [
@@ -553,7 +591,7 @@ export default function MemberEditor({
           </Button>
         </div>
         <div className="form-grid">
-          <Field label={t('Keahlian (pisahkan dengan koma)')}>
+          <Field label={t('Keahlian (pisahkan dengan koma)')} error={errorFor('expertise')}>
             <Input
               value={expertise}
               onChange={(e) => {
@@ -563,7 +601,7 @@ export default function MemberEditor({
               placeholder={t('Mengajar, arsitektur, memasak')}
             />
           </Field>
-          <Field label={t('Minat (pisahkan dengan koma)')}>
+          <Field label={t('Minat (pisahkan dengan koma)')} error={errorFor('interests')}>
             <Input
               value={interests}
               onChange={(e) => {
@@ -575,7 +613,7 @@ export default function MemberEditor({
           </Field>
         </div>
         <div className="form-grid">
-          <Field label={t('Email')}>
+          <Field label={t('Email')} error={errorFor('email')}>
             <Input
               type="email"
               maxLength={254}
@@ -583,7 +621,7 @@ export default function MemberEditor({
               onChange={(e) => set('email', e.target.value)}
             />
           </Field>
-          <Field label={t('Telepon / WhatsApp')}>
+          <Field label={t('Telepon / WhatsApp')} error={errorFor('phone')}>
             <Input
               type="tel"
               placeholder="+62…"
@@ -630,33 +668,38 @@ export default function MemberEditor({
                 />
               </Field>
               <Button
+                size="icon"
                 variant="ghost"
                 type="button"
-                className="icon-button danger"
+                className="text-destructive"
                 aria-label={t('Hapus tautan')}
-                onClick={async () => {
-                  if (await confirmAction(t('Hapus tautan ini?')))
-                    set(
-                      'socialLinks',
-                      values.socialLinks.filter((_, j) => j !== i),
-                    );
-                }}
+                onClick={() =>
+                  set(
+                    'socialLinks',
+                    values.socialLinks.filter((_, j) => j !== i),
+                  )
+                }
               >
                 <Trash2 size={18} />
               </Button>
+              {errorFor(`socialLinks.${i}`) && (
+                <small className="field-error" role="alert">
+                  {errorFor(`socialLinks.${i}`)}
+                </small>
+              )}
             </div>
           ))}
           <Button
             variant="outline"
             type="button"
-            className="button secondary"
+
             disabled={values.socialLinks.length >= 10}
             onClick={() => set('socialLinks', [...values.socialLinks, { label: '', url: '' }])}
           >
             {t('Tambah media sosial')}
           </Button>
         </section>
-        <Field label={t('Cerita singkat')}>
+        <Field label={t('Cerita singkat')} error={errorFor('biography')}>
           <Textarea
             rows={3}
             maxLength={3000}
@@ -664,43 +707,43 @@ export default function MemberEditor({
             onChange={(e) => set('biography', e.target.value)}
           />
         </Field>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        {duplicates && (
-          <div className="duplicate-warning" role="alert">
-            <strong>{t('Mungkin sudah tercatat:')}</strong>
-            <ul>
-              {duplicates.map((candidate) => (
-                <li key={candidate.id}>
-                  {candidate.name}
-                  {candidate.dob ? ` (${candidate.dob.slice(0, 4)})` : ''}
-                  {candidate.residence ? ` · ${candidate.residence}` : ''}
-                </li>
-              ))}
-            </ul>
-            <Button
-              type="button"
-              variant="outline"
-              className="button secondary"
-              disabled={busy}
-              onClick={() => {
-                duplicatesConfirmed.current = true;
-                setDuplicates(null);
-                form.current?.requestSubmit();
-              }}
-            >
-              {t('Tetap simpan')}
-            </Button>
-          </div>
-        )}
         <div className="form-actions">
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {duplicates && (
+            <div className="duplicate-warning" role="alert">
+              <strong>{t('Mungkin sudah tercatat:')}</strong>
+              <ul>
+                {duplicates.map((candidate) => (
+                  <li key={candidate.id}>
+                    {candidate.name}
+                    {candidate.dob ? ` (${candidate.dob.slice(0, 4)})` : ''}
+                    {candidate.residence ? ` · ${candidate.residence}` : ''}
+                  </li>
+                ))}
+              </ul>
+              <Button
+                type="button"
+                variant="outline"
+
+                disabled={busy}
+                onClick={() => {
+                  duplicatesConfirmed.current = true;
+                  setDuplicates(null);
+                  form.current?.requestSubmit();
+                }}
+              >
+                {t('Tetap simpan')}
+              </Button>
+            </div>
+          )}
           <Button
             variant="outline"
             type="button"
-            className="button secondary"
+
             onClick={async () => {
               if (await confirmDiscard()) onClose();
             }}
@@ -708,14 +751,12 @@ export default function MemberEditor({
             {t('Batal')}
           </Button>
           <Button
-            variant="default"
             type="submit"
-            className="button primary"
+
             aria-busy={busy || photoBusy}
             disabled={busy || photoBusy || !!cropImage}
           >
-            {busy ? t('Menyimpan…') : requestMode ? t('Kirim permintaan') : t('Simpan profil')}
-            <Check size={18} />
+            {busy ? t('Menyimpan…') : requestMode ? t('Kirim usulan') : t('Simpan profil')}
           </Button>
         </div>
       </form>

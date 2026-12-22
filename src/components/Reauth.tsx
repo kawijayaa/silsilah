@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Fingerprint, X } from 'lucide-react';
 import { api } from './shared';
 import { usePreferences } from './Preferences';
-import { passkeyCancelled, passkeysSupported, signInWithPasskey } from './passkey-client';
+import { passkeyError, passkeysSupported, signInWithPasskey } from './passkey-client';
 let pending: ((confirmed: boolean) => void) | null = null;
 const listeners = new Set<() => void>();
 /** Ask the user to prove it is them again (passkey or password). Resolves false if cancelled. */
@@ -66,7 +66,7 @@ export default function ReauthDialog() {
       await run();
       finish(true);
     } catch (e) {
-      if (!passkeyCancelled(e)) setError((e as Error).message);
+      setError(passkeyError(e));
     } finally {
       setBusy(false);
     }
@@ -84,8 +84,9 @@ export default function ReauthDialog() {
         <header className="modal-heading">
           <AlertDialogTitle>{t('Pastikan ini Anda')}</AlertDialogTitle>
           <Button
+            size="icon"
             variant="ghost"
-            className="icon-button"
+
             aria-label={t('Tutup konfirmasi')}
             disabled={busy}
             onClick={() => finish(false)}
@@ -98,8 +99,8 @@ export default function ReauthDialog() {
         </AlertDialogDescription>
         {canPasskey && (
           <Button
-            variant="default"
-            className="button primary full invite-button"
+            size="lg"
+            className="w-full"
             disabled={busy}
             aria-busy={busy}
             onClick={() => attempt(() => signInWithPasskey(true))}
@@ -131,7 +132,7 @@ export default function ReauthDialog() {
             <Button
               variant={canPasskey ? 'outline' : 'default'}
               type="submit"
-              className={`button ${canPasskey ? 'secondary' : 'primary'}`}
+
               disabled={busy || !password}
             >
               {t('Konfirmasi kata sandi')}

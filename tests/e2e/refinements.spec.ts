@@ -1,21 +1,20 @@
 import { test, expect } from '@playwright/test';
-test('first visit asks for language and remembers the explicit choice', async ({
+test('the first visit opens in Indonesian and remembers a language chosen on the sign-in page', async ({
   page,
   context,
 }) => {
   await page.goto('/masuk');
-  await expect(page.locator('.language-dialog')).toBeVisible();
-  await page.screenshot({ path: '/tmp/silsilah-language-choice.png' });
-  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+  await expect(page.getByLabel('Nama pengguna', { exact: true })).toBeVisible();
+  await page.getByLabel('Bahasa', { exact: true }).selectOption('en');
   await expect(page.getByLabel('Username', { exact: true })).toBeVisible();
   await expect
     .poll(async () => (await context.cookies()).find((c) => c.name === 'silsilah_locale')?.value)
     .toBe('en');
   await page.reload();
-  await expect(page.locator('.language-dialog')).toHaveCount(0);
   await expect(page.getByLabel('Username', { exact: true })).toBeVisible();
 });
-test('profile photo is above fields, death date is persisted, required controls are marked, and X closes directly', async ({
+test('profile photo is above fields, death date is persisted, education years are optional, and X asks before discarding', async ({
   page,
   context,
 }) => {
@@ -44,16 +43,20 @@ test('profile photo is above fields, death date is persisted, required controls 
   await page.getByRole('button', { name: 'Tambah pendidikan', exact: true }).click();
   await expect(
     page.getByLabel('Tahun mulai', { exact: true }).locator('..').locator('.required-mark'),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await page
     .locator('.editor-form')
     .evaluate((form) => (form.closest('[role="dialog"]')!.scrollTop = 0));
   await page.locator('.modal').getByRole('button', { name: 'Tutup', exact: true }).click();
+  await page
+    .locator('.confirmation-modal')
+    .getByRole('button', { name: 'Buang', exact: true })
+    .click();
   await expect(page.locator('.editor-form')).toHaveCount(0);
   await expect(page.locator('.confirmation-modal')).toHaveCount(0);
 });
 
-test('login preferences and credit sit below the form, artwork sits low, and identity has no preferences', async ({
+test('login preferences and credit sit below the form, and identity has no preferences', async ({
   page,
   context,
 }) => {
@@ -61,12 +64,8 @@ test('login preferences and credit sit below the form, artwork sits low, and ide
     { name: 'silsilah_locale', value: 'id', url: 'http://127.0.0.1:3100' },
   ]);
   await page.goto('/masuk');
-  await expect(page.locator('.login-story h1')).toHaveCount(0);
-  const story = await page.locator('.login-story').boundingBox();
-  const art = await page.locator('.login-illustration').boundingBox();
   const form = await page.locator('.login-card').boundingBox();
   const footer = await page.locator('.login-footer').boundingBox();
-  expect(art!.y + art!.height / 2).toBeGreaterThan(story!.y + story!.height / 2);
   expect(footer!.y).toBeGreaterThanOrEqual(form!.y + form!.height);
   expect(footer!.y + footer!.height).toBeLessThanOrEqual(720);
   await expect(page.locator('.login-footer').getByLabel('Bahasa', { exact: true })).toBeVisible();
@@ -76,7 +75,6 @@ test('login preferences and credit sit below the form, artwork sits low, and ide
   );
   await page.screenshot({ path: '/tmp/silsilah-login-refined.png', animations: 'disabled' });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('.login-story')).toBeHidden();
   await page.screenshot({ path: '/tmp/silsilah-login-refined-mobile.png', animations: 'disabled' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.request.post('/api/auth', {
@@ -90,7 +88,7 @@ test('login preferences and credit sit below the form, artwork sits low, and ide
   await expect(page.locator('.identify-card .preference-controls')).toHaveCount(0);
 });
 
-test('collapsed navigation retains branding, settings alone is active, roles translate, and tree controls match', async ({
+test('collapsed navigation retains branding, roles translate, and tree controls match', async ({
   page,
   context,
 }) => {
@@ -107,23 +105,23 @@ test('collapsed navigation retains branding, settings alone is active, roles tra
   });
   await page.goto('/');
   await expect(page.locator('.account small')).toHaveText('Keluarga');
+  await page.getByRole('button', { name: 'Keluarga dekat', exact: true }).click();
   const depth = await page.locator('.depth-select:not(.branch-select)').boundingBox();
   const reference = await page.locator('.reference-select').boundingBox();
   expect(depth!.width).toBeCloseTo(reference!.width, 0);
   await page.getByRole('button', { name: 'Pengaturan', exact: true }).click();
-  await expect(page.locator('nav .nav-item.active')).toHaveCount(1);
-  await expect(page.locator('nav .nav-item.active')).toHaveText('Pengaturan');
   await page.getByLabel('Bahasa', { exact: true }).selectOption('en');
   await expect(page.locator('.account small')).toHaveText('Family');
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Find relationship', exact: true }).click();
-  await expect(page.locator('.settings-panel')).toHaveCount(0);
+  await expect(page.locator('.settings-popover')).toHaveCount(0);
   await expect(page.locator('nav .nav-item.active')).toHaveCount(1);
   await expect(page.locator('nav .nav-item.active')).toHaveText('Find relationship');
   await page.getByRole('button', { name: 'Family tree', exact: true }).click();
   await expect(page.locator('nav .nav-item.active')).toHaveText('Family tree');
   await page.getByRole('button', { name: 'Hide navigation', exact: true }).click();
   await expect(page.locator('.collapsed-brand')).toBeVisible();
-  await expect(page.locator('.collapsed-brand')).toHaveText('silsilah.');
+  await expect(page.locator('.collapsed-brand')).toHaveText('silsilah');
   await page.screenshot({ path: '/tmp/silsilah-collapsed-brand.png', animations: 'disabled' });
   await page.getByRole('button', { name: 'Show navigation', exact: true }).click();
   await expect(page.locator('.app-shell:visible .sidebar')).toBeVisible();

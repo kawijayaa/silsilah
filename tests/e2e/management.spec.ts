@@ -32,12 +32,12 @@ test('management subpages have their own URLs, work with Back, and reject unknow
 
   await nav.getByRole('link', { name: 'Ringkasan' }).click();
   await expect(page).toHaveURL(/\/kelola$/);
-  await page.locator('.stat-tile').filter({ hasText: 'Cabang keluarga' }).click();
+  await nav.getByRole('link', { name: 'Cabang keluarga' }).click();
   await expect(page).toHaveURL(/\/kelola\/cabang$/);
 
   await page.goBack();
   await expect(page).toHaveURL(/\/kelola$/);
-  await expect(page.locator('.stat-grid')).toBeVisible();
+  await expect(page.locator('.overview-pending')).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/kelola\/akun$/);
   await expect(page.locator('.accounts-card')).toBeVisible();
@@ -51,7 +51,7 @@ test('management subpages have their own URLs, work with Back, and reject unknow
 
 test('the requests page filters by status with counts', async ({ page }) => {
   await page.goto('/permintaan');
-  const tabs = page.getByRole('group', { name: 'Status permintaan' });
+  const tabs = page.getByRole('group', { name: 'Status usulan' });
   await expect(tabs.getByRole('button', { name: /^Menunggu tinjauan/ })).toHaveAttribute(
     'aria-pressed',
     'true',

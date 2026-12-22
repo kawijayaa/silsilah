@@ -30,7 +30,11 @@ export default function BranchManager({
     [error, setError] = useState('');
   async function remove(branch: BranchView) {
     if (
-      !(await confirmAction(t('Hapus cabang keluarga ini? Anggota dan hubungan tetap tersimpan.')))
+      !(await confirmAction(t('Hapus cabang keluarga ini? Anggota dan hubungan tetap tersimpan.'), {
+        title: 'Hapus cabang',
+        action: 'Hapus cabang',
+        danger: true,
+      }))
     )
       return;
     setBusy(true);
@@ -58,7 +62,7 @@ export default function BranchManager({
       >
         <Button
           type="button"
-          className="button primary"
+
           disabled={!writable || busy}
           onClick={() => setEditing(null)}
         >
@@ -105,8 +109,9 @@ export default function BranchManager({
                   </td>
                   <td className="row-actions">
                     <Button
+                      size="icon"
                       variant="ghost"
-                      className="icon-button"
+
                       aria-label={`${t('Edit cabang')} ${formatFamilyName(branch.name, locale)}`}
                       title={t('Edit cabang')}
                       disabled={!writable || busy}
@@ -115,8 +120,9 @@ export default function BranchManager({
                       <Pencil size={18} />
                     </Button>
                     <Button
+                      size="icon"
                       variant="ghost"
-                      className="icon-button danger"
+                      className="text-destructive"
                       aria-label={`${t('Hapus cabang')} ${formatFamilyName(branch.name, locale)}`}
                       title={t('Hapus cabang')}
                       disabled={!writable || busy}
@@ -259,7 +265,7 @@ function BranchEditor({
           </p>
         )}
         <div className="modal-actions">
-          <Button type="submit" className="button primary" disabled={busy} aria-busy={busy}>
+          <Button type="submit" disabled={busy} aria-busy={busy}>
             {t(busy ? 'Menyimpan…' : 'Simpan cabang')}
           </Button>
         </div>

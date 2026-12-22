@@ -81,11 +81,14 @@ test('large partnership groups route around cards and keep reference siblings in
   const reference = cards.find((card) => card.id === 'siti')!;
   expect(cards.find((card) => card.id === 'older')!.x).toBeLessThan(reference.x);
   expect(cards.find((card) => card.id === 'younger')!.x).toBeGreaterThan(reference.x);
-  const paths = await page
-    .locator('.react-flow__edge-partner .react-flow__edge-path')
-    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('d')!));
+  // A rounded corner stays inside the straight corner it replaces, so check that.
+  const paths = (
+    await page
+      .locator('.react-flow__edge-partner .react-flow__edge-path')
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('d')!))
+  ).map((path) => path.replace(/Q (\S+ \S+) (\S+ \S+)/g, 'L $1 L $2'));
   expect(paths).toHaveLength(6);
-  expect(paths.filter((path) => path.includes('V'))).toHaveLength(4);
+  expect(paths.filter((path) => path.includes('V'))).toHaveLength(3);
   expect(paths.every((path) => /^[MLHV\d.e+\s-]+$/.test(path))).toBe(true);
   // Every rendered segment must avoid the interior of every card, including
   // the intermediate partners that previously hid long straight connections.
@@ -151,7 +154,7 @@ test('large partnership groups route around cards and keep reference siblings in
   await expect(edgePath('parent-siti')).not.toHaveCSS('stroke', color);
   const darkColor = await edgePath('parent-siti').evaluate((node) => getComputedStyle(node).stroke);
   await expect(edgePath('parent-older')).toHaveCSS('stroke', darkColor);
-  await page.getByRole('button', { name: 'Tutup pengaturan', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.graph-area')).toHaveAttribute('data-layout-version', version!);
   await page.getByRole('button', { name: 'Buka profil Siti Nurhaliza', exact: true }).click();
   await expect(page.locator('.profile-panel')).toBeVisible();
@@ -252,10 +255,9 @@ test('fictional extended family exercises ancestry routing, profiles, photos and
   await expect(page.locator('.member-card.reference')).toContainText('Aditya Pratama');
   await expect(page.locator('.graph-loading')).toHaveCount(0);
   const referenceVersion = await page.locator('.graph-area').getAttribute('data-layout-version');
-  await page
-    .locator('.tree-toolbar')
-    .getByRole('button', { name: 'Hanya garis keluarga ini', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Opsi silsilah', exact: true }).click();
+  await page.getByLabel('Hanya garis keluarga ini', { exact: true }).check();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.graph-area')).toHaveAttribute(
     'data-layout-version',
     referenceVersion!,
@@ -274,7 +276,7 @@ test('fictional extended family exercises ancestry routing, profiles, photos and
   await expect(page.locator('.react-flow__edge-parent').first()).toBeAttached();
 });
 
-test('family users discover cousins and similar ages; connections stay on the toolbar', async ({
+test('family users discover cousins and similar ages; connections can be filtered from the tree options', async ({
   page,
   context,
 }) => {
@@ -294,19 +296,15 @@ test('family users discover cousins and similar ages; connections stay on the to
   await expect(page.locator('.family-tracer')).toHaveCount(0);
   const card = page.getByRole('button', { name: 'Buka profil Naufal Aditya', exact: true });
   await expect(card.locator('.member-age')).toContainText('tahun');
-  const toggle = page
-    .locator('.tree-toolbar')
-    .getByRole('button', { name: 'Hanya garis keluarga ini', exact: true });
-  await expect(toggle).toBeVisible();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Opsi silsilah', exact: true }).click();
+  const toggle = page.getByLabel('Hanya garis keluarga ini', { exact: true });
+  await expect(toggle).not.toBeChecked();
   const allConnections = await page.locator('.react-flow__edge').count();
-  await toggle.click();
+  await toggle.check();
   await expect.poll(() => page.locator('.react-flow__edge').count()).toBeLessThan(allConnections);
-  await page
-    .locator('.tree-toolbar')
-    .getByRole('button', { name: 'Tampilkan semua garis', exact: true })
-    .click();
+  await toggle.uncheck();
   await expect.poll(() => page.locator('.react-flow__edge').count()).toBe(allConnections);
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Cari hubungan', exact: true }).click();
   await page.getByRole('button', { name: 'Cari kerabat', exact: true }).click();
   const finder = page.locator('.relative-finder');

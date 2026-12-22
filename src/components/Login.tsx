@@ -5,16 +5,27 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePreferences, PreferenceControls } from './Preferences';
 import { useEffect, useState } from 'react';
-import { TreePine, ArrowRight, Eye, EyeOff, Fingerprint } from 'lucide-react';
+import { Eye, EyeOff, Fingerprint } from 'lucide-react';
+import { safeNextPath, signInPath } from '@/lib/next-path';
+import Brand from './Brand';
+import LoginIllustration from './LoginIllustration';
 import { api } from './shared';
 import {
   deviceUsesPasskey,
-  passkeyCancelled,
+  passkeyError,
   passkeysSupported,
   signInWithPasskey,
 } from './passkey-client';
-export default function Login({ demo, configured }: { demo: boolean; configured: boolean }) {
-  const { t, locale } = usePreferences();
+export default function Login({
+  demo,
+  configured,
+  next,
+}: {
+  demo: boolean;
+  configured: boolean;
+  next?: string;
+}) {
+  const { t } = usePreferences();
 
   const [username, setUsername] = useState(''),
     [password, setPassword] = useState(''),
@@ -31,14 +42,18 @@ export default function Login({ demo, configured }: { demo: boolean; configured:
     setPasskeys(passkeysSupported());
     setPasskeyFirst(passkeysSupported() && deviceUsesPasskey());
   }, []);
+  const open = (identified: boolean) => {
+    const destination = safeNextPath(next) || '/';
+    window.location.href = identified ? destination : signInPath(destination, '/masuk/siapa');
+  };
   async function passkey() {
     setBusy(true);
     setError('');
     try {
       const result = await signInWithPasskey();
-      window.location.href = result.skipIdentity ? '/' : '/masuk/siapa';
+      open(result.skipIdentity);
     } catch (e) {
-      if (!passkeyCancelled(e)) setError((e as Error).message);
+      setError(passkeyError(e));
       setBusy(false);
     }
   }
@@ -51,61 +66,36 @@ export default function Login({ demo, configured }: { demo: boolean; configured:
         method: 'POST',
         body: JSON.stringify({ username, password, remember }),
       });
-      window.location.href = result.role === 'admin' || result.skipIdentity ? '/' : '/masuk/siapa';
+      open(result.role === 'admin' || !!result.skipIdentity);
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
     }
   }
   return (
-    <main className="login-page login-sidebar-layout">
+    <main className="login-page">
       <section className="login-story">
         <a href="/masuk" className="brand">
-          <span className="brand-symbol">
-            <TreePine size={28} />
-          </span>
-          <span>
-            silsilah<span className="brand-dot">.</span>
-          </span>
+          <Brand size={28} />
         </a>
-        <div className="login-illustration" aria-hidden="true">
-          <svg viewBox="0 0 460 280" className="illustration-lines">
-            <path
-              d="M170 58 H290 M230 58 V108 H105 V144 M230 108 H355 V144 M105 178 V220 H65 M105 220 H185 M355 178 V220 H305 M355 220 H425"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            />
-          </svg>
-          {['HW', 'AM', 'RW', 'SW', 'SN', 'AP', 'NA'].map((name, i) => (
-            <div key={name} className={`illustration-member illustration-${i}`}>
-              <span>{name}</span>
-              <i />
-            </div>
-          ))}
-        </div>
+        <LoginIllustration />
       </section>
       <section className="login-form-side">
         <div className="login-card">
           <a href="/masuk" className="brand login-mobile-brand">
-            <TreePine size={28} />
-            <span>silsilah.</span>
+            <Brand size={28} />
           </a>
           <h1>{t('Masuk')}</h1>
           {!configured ? (
-            <div className="error">
-              {t(
-                'Akses belum dikonfigurasi. Pengelola perlu mengisi variabel lingkungan sesuai README.',
-              )}
-            </div>
+            <div className="error">{t('Akses belum disiapkan. Hubungi pengelola keluarga.')}</div>
           ) : (
             <>
               {passkeyFirst && (
                 <div className="passkey-login">
                   <Button
-                    variant="default"
+                    size="lg"
                     type="button"
-                    className="button primary full invite-button"
+                    className="w-full"
                     aria-busy={busy}
                     disabled={!ready || busy}
                     onClick={passkey}
@@ -115,9 +105,10 @@ export default function Login({ demo, configured }: { demo: boolean; configured:
                   </Button>
                   {!showPassword && (
                     <Button
-                      variant="ghost"
+                      size="text"
+                      variant="link"
                       type="button"
-                      className="text-button"
+
                       onClick={() => setShowPassword(true)}
                     >
                       {t('Masuk dengan kata sandi')}
@@ -163,9 +154,10 @@ export default function Login({ demo, configured }: { demo: boolean; configured:
                         placeholder={t('Masukkan kata sandi')}
                       />
                       <Button
+                        size="icon"
                         variant="ghost"
                         type="button"
-                        className="icon-button"
+
                         aria-label={show ? t('Sembunyikan kata sandi') : t('Tampilkan kata sandi')}
                         onClick={() => setShow(!show)}
                       >
@@ -186,14 +178,12 @@ export default function Login({ demo, configured }: { demo: boolean; configured:
                     </p>
                   )}
                   <Button
-                    variant="default"
-                    className="button primary full"
+                    className="w-full"
                     aria-busy={busy}
                     disabled={!ready || busy}
                     type="submit"
                   >
                     {t(busy ? 'Sedang masuk…' : 'Masuk')}
-                    <ArrowRight size={20} />
                   </Button>
                 </form>
               )}

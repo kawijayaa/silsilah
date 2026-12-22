@@ -1,11 +1,19 @@
 'use client';
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
-import { TreePine, ArrowRight, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
+import { safeNextPath } from '@/lib/next-path';
+import Brand from './Brand';
 import { api, Avatar, PersonPicker } from './shared';
 import { usePreferences } from './Preferences';
 import type { Summary } from '@/lib/types';
-export default function Identify({ initialPerson }: { initialPerson?: Summary }) {
+export default function Identify({
+  initialPerson,
+  next,
+}: {
+  initialPerson?: Summary;
+  next?: string;
+}) {
   const { t } = usePreferences();
   const [person, setPerson] = useState<Summary | null>(initialPerson || null);
   const [busy, setBusy] = useState(false),
@@ -16,7 +24,7 @@ export default function Identify({ initialPerson }: { initialPerson?: Summary })
     setError('');
     try {
       await api('/api/auth', { method: 'PATCH', body: JSON.stringify({ personId: person.id }) });
-      window.location.href = '/';
+      window.location.href = safeNextPath(next) || '/';
     } catch (e) {
       setError((e as Error).message);
       setBusy(false);
@@ -25,7 +33,9 @@ export default function Identify({ initialPerson }: { initialPerson?: Summary })
   return (
     <main className="identify-page">
       <section className="identify-card">
-        <TreePine size={40} />
+        <div className="brand">
+          <Brand size={28} />
+        </div>
         <h1>{t('Siapa Anda dalam keluarga?')}</h1>
         <p>{t('Pilih profil Anda sebagai acuan awal.')}</p>
         <PersonPicker scope="identity" onSelect={setPerson} />
@@ -51,18 +61,16 @@ export default function Identify({ initialPerson }: { initialPerson?: Summary })
           </p>
         )}
         <Button
-          variant="default"
-          className="button primary full"
+          className="w-full"
           aria-busy={busy}
           disabled={!person || busy}
           onClick={continueToTree}
         >
           {t(busy ? 'Menyimpan…' : 'Buka silsilah keluarga')}
-          <ArrowRight size={20} />
         </Button>
         <Button
           variant="ghost"
-          className="text-button"
+          size="text"
           onClick={async () => {
             try {
               await api('/api/auth', { method: 'DELETE' });

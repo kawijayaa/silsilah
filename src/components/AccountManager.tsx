@@ -38,7 +38,7 @@ export default function AccountManager({
 }) {
   const { t } = usePreferences();
   const [accounts, setAccounts] = useState<AccountRow[]>([]),
-    [editing, setEditing] = useState<PublicAccount | null | undefined>(undefined),
+    [editing, setEditing] = useState<AccountRow | null | undefined>(undefined),
     [error, setError] = useState(''),
     [revision, setRevision] = useState(0),
     [loading, setLoading] = useState(true);
@@ -53,6 +53,7 @@ export default function AccountManager({
         t(
           'Keluarkan semua anggota keluarga dari semua perangkat? Setiap perangkat pribadi harus diundang ulang.',
         ),
+        { title: 'Akhiri semua sesi keluarga', action: 'Akhiri semua sesi', danger: true },
       ))
     )
       return;
@@ -69,7 +70,11 @@ export default function AccountManager({
   }
   async function remove(account: PublicAccount) {
     if (
-      !(await confirmAction(t(`Hapus akun ${account.username}? Akun ini tidak dapat masuk lagi.`)))
+      !(await confirmAction(t(`Hapus akun ${account.username}? Akun ini tidak dapat masuk lagi.`), {
+        title: 'Hapus akun',
+        action: 'Hapus akun',
+        danger: true,
+      }))
     )
       return;
     setDeleting(account.id);
@@ -125,12 +130,7 @@ export default function AccountManager({
           'Siapa yang dapat masuk, perannya, dan anggota keluarga yang ditugaskan kepadanya.',
         )}
       >
-        <Button
-          variant="default"
-          className="button primary"
-          disabled={!writable}
-          onClick={() => setEditing(null)}
-        >
+        <Button disabled={!writable} onClick={() => setEditing(null)}>
           <Plus size={18} />
           {t('Tambah akun')}
         </Button>
@@ -140,7 +140,7 @@ export default function AccountManager({
           {error}
           <Button
             variant="outline"
-            className="button secondary"
+
             onClick={() => setRevision((value) => value + 1)}
           >
             {t('Coba lagi')}
@@ -188,7 +188,7 @@ export default function AccountManager({
                       </Badge>
                     )}
                     {account.source === 'environment' && (
-                      <small className="cell-note">{t('Dari konfigurasi server')}</small>
+                      <small className="cell-note">{t('Akun bawaan')}</small>
                     )}
                   </td>
                   <td data-label={t('Peran')}>
@@ -206,8 +206,9 @@ export default function AccountManager({
                     {account.source === 'database' && (
                       <>
                         <Button
+                          size="icon"
                           variant="ghost"
-                          className="icon-button"
+
                           disabled={loading || !!deleting}
                           aria-label={t(
                             account.role === 'admin'
@@ -224,8 +225,9 @@ export default function AccountManager({
                           )}
                         </Button>
                         <Button
+                          size="icon"
                           variant="ghost"
-                          className="icon-button"
+
                           disabled={!writable || loading || !!deleting}
                           aria-label={t(`Edit akun ${account.username}`)}
                           title={t('Edit akun')}
@@ -234,8 +236,9 @@ export default function AccountManager({
                           <Pencil size={18} />
                         </Button>
                         <Button
+                          size="icon"
                           variant="ghost"
-                          className="icon-button danger"
+                          className="text-destructive"
                           disabled={
                             !writable || loading || !!deleting || account.id === currentUserId
                           }
@@ -276,8 +279,8 @@ export default function AccountManager({
           </p>
         </div>
         <Button
-          variant="outline"
-          className="button secondary danger"
+          variant="destructiveOutline"
+
           disabled={!writable || ending}
           aria-busy={ending}
           onClick={endFamilySessions}
@@ -327,7 +330,7 @@ function AccountEditor({
   onClose,
   onSaved,
 }: {
-  account: PublicAccount | null;
+  account: AccountRow | null;
   /** Starts a new account already assigned to this member. */
   member?: { id: string; name: string };
   initialUsername?: string;
@@ -344,53 +347,29 @@ function AccountEditor({
     [members, setMembers] = useState<{ id: string; name: string }[]>(
       member
         ? [member]
-        : (account?.member_ids || []).map((id) => ({ id, name: t('Memuat profil…') })),
+        : (account?.member_ids || []).map((id) => ({
+            id,
+            name:
+              account?.members?.find((assigned) => assigned.id === id)?.name ||
+              t('Profil tidak tersedia'),
+          })),
     ),
     [memberTouched, setMemberTouched] = useState(!!member),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const assignmentIds = account?.member_ids || [];
-  const [memberBusy, setMemberBusy] = useState(!!assignmentIds.length);
-  useEffect(() => {
-    if (!assignmentIds.length || memberTouched) {
-      setMemberBusy(false);
-      return;
-    }
-    const controller = new AbortController();
-    setMemberBusy(true);
-    Promise.allSettled(
-      assignmentIds.map((id) =>
-        api<{ person: Summary }>('/api/family?kind=profile&id=' + encodeURIComponent(id), {
-          signal: controller.signal,
-        }),
-      ),
-    )
-      .then((results) => {
-        if (controller.signal.aborted) return;
-        setMembers(
-          results.map((result, index) => ({
-            id: assignmentIds[index],
-            name:
-              result.status === 'fulfilled' ? result.value.person.name : t('Profil tidak tersedia'),
-          })),
-        );
-        const failed = results.find((result) => result.status === 'rejected');
-        if (failed?.status === 'rejected') setError(failed.reason.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setMemberBusy(false);
-      });
-    return () => controller.abort();
-  }, [account?.id, memberTouched]);
   // Close relatives of each assigned member, offered as one-click additions.
   const [relatives, setRelatives] = useState<Record<string, Relatives>>({});
   const requested = useRef(new Set<string>());
   useEffect(() => {
-    for (const { id } of members) {
+    // Looking up every relative of a very large assignment would flood the server.
+    for (const { id } of members.slice(-10)) {
       if (requested.current.has(id)) continue;
       requested.current.add(id);
       const pick = ({ id, name }: Summary) => ({ id, name });
-      api<ProfileRelations>('/api/family?kind=profile&id=' + encodeURIComponent(id))
+      api<ProfileRelations>('/api/family?kind=profile&id=' + encodeURIComponent(id), {
+        silent: true,
+      })
         .then((profile) =>
           setRelatives((previous) => ({
             ...previous,
@@ -485,6 +464,13 @@ function AccountEditor({
             onChange={(e) => setPassword(e.target.value)}
           />
         </Field>
+        {account && password && (
+          <small className="muted">
+            {t(
+              'Kata sandi baru mengeluarkan akun ini dari semua perangkat. Sidik jari yang terdaftar tetap berlaku.',
+            )}
+          </small>
+        )}
         {role === 'family' && !account && (
           <small className="muted">
             {t('Tanpa kata sandi, anggota masuk melalui undangan perangkat dari daftar akun.')}
@@ -517,9 +503,6 @@ function AccountEditor({
             )}
           </small>
         </div>
-        {memberBusy && (
-          <Skeleton className="h-12 w-full" role="status" aria-label={t('Memuat profil…')} />
-        )}
         {members.map((member) => {
           const assigned = new Set(members.map((person) => person.id));
           const groups = relativeGroups
@@ -536,9 +519,10 @@ function AccountEditor({
               <div className="selected-account-member">
                 <strong>{member.name}</strong>
                 <Button
-                  variant="ghost"
+                  size="text"
+                  variant="link"
                   type="button"
-                  className="text-button"
+
                   onClick={() => {
                     setMemberTouched(true);
                     setMembers((previous) => previous.filter((person) => person.id !== member.id));
@@ -559,7 +543,7 @@ function AccountEditor({
                       key={group.label}
                       variant="outline"
                       type="button"
-                      className="button secondary"
+
                       title={group.people.map((person) => person.name).join(', ')}
                       onClick={() => addMembers(group.people)}
                     >
@@ -571,7 +555,7 @@ function AccountEditor({
                     <Button
                       variant="outline"
                       type="button"
-                      className="button secondary"
+
                       onClick={() => addMembers(everyone)}
                     >
                       <Plus size={14} />
@@ -596,20 +580,14 @@ function AccountEditor({
           <Button
             variant="outline"
             type="button"
-            className="button secondary"
+
             onClick={async () => {
               if (await confirmDiscard()) onClose();
             }}
           >
             {t('Batal')}
           </Button>
-          <Button
-            variant="default"
-            className="button primary"
-            aria-busy={busy}
-            disabled={busy}
-            type="submit"
-          >
+          <Button aria-busy={busy} disabled={busy} type="submit">
             {t(busy ? 'Menyimpan…' : 'Simpan akun')}
           </Button>
         </div>

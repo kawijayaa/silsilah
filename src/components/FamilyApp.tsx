@@ -1,86 +1,41 @@
 'use client';
-import { Badge } from '@/components/ui/badge';
-import RelativeFinder from './RelativeFinder';
-import RelationMemberPicker from './RelationMemberPicker';
-import { formatFamilyName, namedRelationshipLabel } from '@/lib/i18n';
-import type { FamilyMeta as Meta } from '@/lib/family-meta';
-import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
-import { Label } from '@/components/ui/label';
-import { confirmAction } from './Confirmation';
-import { usePreferences, PreferenceControls } from './Preferences';
-import { useCallback, useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
-  TreePine,
-  Network,
-  Users,
-  GitCompareArrows,
-  Settings2,
-  ClipboardList,
-  LogOut,
-  ArrowRight,
-  ArrowLeftRight,
   ArrowLeft,
-  ArrowUpRight,
-  ChevronDown,
-  Plus,
-  X,
-  MapPin,
-  GraduationCap,
-  BriefcaseBusiness,
-  Heart,
-  Lightbulb,
-  CalendarDays,
-  Leaf,
-  ShieldCheck,
-  BookOpen,
-  Pencil,
-  Archive,
-  Link2,
-  Trash2,
-  Check,
-  Info,
   Focus,
-  Search,
+  Info,
   Menu,
-  PanelLeftOpen,
   PanelLeftClose,
-  LayoutDashboard,
-  UserPlus,
+  PanelLeftOpen,
+  Plus,
+  TreePine,
+  X,
 } from 'lucide-react';
-import type {
-  GraphResult,
-  Person,
-  Relation,
-  Role,
-  Summary,
-  ParentLink,
-  Partnership,
-} from '@/lib/types';
-import { summary } from '@/lib/types';
-import { explainPath, stepTerm } from '@/lib/relation-explain';
-import { MemberAccount } from './AccountManager';
-import ManagePage from './ManagePage';
-import AuditLog from './AuditLog';
+import { Button } from '@/components/ui/button';
+import type { FamilyMeta } from '@/lib/family-meta';
 import type { ManageSection } from '@/lib/manage-sections';
-import { confirmDiscard, useProgress } from './progress';
-import { educationYears, sortEducation } from '@/lib/profile-fields';
-import { canRequestProfileChange } from '@/lib/member-access';
-import { memberAge, formatDisplayDate } from '@/lib/dates';
+import type { Person, Role, Summary } from '@/lib/types';
+import { MemberAccount } from './AccountManager';
+import HelpDialog from './family/HelpDialog';
+import LinkEditor from './family/LinkEditor';
+import ProfilePanel from './family/ProfilePanel';
+import RelationLookup from './family/RelationLookup';
+import ReviewNotice from './family/ReviewNotice';
+import Sidebar from './family/Sidebar';
+import ToastMessage from './family/ToastMessage';
+import TreeToolbar from './family/TreeToolbar';
+import { ownUrlPage, type Page, type Profile, type Toast } from './family/types';
+import { useTreeView, type InitialTreeView } from './family/useTreeView';
+import ManagePage from './ManagePage';
 import MemberEditor, { type QuickAdd } from './MemberEditor';
 import MemberProposals from './MemberProposals';
+import { usePreferences } from './Preferences';
 import ProfileRequests from './ProfileRequests';
-import {
-  api,
-  Avatar,
-  Field,
-  Loading,
-  GraphLoading,
-  Modal,
-  PersonPicker,
-  ProfileDialog,
-} from './shared';
+import { confirmDiscard } from './progress';
+import RelativeFinder from './RelativeFinder';
+import { api, Avatar, GraphLoading, Modal, PersonPicker } from './shared';
+
 const FamilyGraph = dynamic(() => import('./FamilyGraph'), {
   ssr: false,
   loading: () => (
@@ -89,40 +44,31 @@ const FamilyGraph = dynamic(() => import('./FamilyGraph'), {
     </div>
   ),
 });
-type Page = 'tree' | 'relations' | 'manage' | 'requests' | 'proposals';
-/** Pages with their own URL, reached by a full navigation and without the graph. */
-const ownUrlPage = (page: Page) => page === 'manage' || page === 'requests' || page === 'proposals';
-type Profile = {
-  person: Person;
-  relation: Relation;
-  links: (ParentLink & { person: Summary })[];
-  partners: (Partnership & { person: Summary })[];
+const pageUrls: Record<Page, string> = {
+  tree: '/',
+  relations: '/?tool=relations',
+  manage: '/kelola',
+  requests: '/permintaan',
+  proposals: '/usulan',
 };
-type RelationResult = Relation & { people: Summary[]; a: Summary; b: Summary };
-const initialPerson: Summary = {
-  id: 'siti',
-  name: 'Siti Nurhaliza',
-  nickname: 'Siti',
-  dob: '1987-04-21',
-  residence: 'Bandung, Jawa Barat',
-  gender: 'female',
-  deceased: false,
-  hasPhoto: false,
-  version: 1,
+const pageTitles: Record<Page, string> = {
+  tree: 'Silsilah keluarga',
+  relations: 'Cari hubungan',
+  manage: 'Kelola keluarga',
+  requests: 'Usulan',
+  proposals: 'Usulan',
 };
-function ageLabel(person: Person) {
-  const age = memberAge(person.dob, person.deceased, person.dod);
-  return age ? `${age.min === age.max ? age.min : `${age.min}–${age.max}`} tahun` : 'Belum dicatat';
-}
-function dateLabel(date: string, locale: string) {
-  return formatDisplayDate(date, locale) || 'Belum dicatat';
-}
+/** What is open above the page. Only one editor is open at a time. */
+type Editor =
+  | { kind: 'member'; person: Person | null; quickAdd?: QuickAdd }
+  | { kind: 'link'; person: Person; other?: Summary }
+  | { kind: 'account'; person: Person };
+
 export default function FamilyApp({
   ownPersonId,
   memberIds,
   role,
   username,
-  demo,
   defaultPerson,
   initialTarget,
   initialReference,
@@ -135,380 +81,123 @@ export default function FamilyApp({
 }: {
   proposalRelative?: Summary;
   manageSection?: ManageSection;
-  initialMeta?: Meta;
+  initialMeta?: FamilyMeta;
   initialPage?: Page;
   requestId?: string;
   ownPersonId?: string;
   memberIds?: string[] | null;
   role: Role;
   username: string;
-  demo: boolean;
   defaultPerson?: Summary;
   initialTarget?: Summary;
   initialReference?: Summary;
-  initialView?: { mode?: string; depth?: number; branch?: string };
+  initialView?: InitialTreeView;
 }) {
-  const { t, locale } = usePreferences();
-
+  const { t } = usePreferences();
+  const hasTree = !ownUrlPage(initialPage);
+  const [page, setPage] = useState<Page>(initialPage);
+  const [meta, setMeta] = useState<FamilyMeta | null>(initialMeta || null);
+  const [revision, setRevision] = useState(0);
   const [pendingRequests, setPendingRequests] = useState(initialMeta?.pendingRequests || 0);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [actionError, setActionError] = useState('');
+  const [refPicker, setRefPicker] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [sidebarHidden, setSidebarHidden] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const [relationTool, setRelationTool] = useState<'pair' | 'group'>('pair');
+
+  const select = (id: string | null) => {
+    setActionError('');
+    setSelected(id);
+  };
+  const refresh = () => {
+    setActionError('');
+    setRevision((r) => r + 1);
+  };
+  const notify = useCallback((text: string, undo?: () => void) => setToast({ text, undo }), []);
+  const firstPerson = defaultPerson || initialMeta?.startingPerson || null;
+  const view = useTreeView({
+    enabled: hasTree,
+    page,
+    setPage,
+    revision,
+    initialMeta,
+    initialReference: initialReference || firstPerson,
+    initialFocus: initialTarget || firstPerson,
+    initialView,
+    onMeta: (next) => {
+      setMeta(next);
+      setPendingRequests(next.pendingRequests);
+    },
+    onRestore: () => select(null),
+  });
+  const { reference, graph } = view;
+
   useEffect(() => {
     // Rotates a personal device's session token; a no-op for password sessions.
     void fetch('/api/auth/renew', { method: 'POST' }).catch(() => {});
   }, []);
+  const loadPending = useCallback(
+    () =>
+      api<{ pending: number }>('/api/profile-requests?summary=1', { silent: true })
+        .then((r) => setPendingRequests(r.pending))
+        .catch(() => {}),
+    [],
+  );
   useEffect(() => {
     if (role !== 'admin') return;
-    let stale = false;
-    const load = () =>
-      api<{ pending: number }>('/api/profile-requests?summary=1')
-        .then((r) => {
-          if (!stale) setPendingRequests(r.pending);
-        })
-        .catch(() => {});
-    if (!initialMeta) load();
-    const timer = setInterval(load, 30000);
-    window.addEventListener('focus', load);
+    const timer = setInterval(loadPending, 30000);
+    window.addEventListener('focus', loadPending);
     return () => {
-      stale = true;
       clearInterval(timer);
-      window.removeEventListener('focus', load);
+      window.removeEventListener('focus', loadPending);
     };
-  }, [role]);
-  const [page, setPage] = useState<Page>(initialPage),
-    [meta, setMeta] = useState<Meta | null>(initialMeta || null),
-    [graph, setGraph] = useState<GraphResult | null>(null),
-    [graphBusy, setGraphBusy] = useState(false),
-    [error, setError] = useState(''),
-    [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
-  const [reference, setReference] = useState<Summary>(
-      initialReference || defaultPerson || initialMeta?.startingPerson || initialPerson,
-    ),
-    [focus, setFocus] = useState<Summary>(
-      initialTarget || defaultPerson || initialMeta?.startingPerson || initialPerson,
-    ),
-    [selected, setSelected] = useState<string | null>(null),
-    [profile, setProfile] = useState<Profile | null>(null),
-    [profileBusy, setProfileBusy] = useState(false),
-    [profileError, setProfileError] = useState('');
-  const [linkTarget, setLinkTarget] = useState<Summary | undefined>();
-  const [branchId, setBranchId] = useState(initialView?.branch || '');
-  const [mode, setMode] = useState(
-      initialView?.mode && initialView.mode !== 'all'
-        ? initialView.mode
-        : initialView?.depth
-          ? 'nearby'
-          : 'all',
-    ),
-    [depth, setDepth] = useState(
-      initialView?.mode && initialView.mode !== 'all' ? initialView.depth || 2 : 0,
-    ),
-    [centerRequest, setCenterRequest] = useState(0),
-    [path, setPath] = useState<string[]>([]),
-    [revision, setRevision] = useState(0),
-    [refPicker, setRefPicker] = useState(false),
-    [help, setHelp] = useState(false),
-    [edit, setEdit] = useState<Person | null | undefined>(undefined),
-    [quickAdd, setQuickAdd] = useState<QuickAdd | undefined>(),
-    [link, setLink] = useState<Person | null>(null),
-    [accountFor, setAccountFor] = useState<Person | null>(null),
-    [menu, setMenu] = useState(false),
-    [settings, setSettings] = useState(false),
-    [sidebarHidden, setSidebarHidden] = useState(false);
-  const [mobileNavigation, setMobileNavigation] = useState(false);
-  // Phones start with the tree menu collapsed so the tree gets the screen; the
-  // choice is remembered per device (storage can be unavailable).
-  const [mobileToolbarHidden, setMobileToolbarHidden] = useState(true);
-  useEffect(() => {
-    try {
-      if (localStorage.getItem('silsilah_mobile_toolbar') === 'shown')
-        setMobileToolbarHidden(false);
-    } catch {}
-  }, []);
-  const toggleMobileToolbar = () =>
-    setMobileToolbarHidden((hidden) => {
-      try {
-        localStorage.setItem('silsilah_mobile_toolbar', hidden ? 'shown' : 'hidden');
-      } catch {}
-      return !hidden;
-    });
+  }, [role, loadPending]);
   useEffect(() => {
     const media = window.matchMedia('(max-width: 760px)');
-    const update = () => setMobileNavigation(media.matches);
+    const update = () => setMobile(media.matches);
     update();
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
-  const navigationHidden = mobileNavigation ? !menu : sidebarHidden;
-  const [relationTool, setRelationTool] = useState<'pair' | 'group'>('pair');
-  const [showAllConnections, setShowAllConnections] = useState(true);
-  const notify = useCallback((text: string, undo?: () => void) => {
-    setToast({ text, undo });
-  }, []);
   useEffect(() => {
-    if (toast) {
-      // Leave an undoable action on screen a little longer.
-      const t = setTimeout(() => setToast(null), toast.undo ? 8000 : 5000);
-      return () => clearTimeout(t);
-    }
+    if (!toast) return;
+    // Leave an undoable action on screen a little longer.
+    const timer = setTimeout(() => setToast(null), toast.undo ? 8000 : 5000);
+    return () => clearTimeout(timer);
   }, [toast]);
-  // Keep the visible tree view in the URL: Back undoes navigation and the link
-  // can be shared. The first render keeps the URL it was opened with.
-  const lastUrl = useRef<string | null>(null);
-  useEffect(() => {
-    if (ownUrlPage(initialPage)) return;
-    const params = new URLSearchParams();
-    if (page === 'relations') params.set('tool', 'relations');
-    params.set('target', focus.id);
-    params.set('ref', reference.id);
-    if (mode !== 'all') params.set('mode', mode);
-    if (mode !== 'all' && depth) params.set('depth', String(depth));
-    if (branchId) params.set('branch', branchId);
-    const url = `/?${params}`;
-    // Effects can run twice for the same state (React StrictMode); only a real
-    // change of view becomes a history entry.
-    const first = lastUrl.current === null;
-    if (url === lastUrl.current) return;
-    lastUrl.current = url;
-    if (first || url === window.location.pathname + window.location.search) return;
-    window.history.pushState(null, '', url);
-  }, [page, focus.id, reference.id, mode, depth, branchId]);
-  useEffect(() => {
-    if (ownUrlPage(initialPage)) return;
-    const restore = async () => {
-      const params = new URLSearchParams(window.location.search);
-      const refId = params.get('ref'),
-        targetId = params.get('target');
-      try {
-        const data =
-          refId || targetId
-            ? await api<Meta>(
-                `/api/family?kind=meta&ref=${encodeURIComponent(refId || '')}&focus=${encodeURIComponent(targetId || '')}`,
-              )
-            : null;
-        const nextMode = params.get('mode') || 'all';
-        const validMode = ['all', 'nearby', 'ancestors', 'descendants'].includes(nextMode)
-          ? nextMode
-          : 'all';
-        const nextDepth = Math.max(0, Math.min(6, Number(params.get('depth')) || 0));
-        // Apply together so the URL effect sees the restored state, not a new step.
-        if (data?.referencePerson) setReference(data.referencePerson);
-        if (data?.focusPerson) setFocus(data.focusPerson);
-        else if (data?.referencePerson) setFocus(data.referencePerson);
-        setMode(validMode);
-        setDepth(validMode === 'all' ? 0 : nextDepth || 2);
-        setBranchId(params.get('branch') || '');
-        setPage(params.get('tool') === 'relations' ? 'relations' : 'tree');
-        setSelected(null);
-        setPath([]);
-        setCenterRequest((n) => n + 1);
-      } catch (e) {
-        setError((e as Error).message);
-      }
-    };
-    window.addEventListener('popstate', restore);
-    return () => window.removeEventListener('popstate', restore);
-  }, []);
-  useEffect(() => {
-    if (revision === 0 && initialMeta) return;
-    let stale = false;
-    const controller = new AbortController();
-    const referenceId = reference.id,
-      focusId = focus.id;
-    api<Meta>(
-      `/api/family?kind=meta&ref=${encodeURIComponent(reference.id)}&focus=${encodeURIComponent(focus.id)}`,
-      {
-        signal: controller.signal,
-      },
-    )
-      .then((data) => {
-        if (stale) return;
-        setMeta(data);
-        setPendingRequests(data.pendingRequests);
-        setBranchId((current) =>
-          current && !data.branches.some((branch) => branch.id === current) ? '' : current,
-        );
-        if (data.referencePerson || data.startingPerson)
-          setReference((current) =>
-            current.id === referenceId ? data.referencePerson || data.startingPerson! : current,
-          );
-        if (data.focusPerson || data.startingPerson)
-          setFocus((current) =>
-            current.id === focusId ? data.focusPerson || data.startingPerson! : current,
-          );
-      })
-      .catch((e) => {
-        if (!stale) setError(e.message);
-      });
-    return () => {
-      stale = true;
-      controller.abort();
-    };
-  }, [revision]);
-  useEffect(() => {
-    let stale = false;
-    if (ownUrlPage(initialPage) || !meta) return;
-    const controller = new AbortController();
-    setGraphBusy(true);
-    setError('');
-    api<GraphResult>(
-      `/api/family?focus=${encodeURIComponent(focus.id)}&ref=${encodeURIComponent(reference.id)}&mode=${mode}&depth=${depth}&branch=${encodeURIComponent(branchId)}${path.map((id) => `&p=${encodeURIComponent(id)}`).join('')}`,
-      { signal: controller.signal },
-    )
-      .then((g) => {
-        if (!stale) {
-          setGraph(g);
-          setGraphBusy(false);
-        }
-      })
-      .catch((e) => {
-        if (!stale) {
-          setError(e.message);
-          setGraphBusy(false);
-        }
-      });
-    return () => {
-      stale = true;
-      controller.abort();
-    };
-  }, [
-    !!meta,
-    mode === 'all' && depth === 0 ? '' : focus.id,
-    reference.id,
-    mode,
-    depth,
-    branchId,
-    mode === 'all' ? '' : path.join(','),
-    revision,
-  ]);
-  useEffect(() => {
-    if (!selected) {
-      setProfile(null);
-      setProfileError('');
-      return;
-    }
-    let stale = false;
-    const controller = new AbortController();
-    setProfile(null);
-    setProfileBusy(true);
-    setProfileError('');
-    api<Profile>(
-      `/api/family?kind=profile&id=${encodeURIComponent(selected)}&ref=${encodeURIComponent(reference.id)}`,
-      {
-        signal: controller.signal,
-      },
-    )
-      .then((p) => {
-        if (!stale) {
-          setProfile(p);
-          setProfileBusy(false);
-        }
-      })
-      .catch((e) => {
-        if (!stale) {
-          setProfileError(e.message);
-          setProfileBusy(false);
-        }
-      });
-    return () => {
-      stale = true;
-      controller.abort();
-    };
-  }, [selected, reference.id, revision]);
-  const refresh = () => {
-    setRevision((r) => r + 1);
-  };
-  // Members learn when an admin has reviewed one of their profile requests.
-  type ReviewedRequest = {
-    id: string;
-    personId: string;
-    personName: string;
-    status: 'pending' | 'approved' | 'rejected';
-    reviewedAt?: string;
-    rejectionReason?: string;
-    link?: { of: string };
-  };
-  const [reviewed, setReviewed] = useState<ReviewedRequest[]>([]);
-  const graphLoaded = !!graph;
-  useEffect(() => {
-    // Not urgent: wait for the tree so this request never delays it.
-    if (role !== 'family' || !graphLoaded) return;
-    let stale = false;
-    api<{ requests: ReviewedRequest[] }>('/api/profile-requests?compact=1')
-      .then((result) => {
-        if (stale) return;
-        let seen = '';
-        try {
-          seen = localStorage.getItem('silsilah_reviews_seen') || '';
-        } catch {}
-        // First visit on this device: only recent outcomes are news.
-        const since = seen || new Date(Date.now() - 30 * 86400000).toISOString();
-        setReviewed(
-          result.requests.filter(
-            (request) =>
-              request.status !== 'pending' && !!request.reviewedAt && request.reviewedAt > since,
-          ),
-        );
-      })
-      .catch(() => {});
-    return () => {
-      stale = true;
-    };
-  }, [role, revision, graphLoaded]);
-  const dismissReviewed = () => {
-    const latest = reviewed.reduce((max, r) => (r.reviewedAt! > max ? r.reviewedAt! : max), '');
-    try {
-      if (latest) localStorage.setItem('silsilah_reviews_seen', latest);
-    } catch {}
-    setReviewed([]);
-  };
+
   const navigate = async (next: Page) => {
-    setSettings(false);
-    const destination =
-      next === 'manage'
-        ? '/kelola'
-        : next === 'requests'
-          ? '/permintaan'
-          : next === 'proposals'
-            ? '/usulan'
-            : next === 'tree'
-              ? '/'
-              : '/?tool=relations';
-    const fullNavigation = ownUrlPage(next) || ownUrlPage(initialPage);
+    const fullNavigation = ownUrlPage(next) || !hasTree;
     if (!(await confirmDiscard(fullNavigation))) return;
     if (fullNavigation) {
-      window.location.href = destination;
+      window.location.href = pageUrls[next];
       return;
     }
     setPage(next);
-    setSettings(false);
     setMenu(false);
-    setSelected(null);
+    select(null);
   };
-  const showTree = async (p: Summary) => {
-    const fullNavigation = ownUrlPage(initialPage);
-    if (!(await confirmDiscard(fullNavigation))) return;
-    if (fullNavigation) {
-      window.location.href = `/?target=${encodeURIComponent(p.id)}`;
+  const showInTree = async (person: Summary) => {
+    if (!(await confirmDiscard(!hasTree))) return;
+    if (!hasTree) {
+      window.location.href = `/?target=${encodeURIComponent(person.id)}`;
       return;
     }
-
-    setFocus(p);
-    if (branchId && !p.branchIds?.includes(branchId)) setBranchId('');
-    setCenterRequest((n) => n + 1);
+    view.showPerson(person);
     setPage('tree');
-    setSelected(null);
-    setPath([]);
+    select(null);
   };
-  const useReference = async (p: Summary) => {
+  const makeReference = async (person: Summary) => {
     if (!(await confirmDiscard())) return;
-    setReference(p);
-
-    setFocus(p);
-    if (branchId && !p.branchIds?.includes(branchId)) setBranchId('');
-    setCenterRequest((n) => n + 1);
-    setSelected(null);
+    view.makeReference(person);
+    select(null);
     setRefPicker(false);
-    setPath([]);
-    notify(t(`${p.name} menjadi orang acuan.`));
+    notify(t(`${person.name} menjadi orang acuan.`));
   };
   async function logout() {
     if (!(await confirmDiscard(true))) return;
@@ -516,171 +205,71 @@ export default function FamilyApp({
       await api('/api/auth', { method: 'DELETE' });
       window.location.href = '/masuk';
     } catch (e) {
-      setError((e as Error).message);
+      setActionError((e as Error).message);
     }
   }
+  const setArchived = (id: string, archived: boolean) =>
+    api('/api/people', {
+      method: 'POST',
+      body: JSON.stringify({ action: archived ? 'archive' : 'restore', id }),
+    });
   async function archive(person: Person) {
-    if (
-      !(await confirmAction(
-        t(
-          `Arsipkan ${person.name}? Profil akan disembunyikan, dan hubungan yang melaluinya tidak ditampilkan. Data dapat dipulihkan melalui Kelola.`,
-        ),
-      ))
-    )
-      return;
+    setActionError('');
     try {
-      await api('/api/people', {
-        method: 'POST',
-        body: JSON.stringify({ action: 'archive', id: person.id }),
-      });
-      setSelected(null);
-      // Fall back to this family's starting member; the demo default may not exist.
-      const fallback =
-        meta?.startingPerson && meta.startingPerson.id !== person.id
-          ? meta.startingPerson
-          : initialPerson;
-      if (reference.id === person.id) setReference(fallback);
-      if (focus.id === person.id) setFocus(fallback);
+      await setArchived(person.id, true);
+      const start = meta?.startingPerson;
+      view.leave(person.id, start && start.id !== person.id ? start : null);
+      select(null);
       refresh();
       notify(t('Anggota diarsipkan.'), async () => {
         try {
-          await api('/api/people', {
-            method: 'POST',
-            body: JSON.stringify({ action: 'restore', id: person.id }),
-          });
+          await setArchived(person.id, false);
           refresh();
-          setSelected(person.id);
+          select(person.id);
           notify(t('Anggota dipulihkan.'));
         } catch (e) {
-          setError((e as Error).message);
+          setActionError((e as Error).message);
         }
       });
     } catch (e) {
-      setError((e as Error).message);
+      setActionError((e as Error).message);
     }
   }
+  async function linkDropped(from: string, to: string) {
+    setActionError('');
+    try {
+      const { person } = await api<Profile>(
+        `/api/family?kind=profile&id=${encodeURIComponent(from)}`,
+      );
+      setEditor({ kind: 'link', person, other: graph?.people.find((p) => p.id === to) });
+    } catch (e) {
+      setActionError((e as Error).message);
+    }
+  }
+  const pageError = actionError || view.error;
+  const profileOpen = !!selected && !editor;
+  const addMember = () => setEditor({ kind: 'member', person: null });
+
   return (
     <div className={`app-shell graph-workspace ${sidebarHidden ? 'sidebar-hidden' : ''}`}>
-      <aside
-        className={`sidebar ${menu ? 'mobile-open' : ''}`}
-        inert={navigationHidden}
-        aria-hidden={navigationHidden}
-      >
-        <a
-          href="/"
-          className="brand"
-          onClick={async (e) => {
-            e.preventDefault();
-            if (await confirmDiscard(true)) window.location.href = '/';
-          }}
-        >
-          <span className="brand-symbol">
-            <TreePine size={26} />
-          </span>
-          <span>
-            silsilah<span className="brand-dot">.</span>
-          </span>
-        </a>
-        <Button
-          variant="ghost"
-          className="icon-button mobile-navigation-close"
-          aria-label={t('Tutup navigasi')}
-          onClick={() => {
-            setMenu(false);
-            document.querySelector<HTMLButtonElement>('.mobile-menu')?.focus();
-          }}
-        >
-          <X size={22} />
-        </Button>
-        <nav aria-label={t('Navigasi utama')}>
-          {(
-            [
-              { id: 'tree', label: t('Silsilah keluarga'), icon: Network },
-              { id: 'relations', label: t('Cari hubungan'), icon: GitCompareArrows },
-              ...(role === 'admin'
-                ? [
-                    { id: 'requests', label: t('Permintaan profil'), icon: ClipboardList },
-                    { id: 'manage', label: t('Kelola keluarga'), icon: LayoutDashboard },
-                  ]
-                : [{ id: 'proposals', label: t('Usulan anggota'), icon: UserPlus }]),
-            ] as const
-          ).map((item) => (
-            <Button
-              variant="ghost"
-              key={item.id}
-              aria-label={item.label}
-              className={`nav-item justify-start ${!settings && page === item.id ? 'active' : ''}`}
-              onClick={() => navigate(item.id as Page)}
-            >
-              <item.icon size={21} />
-              {item.label}
-              {item.id === 'requests' && pendingRequests > 0 && (
-                <Badge
-                  variant="secondary"
-                  className="pending-badge"
-                  aria-label={t('Permintaan menunggu tinjauan')}
-                >
-                  {pendingRequests}
-                </Badge>
-              )}
-              {!settings && page === item.id && <span className="nav-dot" />}
-            </Button>
-          ))}
-          <Button
-            variant="ghost"
-            className={`nav-item justify-start ${settings ? 'active' : ''}`}
-            aria-label={t('Pengaturan')}
-            aria-pressed={settings}
-            onClick={() => {
-              setSettings((value) => !value);
-              setMenu(false);
-            }}
-          >
-            <Settings2 size={21} />
-            {t('Pengaturan')}
-            {settings && <span className="nav-dot" />}
-          </Button>
-        </nav>
-        <div className="sidebar-bottom">
-          <Button variant="ghost" className="nav-item justify-start" onClick={() => setHelp(true)}>
-            <BookOpen size={20} />
-            {t('Panduan singkat')}
-          </Button>
-          <div className="account">
-            <span className="account-avatar">
-              <ShieldCheck size={21} />
-            </span>
-            <span>
-              <strong>{username}</strong>
-              <small>{t(role === 'admin' ? 'Pengelola' : 'Keluarga')}</small>
-            </span>
-            <Button
-              variant="ghost"
-              aria-label={t('Keluar dari perangkat ini')}
-              className="icon-button"
-              onClick={logout}
-            >
-              <LogOut size={19} />
-            </Button>
-          </div>
-        </div>
-      </aside>
-      {menu && (
-        // A plain element: the shared Button's size/background utilities would
-        // shrink this full-screen scrim to one button's height.
-        <button
-          type="button"
-          className="sidebar-overlay"
-          aria-hidden="true"
-          tabIndex={-1}
-          onClick={() => setMenu(false)}
-        />
-      )}
-      <div className={`app-main ${ownUrlPage(page) ? 'management-page' : ''}`}>
+      <Sidebar
+        role={role}
+        username={username}
+        page={page}
+        pendingRequests={pendingRequests}
+        open={menu}
+        hidden={mobile ? !menu : sidebarHidden}
+        onNavigate={navigate}
+        onClose={() => setMenu(false)}
+        onHelp={() => setHelp(true)}
+        onLogout={logout}
+      />
+      <div className={`app-main ${hasTree ? '' : 'management-page'}`}>
         <header className="workspace-header">
           <Button
+            size="icon"
             variant="ghost"
-            className="icon-button sidebar-toggle"
+            className="sidebar-toggle"
             aria-label={t(sidebarHidden ? 'Tampilkan navigasi' : 'Sembunyikan navigasi')}
             aria-expanded={!sidebarHidden}
             onClick={() => setSidebarHidden((value) => !value)}
@@ -689,7 +278,7 @@ export default function FamilyApp({
               <>
                 <TreePine size={25} aria-hidden="true" />
                 <span className="collapsed-brand" aria-hidden="true">
-                  silsilah<span className="brand-dot">.</span>
+                  silsilah
                 </span>
                 <PanelLeftOpen size={20} aria-hidden="true" />
               </>
@@ -699,8 +288,9 @@ export default function FamilyApp({
           </Button>
           <div className="workspace-title">
             <Button
+              size="icon"
               variant="ghost"
-              className="icon-button mobile-menu"
+              className="mobile-menu"
               aria-label={t('Buka navigasi')}
               aria-expanded={menu}
               onClick={() => setMenu(!menu)}
@@ -708,412 +298,186 @@ export default function FamilyApp({
               <Menu size={23} />
             </Button>
             <div>
-              <h1>
-                {t(
-                  page === 'manage'
-                    ? 'Kelola keluarga'
-                    : page === 'requests'
-                      ? requestId
-                        ? 'Detail permintaan'
-                        : 'Permintaan profil'
-                      : page === 'proposals'
-                        ? 'Usulan anggota'
-                        : page === 'relations'
-                          ? 'Cari hubungan'
-                          : 'Silsilah keluarga',
-                )}
-              </h1>
-              <span>
-                {meta?.count ?? '…'} {t('anggota tercatat')}
-              </span>
+              <h1>{t(requestId ? 'Detail usulan' : pageTitles[page])}</h1>
+              {hasTree && (
+                <span>
+                  {meta?.count ?? '…'} {t('anggota tercatat')}
+                </span>
+              )}
             </div>
           </div>
           <div className="workspace-search">
             <PersonPicker
-              onSelect={(p) => {
-                setFocus(p);
-                setCenterRequest((n) => n + 1);
-                setSelected(p.id);
-                if (branchId && !p.branchIds?.includes(branchId)) setBranchId('');
+              onSelect={(person) => {
+                view.showPerson(person);
+                select(person.id);
               }}
             />
           </div>
           {role === 'admin' && (
             <Button
-              variant="default"
-              className="button primary add-button"
+              className="add-button"
               aria-label={t('Tambah anggota')}
               disabled={meta?.writable === false}
-              onClick={() => setEdit(null)}
+              onClick={addMember}
             >
               <Plus size={19} />
               <span>{t('Tambah anggota')}</span>
             </Button>
           )}
         </header>
-        {!!reviewed.length && (
-          <div className="review-notice" role="status">
-            <ClipboardList size={19} aria-hidden="true" />
-            <div>
-              {reviewed.map((request) => (
-                <p key={request.id}>
-                  {t(
-                    `${request.link ? 'Permintaan anggota baru' : 'Perubahan profil'} ${request.personName} ${request.status === 'approved' ? 'disetujui' : 'ditolak'}.`,
-                  )}
-                  {request.status === 'rejected' && request.rejectionReason && (
-                    <small>
-                      {t('Alasan:')} {request.rejectionReason}
-                    </small>
-                  )}
-                </p>
-              ))}
-            </div>
-            <span className="review-notice-actions">
-              {reviewed.length === 1 && (
-                <Button
-                  variant="ghost"
-                  className="text-button"
-                  onClick={() => {
-                    // A rejected new member never got a profile of their own.
-                    setSelected(
-                      reviewed[0].status === 'rejected' && reviewed[0].link
-                        ? reviewed[0].link.of
-                        : reviewed[0].personId,
-                    );
-                    dismissReviewed();
-                  }}
-                >
-                  {t('Lihat profil')}
-                </Button>
-              )}
-              <Button variant="ghost" className="text-button" onClick={dismissReviewed}>
-                {t('Tutup')}
-              </Button>
-            </span>
-          </div>
-        )}
-        {error && (
+        {/* Not urgent: wait for the tree so this request never delays it. */}
+        {role === 'family' && graph && <ReviewNotice revision={revision} onProfile={select} />}
+        {pageError && !profileOpen && (
           <div className="page-error" role="alert">
-            {error}
-            <Button variant="ghost" className="text-button" onClick={refresh}>
+            {pageError}
+            <Button
+              size="text"
+              variant="link"
+
+              onClick={() => {
+                view.clearError();
+                refresh();
+              }}
+            >
               {t('Coba lagi')}
             </Button>
           </div>
         )}
         <div className="workspace-content">
-          <section className="tree-section">
-            <div className="mobile-toolbar-control">
-              <Button
-                variant="ghost"
-                className="mobile-toolbar-toggle"
-                aria-expanded={!mobileToolbarHidden}
-                aria-controls="graph-menu-bar"
-                onClick={toggleMobileToolbar}
-              >
-                <Settings2 size={18} aria-hidden="true" />
-                <span className="mobile-toolbar-label">
-                  {t(mobileToolbarHidden ? 'Tampilkan menu silsilah' : 'Sembunyikan menu silsilah')}
-                  {mobileToolbarHidden && (
-                    <small>
-                      {[
-                        t(
-                          mode === 'nearby'
-                            ? 'Keluarga dekat'
-                            : mode === 'ancestors'
-                              ? 'Leluhur'
-                              : mode === 'descendants'
-                                ? 'Keturunan'
-                                : 'Semua anggota',
-                        ),
-                        mode !== 'all' && depth ? t(`${depth} generasi`) : '',
-                        branchId
-                          ? formatFamilyName(
-                              meta?.branches.find((branch) => branch.id === branchId)?.name || '',
-                              locale,
-                            )
-                          : '',
-                        `${t('Acuan')}: ${reference.nickname || reference.name}`,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </small>
-                  )}
+          {hasTree ? (
+            <section className="tree-section">
+              <TreeToolbar
+                view={view}
+                branches={meta?.branches || []}
+                mobile={mobile}
+                onPickReference={() => setRefPicker(true)}
+              />
+              <div className="tree-info">
+                <span role="status">
+                  {graph
+                    ? t(`${graph.shown} dari ${graph.count} anggota ditampilkan`)
+                    : t('Memuat silsilah…')}
+                  {graph && view.busy && t(' · Memuat…')}
                 </span>
-                <ChevronDown
-                  size={18}
-                  aria-hidden="true"
-                  className={mobileToolbarHidden ? '' : 'rotate-180'}
-                />
-              </Button>
-            </div>
-            <div
-              id="graph-menu-bar"
-              className="tree-toolbar"
-              hidden={mobileNavigation && mobileToolbarHidden}
-            >
-              <div className="segmented" aria-label={t('Jenis tampilan')}>
-                {[
-                  ['all', t('Semua anggota')],
-                  ['nearby', t('Keluarga dekat')],
-                  ['ancestors', t('Leluhur')],
-                  ['descendants', t('Keturunan')],
-                ].map(([id, label]) => (
+                {reference && (
                   <Button
-                    variant="ghost"
-                    key={id}
-                    aria-pressed={mode === id}
-                    className={mode === id ? 'active' : ''}
-                    onClick={() => {
-                      setMode(id);
-                      setDepth(id === 'all' ? 0 : depth || 2);
-                      setCenterRequest((value) => value + 1);
-                      setPath([]);
-                    }}
-                  >
-                    {label}
-                  </Button>
-                ))}
-              </div>
-              <div className="tree-options">
-                <Button
-                  variant="outline"
-                  className="button secondary connection-toggle"
-                  aria-pressed={showAllConnections}
-                  onClick={() => setShowAllConnections((all) => !all)}
-                >
-                  {showAllConnections ? t('Hanya garis keluarga ini') : t('Tampilkan semua garis')}
-                </Button>
-                {!!meta?.branches.length && (
-                  <Label className="depth-select branch-select">
-                    <span>{t('Cabang keluarga')}</span>
-                    <NativeSelect
-                      aria-label={t('Cabang keluarga')}
-                      value={branchId}
-                      onChange={(event) => {
-                        setBranchId(event.target.value);
-                        const branch = meta.branches.find(
-                          (branch) => branch.id === event.target.value,
-                        );
-                        if (branch?.startingPerson && !focus.branchIds?.includes(branch.id))
-                          setFocus(branch.startingPerson);
-                        setPath([]);
-                        setCenterRequest((value) => value + 1);
-                      }}
-                    >
-                      <option value="">{t('Semua cabang')}</option>
-                      {meta.branches.map((branch) => (
-                        <option key={branch.id} value={branch.id}>
-                          {formatFamilyName(branch.name, locale)}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </Label>
-                )}
-                <Label className="depth-select">
-                  <span>{t('Jangkauan')}</span>
-                  <NativeSelect
-                    aria-label={t('Jangkauan generasi')}
-                    value={depth}
-                    onChange={(e) => {
-                      const d = Number(e.target.value);
+                    size="text"
+                    variant="link"
 
-                      setDepth(d);
-                      setMode(d === 0 ? 'all' : mode === 'all' ? 'nearby' : mode);
-                      setCenterRequest((value) => value + 1);
-                      setPath([]);
-                    }}
+                    onClick={() => view.showPerson(reference)}
                   >
-                    <option value={0}>{t('Semua anggota')}</option>
-                    {[1, 2, 3, 4, 5, 6].map((n) => (
-                      <option key={n} value={n}>
-                        {t(`${n} generasi`)}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Label>
-                <Button
-                  variant="ghost"
-                  className="reference-select justify-start"
-                  disabled={meta?.count === 0}
-                  onClick={() => setRefPicker(true)}
-                >
-                  <span className="reference-tiny" />
-                  <span>
-                    <small>{t('Acuan')}</small>
-                    <strong>
-                      {meta?.count === 0 ? '—' : reference.nickname || reference.name}
-                    </strong>
-                  </span>
-                  <ChevronDown size={17} className="ml-auto" />
-                </Button>
-              </div>
-            </div>
-            <div className="tree-info">
-              <span>
-                <span className="status-dot" />
-                {graph
-                  ? t(`${graph.shown} dari ${graph.count} anggota ditampilkan`)
-                  : t('Memuat silsilah…')}
-                {graphBusy && t(' · Memuat…')}
-              </span>
-              <Button
-                variant="ghost"
-                className="text-button"
-                onClick={() => {
-                  setFocus(reference);
-                  if (branchId && !reference.branchIds?.includes(branchId)) setBranchId('');
-                  setCenterRequest((n) => n + 1);
-                  setPath([]);
-                }}
-              >
-                <Focus size={15} />
-                {t('Kembali ke acuan')}
-              </Button>
-            </div>
-            {graph?.people.length ? (
-              <FamilyGraph
-                graph={graph}
-                loading={graphBusy}
-                reference={reference.id}
-                focus={focus.id}
-                centerRequest={centerRequest}
-                compactFamily={mode === 'nearby' && depth === 1}
-                showAllConnections={showAllConnections}
-                selected={selected}
-                path={path}
-                onSelect={setSelected}
-                onLink={
-                  role === 'admin'
-                    ? (a, b) => {
-                        api<Profile>(`/api/family?kind=profile&id=${encodeURIComponent(a)}`)
-                          .then((r) => {
-                            setLinkTarget(graph.people.find((p) => p.id === b));
-                            setLink(r.person);
-                          })
-                          .catch((e) => setError(e.message));
-                      }
-                    : undefined
-                }
-              />
-            ) : graph ? (
-              <div className="empty-state graph-empty">
-                <Network size={36} />
-                <h2>{t('Belum ada anggota')}</h2>
-                {role === 'admin' && (
-                  <Button
-                    variant="default"
-                    className="button primary"
-                    disabled={!meta?.writable}
-                    onClick={() => setEdit(null)}
-                  >
-                    <Plus size={18} />
-                    {t('Tambah anggota')}
+                    <Focus size={15} />
+                    {t('Kembali ke acuan')}
                   </Button>
                 )}
               </div>
-            ) : (
-              <div className="graph-area">
-                <GraphLoading />
-              </div>
-            )}
-            {graph?.truncated && (
-              <div className="branch-notice">
-                <Info size={18} />
-                {t(
-                  'Cabang ini besar. Pilih salah satu anggota sebagai fokus untuk menjelajahi cabang berikutnya.',
-                )}
-              </div>
-            )}
-          </section>
-          {page === 'manage' && role === 'admin' && (
-            <main className="management-content">
-              <ManagePage
-                meta={meta}
-                initialSection={manageSection}
-                onRefresh={refresh}
-                notify={notify}
-              />
-            </main>
-          )}
-          {page === 'proposals' && role === 'family' && (
-            <main className="management-content">
-              <MemberProposals relative={proposalRelative} writable={meta?.writable !== false} />
-            </main>
-          )}
-          {page === 'requests' && role === 'admin' && (
-            <main className="management-content">
-              {requestId && (
-                <header className="request-page-heading">
-                  <a
-                    className="request-back"
-                    href="/permintaan"
-                    onClick={async (e) => {
-                      e.preventDefault();
-                      if (await confirmDiscard(true)) window.location.assign('/permintaan');
-                    }}
-                  >
-                    <ArrowLeft size={20} aria-hidden="true" />
-                    {t('Permintaan profil')}
-                  </a>
-                </header>
+              {graph?.people.length ? (
+                <FamilyGraph
+                  graph={graph}
+                  loading={view.busy}
+                  reference={reference?.id || ''}
+                  focus={view.focus?.id || ''}
+                  centerRequest={view.centerRequest}
+                  compactFamily={view.mode === 'nearby' && view.depth === 1}
+                  selected={selected}
+                  path={view.path}
+                  onSelect={select}
+                  onLink={role === 'admin' ? linkDropped : undefined}
+                />
+              ) : graph ? (
+                <div className="empty-state graph-empty">
+                  <h2>{t('Belum ada anggota')}</h2>
+                  {role === 'admin' && (
+                    <Button disabled={!meta?.writable} onClick={addMember}>
+                      <Plus size={18} />
+                      {t('Tambah anggota')}
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <div className="graph-area">
+                  <GraphLoading />
+                </div>
               )}
-              <ProfileRequests
-                requestId={requestId}
-                admin
-                revision={meta?.revision}
-                standalone
-                onRefresh={() => {
-                  refresh();
-                  api<{ pending: number }>('/api/profile-requests?summary=1').then((r) =>
-                    setPendingRequests(r.pending),
-                  );
-                }}
-              />
+              {graph?.truncated && (
+                <div className="branch-notice">
+                  <Info size={18} />
+                  {t(
+                    'Cabang ini besar. Pilih salah satu anggota sebagai fokus untuk menjelajahi cabang berikutnya.',
+                  )}
+                </div>
+              )}
+            </section>
+          ) : (
+            <main className="management-content">
+              {page === 'manage' && role === 'admin' && (
+                <ManagePage
+                  meta={meta}
+                  initialSection={manageSection}
+                  onRefresh={refresh}
+                  notify={notify}
+                />
+              )}
+              {page === 'proposals' && role === 'family' && (
+                <MemberProposals relative={proposalRelative} writable={meta?.writable !== false} />
+              )}
+              {page === 'requests' && role === 'admin' && (
+                <>
+                  {requestId && (
+                    <header className="request-page-heading">
+                      <a
+                        className="request-back"
+                        href="/permintaan"
+                        onClick={async (e) => {
+                          e.preventDefault();
+                          if (await confirmDiscard(true)) window.location.assign('/permintaan');
+                        }}
+                      >
+                        <ArrowLeft size={20} aria-hidden="true" />
+                        {t('Semua usulan')}
+                      </a>
+                    </header>
+                  )}
+                  <ProfileRequests
+                    requestId={requestId}
+                    admin
+                    revision={meta?.revision}
+                    standalone
+                    onRefresh={() => {
+                      refresh();
+                      loadPending();
+                    }}
+                  />
+                </>
+              )}
             </main>
-          )}
-          {settings && (
-            <aside className="workspace-panel settings-panel" aria-label={t('Pengaturan')}>
-              <header className="tool-panel-heading">
-                <h2>{t('Pengaturan')}</h2>
-                <Button
-                  variant="ghost"
-                  className="icon-button"
-                  aria-label={t('Tutup pengaturan')}
-                  onClick={() => setSettings(false)}
-                >
-                  <X size={22} />
-                </Button>
-              </header>
-              <div className="settings-content">
-                <PreferenceControls />
-              </div>
-            </aside>
           )}
           {page === 'relations' && (
-            <aside
-              className="workspace-panel"
-              hidden={settings}
-              aria-label={t(
-                page === 'relations'
-                  ? 'Cari hubungan'
-                  : page === 'requests'
-                    ? 'Permintaan profil'
-                    : 'Kelola keluarga',
-              )}
-            >
+            <aside className="workspace-panel" aria-label={t('Cari hubungan')}>
               <header className="tool-panel-heading">
-                <h2>
-                  {t(
-                    page === 'relations'
-                      ? 'Cari hubungan'
-                      : page === 'requests'
-                        ? 'Permintaan profil'
-                        : 'Kelola keluarga',
-                  )}
-                </h2>
+                <div className="segmented" role="group" aria-label={t('Jenis pencarian')}>
+                  {(
+                    [
+                      ['pair', 'Dua anggota'],
+                      ['group', 'Cari kerabat'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <Button
+                      variant="bare"
+                      key={id}
+                      className={relationTool === id ? 'active' : ''}
+                      aria-pressed={relationTool === id}
+                      onClick={() => setRelationTool(id)}
+                    >
+                      {t(label)}
+                    </Button>
+                  ))}
+                </div>
                 <Button
+                  size="icon"
                   variant="ghost"
-                  className="icon-button"
+
                   aria-label={t('Tutup panel')}
                   onClick={async () => {
                     if (await confirmDiscard()) setPage('tree');
@@ -1122,37 +486,16 @@ export default function FamilyApp({
                   <X size={22} />
                 </Button>
               </header>
-              <div className="segmented relation-tool-tabs" aria-label={t('Jenis pencarian')}>
-                <Button
-                  variant="ghost"
-                  className={relationTool === 'pair' ? 'active' : ''}
-                  aria-pressed={relationTool === 'pair'}
-                  onClick={() => setRelationTool('pair')}
-                >
-                  {t('Dua anggota')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  className={relationTool === 'group' ? 'active' : ''}
-                  aria-pressed={relationTool === 'group'}
-                  onClick={() => setRelationTool('group')}
-                >
-                  {t('Cari kerabat')}
-                </Button>
-              </div>
-              {page === 'relations' && relationTool === 'group' && (
-                <RelativeFinder reference={reference} onProfile={setSelected} onTree={showTree} />
-              )}
-              {page === 'relations' && relationTool === 'pair' && (
-                <Relations
+              {relationTool === 'group' ? (
+                reference && (
+                  <RelativeFinder reference={reference} onProfile={select} onTree={showInTree} />
+                )
+              ) : (
+                <RelationLookup
                   reference={reference}
-                  onProfile={(id) => setSelected(id)}
+                  onProfile={select}
                   onPath={(result) => {
-                    setFocus(result.a);
-                    setReference(result.a);
-                    setCenterRequest((n) => n + 1);
-                    setBranchId('');
-                    setPath(result.path);
+                    view.showPath(result.a, result.path);
                     setPage('tree');
                   }}
                 />
@@ -1161,1050 +504,94 @@ export default function FamilyApp({
           )}
         </div>
       </div>
-      {selected && (
-        <ProfileDialog onClose={() => setSelected(null)}>
-          <Button
-            variant="ghost"
-            className="profile-scrim h-full w-full rounded-none p-0 hover:bg-transparent"
-            tabIndex={-1}
-            aria-label={t('Tutup profil melalui latar')}
-            onClick={() => setSelected(null)}
-          />
-          <aside className="profile-panel" aria-label={t('Profil anggota')}>
-            <header>
-              <span className="eyebrow">{t('PROFIL ANGGOTA')}</span>
-              <Button
-                variant="ghost"
-                className="icon-button"
-                aria-label={t('Tutup profil')}
-                onClick={() => setSelected(null)}
-              >
-                <X size={23} />
-              </Button>
-            </header>
-            {toast && (
-              <div className="profile-feedback" role="status">
-                <Check size={18} aria-hidden="true" />
-                <span>{toast.text}</span>
-                {toast.undo && (
-                  <Button
-                    variant="ghost"
-                    className="text-button toast-undo"
-                    onClick={() => {
-                      const undo = toast.undo!;
-                      setToast(null);
-                      undo();
-                    }}
-                  >
-                    {t('Urungkan')}
-                  </Button>
-                )}
-              </div>
-            )}
-            {profileBusy ? (
-              <Loading text={t('Memuat profil…')} />
-            ) : profileError ? (
-              <div className="error" role="alert">
-                {profileError}
-                <Button variant="ghost" className="text-button" onClick={refresh}>
-                  {t('Coba lagi')}
-                </Button>
-              </div>
-            ) : (
-              profile && (
-                <>
-                  <div className="profile-hero">
-                    <Avatar person={summary(profile.person)} size="large" />
-                    <h2>{profile.person.name}</h2>
-                    <p>
-                      {profile.person.nickname || profile.person.nicknames?.[0]
-                        ? t(
-                            `Dikenal sebagai ${profile.person.nickname || profile.person.nicknames?.[0]}`,
-                          )
-                        : t('Anggota keluarga kita')}
-                    </p>
-                    {profile.person.deceased && (
-                      <span className="memory-tag">{t('Dalam kenangan')}</span>
-                    )}
-                  </div>
-                  {!!profile.person.nicknames?.length && (
-                    <p className="profile-nicknames">{profile.person.nicknames.join(' · ')}</p>
-                  )}
-                  {!!profile.person.branchIds?.length && (
-                    <section className="profile-branches">
-                      <h3>{t('Cabang keluarga')}</h3>
-                      <div>
-                        {meta?.branches
-                          .filter((branch) => profile.person.branchIds?.includes(branch.id))
-                          .map((branch) => (
-                            <Badge variant="secondary" key={branch.id}>
-                              {formatFamilyName(branch.name, locale)}
-                            </Badge>
-                          ))}
-                      </div>
-                    </section>
-                  )}
-                  {namedRelationshipLabel(profile.relation.label) && (
-                    <div className="generation-box">
-                      <span className="eyebrow">
-                        {t('TERHADAP')}&nbsp;
-                        {reference.name.toLocaleUpperCase('id-ID')}
-                      </span>
-                      <strong>
-                        {selected === reference.id ? t('Orang acuan') : t(profile.relation.label)}
-                      </strong>
-                      {profile.relation.incomplete && (
-                        <small>{t('Data hubungan belum lengkap.')}</small>
-                      )}
-                    </div>
-                  )}
-                  <div className="profile-actions">
-                    <Button
-                      variant="default"
-                      className="button primary"
-                      onClick={() => showTree(summary(profile.person))}
-                    >
-                      <Network size={17} />
-                      {t('Lihat di silsilah')}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="button secondary"
-                      onClick={() => useReference(summary(profile.person))}
-                    >
-                      <Focus size={17} />
-                      {t('Jadikan acuan')}
-                    </Button>
-                  </div>
-                  <div className="profile-details">
-                    <Detail
-                      icon={CalendarDays}
-                      label={t(profile.person.deceased ? 'Usia saat meninggal' : 'Usia')}
-                      value={t(ageLabel(profile.person))}
-                    />
-                    <Detail
-                      icon={CalendarDays}
-                      label={t('Tanggal lahir')}
-                      value={t(dateLabel(profile.person.dob, locale))}
-                    />
-                    {profile.person.deceased && (
-                      <Detail
-                        icon={CalendarDays}
-                        label={t('Tanggal meninggal')}
-                        value={
-                          formatDisplayDate(profile.person.dod || '', locale) || t('Belum dicatat')
-                        }
-                      />
-                    )}
-                    <Detail
-                      icon={Users}
-                      label={t('Jenis kelamin')}
-                      value={t(
-                        profile.person.gender === 'male'
-                          ? 'Laki-laki'
-                          : profile.person.gender === 'female'
-                            ? 'Perempuan'
-                            : 'Belum dicatat',
-                      )}
-                    />
-                    <Detail
-                      icon={MapPin}
-                      label={
-                        profile.person.deceased ? t('Domisili terakhir') : t('Domisili saat ini')
-                      }
-                      value={profile.person.residence || t('Belum dicatat')}
-                    />
-                    <section className="contact-details">
-                      <h3>{t('Kontak')}</h3>
-                      {!profile.person.email &&
-                        !profile.person.phone &&
-                        !profile.person.socialLinks?.length && <p>{t('Belum dicatat')}</p>}
-                      {profile.person.email && (
-                        <p>
-                          <a href={`mailto:${profile.person.email}`}>{profile.person.email}</a>
-                        </p>
-                      )}
-                      {profile.person.phone && (
-                        <p>
-                          <a href={`tel:${profile.person.phone.replace(/[^+0-9]/g, '')}`}>
-                            {profile.person.phone}
-                          </a>{' '}
-                          ·{' '}
-                          <a
-                            href={`https://wa.me/${profile.person.phone.replace(/[^0-9]/g, '')}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            WhatsApp
-                          </a>
-                        </p>
-                      )}
-                      {profile.person.socialLinks
-                        ?.filter((s) => /^https?:\/\//i.test(s.url))
-                        .map((s, i) => (
-                          <p key={i}>
-                            <a href={s.url} target="_blank" rel="noopener noreferrer">
-                              {s.label}
-                            </a>
-                          </p>
-                        ))}
-                    </section>
-                    <Detail
-                      icon={BriefcaseBusiness}
-                      label={t('Pekerjaan')}
-                      value={profile.person.occupation || t('Belum dicatat')}
-                    />
-                    <section className="profile-field">
-                      <GraduationCap size={19} />
-                      <div>
-                        <span>{t('Riwayat pendidikan')}</span>
-                        {profile.person.education.length ? (
-                          sortEducation(profile.person.education).map((e, i) => (
-                            <p key={i}>
-                              <strong>{e.institution || t('Institusi belum dicatat')}</strong>
-                              <small>
-                                {[e.level, e.qualification, educationYears(e)]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                              </small>
-                            </p>
-                          ))
-                        ) : (
-                          <p>{t('Belum dicatat')}</p>
-                        )}
-                      </div>
-                    </section>
-                    <Tags
-                      label={t('Keahlian')}
-                      values={profile.person.expertise}
-                      icon={Lightbulb}
-                    />
-                    <Tags label={t('Minat')} values={profile.person.interests} icon={Heart} />
-                    {profile.person.biography && (
-                      <section className="biography">
-                        <h3>{t('Cerita singkat')}</h3>
-                        <p>{profile.person.biography}</p>
-                      </section>
-                    )}
-                    <section className="relatives">
-                      <h3>{t('Keluarga dekat')}</h3>
-                      {!profile.links.length && !profile.partners.length && (
-                        <p>{t('Hubungan belum dicatat.')}</p>
-                      )}
-                      {profile.links.map((e) => (
-                        <Button
-                          variant="default"
-                          key={e.id}
-                          onClick={() => setSelected(e.person.id)}
-                        >
-                          <Avatar person={e.person} size="small" />
-                          <span>
-                            <strong>{e.person.name}</strong>
-                            <small>
-                              {e.parent === selected ? t('Anak') : t('Orang tua')}
-                              {e.type === 'adoptive'
-                                ? t(' · Adopsi')
-                                : e.type === 'guardian'
-                                  ? t(' · Perwalian')
-                                  : e.type === 'unspecified'
-                                    ? t(' · Jenis belum dicatat')
-                                    : ''}
-                            </small>
-                          </span>
-                          <ArrowRight size={16} />
-                        </Button>
-                      ))}
-                      {profile.partners.map((e) => (
-                        <Button
-                          variant="default"
-                          key={e.id}
-                          onClick={() => setSelected(e.person.id)}
-                        >
-                          <Avatar person={e.person} size="small" />
-                          <span>
-                            <strong>{e.person.name}</strong>
-                            <small>{e.former ? t('Mantan pasangan') : t('Pasangan')}</small>
-                          </span>
-                          <ArrowRight size={16} />
-                        </Button>
-                      ))}
-                    </section>
-                  </div>
-                  {role === 'family' && meta?.writable && (
-                    <section className="family-profile-requests">
-                      {canRequestProfileChange(
-                        { role, personId: ownPersonId, memberIds },
-                        profile.person.id,
-                      ) ? (
-                        <>
-                          <Button
-                            variant="outline"
-                            className="button secondary full"
-                            onClick={() => setEdit(profile.person)}
-                          >
-                            {t('Ajukan perubahan profil')}
-                          </Button>
-                          <ProfileRequests
-                            admin={false}
-                            revision={meta?.revision}
-                            personId={profile.person.id}
-                          />
-                        </>
-                      ) : (
-                        <ProfileRequests
-                          admin={false}
-                          quiet
-                          revision={meta?.revision}
-                          personId={profile.person.id}
-                        />
-                      )}
-                    </section>
-                  )}
-                  {role === 'admin' && (
-                    <details className="profile-history">
-                      <summary>{t('Riwayat perubahan')}</summary>
-                      <ProfileHistory person={profile.person.id} revision={meta?.revision} />
-                    </details>
-                  )}
-                  {role === 'family' && meta?.writable && (
-                    <div className="quick-add-actions">
-                      <Button asChild variant="outline" className="button secondary">
-                        <a href={`/usulan?of=${encodeURIComponent(profile.person.id)}`}>
-                          <UserPlus size={16} />
-                          {t('Usulkan anggota baru')}
-                        </a>
-                      </Button>
-                    </div>
-                  )}
-                  {role === 'admin' && meta?.writable && (
-                    <div className="quick-add-actions" aria-label={t('Tambah keluarga')}>
-                      {(
-                        [
-                          ['child', 'Tambah anak'],
-                          ['parent', 'Tambah orang tua'],
-                          ['partner', 'Tambah pasangan'],
-                        ] as const
-                      ).map(([as, label]) => (
-                        <Button
-                          key={as}
-                          variant="outline"
-                          className="button secondary"
-                          onClick={() => {
-                            const partners = profile.partners.filter((p) => !p.former);
-                            setQuickAdd({
-                              as,
-                              of: summary(profile.person),
-                              coParent:
-                                as === 'child' && partners.length === 1
-                                  ? partners[0].person
-                                  : undefined,
-                            });
-                            setEdit(null);
-                          }}
-                        >
-                          <Plus size={16} />
-                          {t(label)}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                  {role === 'admin' && meta?.writable && (
-                    <div className="admin-profile-actions">
-                      <Button
-                        variant="outline"
-                        className="button secondary"
-                        onClick={() => setEdit(profile.person)}
-                      >
-                        <Pencil size={16} />
-                        {t('Edit profil')}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        className="button secondary"
-                        onClick={() => {
-                          setLinkTarget(undefined);
-                          setLink(profile.person);
-                        }}
-                      >
-                        <Link2 size={16} />
-                        {t('Edit hubungan')}
-                      </Button>
-                      {!profile.person.deceased && (
-                        <Button
-                          variant="outline"
-                          className="button secondary account-button"
-                          onClick={() => setAccountFor(profile.person)}
-                        >
-                          <UserPlus size={16} />
-                          {t('Buat akun')}
-                        </Button>
-                      )}
-                      <Button
-                        variant="outline"
-                        className="button secondary danger archive-button"
-                        onClick={() => archive(profile.person)}
-                      >
-                        <Archive size={16} />
-                        {t('Arsipkan anggota')}
-                      </Button>
-                    </div>
-                  )}
-                </>
-              )
-            )}
-          </aside>
-        </ProfileDialog>
+      {profileOpen && (
+        <ProfilePanel
+          id={selected}
+          reference={reference}
+          revision={revision}
+          meta={meta}
+          role={role}
+          ownPersonId={ownPersonId}
+          memberIds={memberIds}
+          toast={toast}
+          error={actionError}
+          onToastClose={() => setToast(null)}
+          onClose={() => select(null)}
+          onSelect={select}
+          onShowInTree={showInTree}
+          onUseReference={makeReference}
+          onEdit={(person) => setEditor({ kind: 'member', person })}
+          onQuickAdd={(quickAdd) => setEditor({ kind: 'member', person: null, quickAdd })}
+          onLink={(person) => setEditor({ kind: 'link', person })}
+          onCreateAccount={(person) => setEditor({ kind: 'account', person })}
+          onArchive={archive}
+        />
       )}
       {refPicker && (
         <Modal title={t('Pilih orang acuan')} onClose={() => setRefPicker(false)}>
           <p className="modal-description">
-            {t('Tingkat generasi semua anggota dihitung terhadap orang ini.')}
+            {t('Sebutan hubungan pada setiap kartu dihitung terhadap orang ini.')}
           </p>
-          <PersonPicker autoFocus onSelect={useReference} />
-          <div className="selected-reference">
-            <Avatar person={reference} />
-            <span>
-              <small>{t('Acuan saat ini')}</small>
-              <strong>{reference.name}</strong>
-            </span>
-          </div>
+          <PersonPicker autoFocus onSelect={makeReference} />
+          {reference && (
+            <div className="selected-reference">
+              <Avatar person={reference} />
+              <span>
+                <small>{t('Acuan saat ini')}</small>
+                <strong>{reference.name}</strong>
+              </span>
+            </div>
+          )}
         </Modal>
       )}
-      {help && (
-        <Modal title={t('Mengenal silsilah keluarga')} onClose={() => setHelp(false)}>
-          <div className="help-list">
-            <p>
-              <Search size={23} />
-              <span>
-                <strong>{t('Cari seseorang')}</strong>
-                {t(
-                  'Ketik nama atau nama panggilan pada kotak pencarian. Semua cabang keluarga ikut dicari.',
-                )}
-              </span>
-            </p>
-            <p>
-              <Network size={23} />
-              <span>
-                <strong>{t('Jelajahi silsilah')}</strong>
-                {t(
-                  'Klik kartu untuk membaca profil. Pilih Leluhur atau Keturunan dan atur jangkauan untuk melihat lebih banyak generasi.',
-                )}
-              </span>
-            </p>
-            <p>
-              <Focus size={23} />
-              <span>
-                <strong>{t('Ganti orang acuan')}</strong>
-                {t(
-                  'Pilih “Jadikan acuan” pada profil. Orang tua berada satu generasi di atas, anak satu di bawah, dan saudara segenerasi.',
-                )}
-              </span>
-            </p>
-            <p>
-              <GitCompareArrows size={23} />
-              <span>
-                <strong>{t('Temukan hubungan')}</strong>
-                {t(
-                  'Pilih dua nama pada Cari hubungan untuk melihat hubungan, tingkat generasi, dan jalurnya.',
-                )}
-              </span>
-            </p>
-            <p>
-              <ShieldCheck size={23} />
-              <span>
-                <strong>{t('Akses keluarga')}</strong>
-                {t(
-                  'Setiap anggota masuk dengan akun pribadi, undangan perangkat, atau sidik jari. Hanya pengelola yang dapat mengubah data. Keluar hanya mengakhiri akses di perangkat ini.',
-                )}
-              </span>
-            </p>
-          </div>
-          <Button variant="default" className="button primary full" onClick={() => setHelp(false)}>
-            {t('Sudah mengerti')}
-            <Check size={18} />
-          </Button>
-        </Modal>
-      )}
-      {edit !== undefined && (
+      {help && <HelpDialog onClose={() => setHelp(false)} />}
+      {editor?.kind === 'member' && (
         <MemberEditor
-          person={edit}
-          quickAdd={edit ? undefined : quickAdd}
+          person={editor.person}
+          quickAdd={editor.quickAdd}
           requestMode={role === 'family'}
-          onClose={() => {
-            setEdit(undefined);
-            setQuickAdd(undefined);
-          }}
+          onClose={() => setEditor(null)}
           onSaved={(id, status) => {
-            setEdit(undefined);
-            setQuickAdd(undefined);
+            setEditor(null);
             refresh();
-            setSelected(id);
+            // Stay with the relative so adding several children needs no way back.
+            select(editor.quickAdd?.of.id || id);
             notify(
-              role === 'family'
-                ? t(
-                    status === 'approved'
-                      ? 'Perubahan langsung diterapkan.'
-                      : 'Permintaan dikirim untuk ditinjau.',
-                  )
-                : edit
-                  ? t('Profil diperbarui.')
-                  : t('Anggota baru ditambahkan.'),
+              t(
+                role === 'family'
+                  ? status === 'approved'
+                    ? 'Perubahan langsung diterapkan.'
+                    : 'Usulan dikirim untuk ditinjau.'
+                  : editor.person
+                    ? 'Profil diperbarui.'
+                    : 'Anggota baru ditambahkan.',
+              ),
             );
           }}
         />
       )}
-      {accountFor && (
+      {editor?.kind === 'account' && (
         <MemberAccount
-          person={accountFor}
+          person={editor.person}
           writable={!!meta?.writable}
           notify={notify}
-          onClose={() => setAccountFor(null)}
+          onClose={() => setEditor(null)}
         />
       )}
-      {link && (
+      {editor?.kind === 'link' && (
         <LinkEditor
-          person={link}
-          initialOther={linkTarget}
-          onClose={() => {
-            setLink(null);
-            setLinkTarget(undefined);
-          }}
+          person={editor.person}
+          initialOther={editor.other}
+          onClose={() => setEditor(null)}
           onSaved={() => {
             refresh();
             notify(t('Hubungan diperbarui.'));
           }}
         />
       )}
-      {toast && !selected && (
-        <div className="toast" role="status">
-          <Check size={20} />
-          {toast.text}
-          {toast.undo && (
-            <Button
-              variant="ghost"
-              className="text-button toast-undo"
-              onClick={() => {
-                const undo = toast.undo!;
-                setToast(null);
-                undo();
-              }}
-            >
-              {t('Urungkan')}
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            className="small-icon"
-            aria-label={t('Tutup pesan')}
-            onClick={() => setToast(null)}
-          >
-            <X size={16} />
-          </Button>
-        </div>
+      {toast && !profileOpen && !editor && (
+        <ToastMessage className="toast" toast={toast} onClose={() => setToast(null)} />
       )}
     </div>
-  );
-}
-function Detail({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof CalendarDays;
-  label: string;
-  value: string;
-}) {
-  return (
-    <section className="profile-field">
-      <Icon size={19} />
-      <div>
-        <span>{label}</span>
-        <p>{value}</p>
-      </div>
-    </section>
-  );
-}
-function Tags({
-  icon: Icon,
-  label,
-  values,
-}: {
-  icon: typeof Heart;
-  label: string;
-  values: string[];
-}) {
-  const { t, locale } = usePreferences();
-
-  return (
-    <section className="profile-field">
-      <Icon size={19} />
-      <div>
-        <span>{label}</span>
-        {values.length ? (
-          <div className="tags">
-            {values.map((v, i) => (
-              <span key={i}>{v}</span>
-            ))}
-          </div>
-        ) : (
-          <p>{t('Belum dicatat')}</p>
-        )}
-      </div>
-    </section>
-  );
-}
-function Relations({
-  reference,
-  onProfile,
-  onPath,
-}: {
-  reference: Summary;
-  onProfile: (id: string) => void;
-  onPath: (r: RelationResult) => void;
-}) {
-  const { t, locale } = usePreferences();
-
-  const [a, setA] = useState<Summary | null>(reference),
-    [b, setB] = useState<Summary | null>(null),
-    [result, setResult] = useState<RelationResult | null>(null),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
-  useProgress(!result && (a?.id !== reference.id || !!b));
-  const resultElement = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (result)
-      resultElement.current?.scrollIntoView({
-        block: 'nearest',
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-      });
-  }, [result]);
-  // Changing either member invalidates a lookup that is still in flight.
-  const request = useRef(0);
-  // Follow the graph's reference person. Showing a found path sets the reference
-  // to this same member, which must leave that result on screen.
-  useEffect(() => {
-    if (a?.id === reference.id) return;
-    request.current++;
-    setBusy(false);
-    setError('');
-    setA(reference);
-    setB((other) => (other?.id === reference.id ? null : other));
-    setResult(null);
-  }, [reference.id]);
-  async function calculate() {
-    if (!a || !b) return;
-    const current = ++request.current;
-    setBusy(true);
-    setError('');
-    setResult(null);
-    try {
-      const found = await api<RelationResult>(
-        `/api/family?kind=relation&a=${encodeURIComponent(a.id)}&b=${encodeURIComponent(b.id)}`,
-      );
-      if (current === request.current) setResult(found);
-    } catch (e) {
-      if (current === request.current) setError((e as Error).message);
-    }
-    if (current === request.current) setBusy(false);
-  }
-  const relationName = result ? namedRelationshipLabel(result.label) : null;
-  const choose = (which: 'a' | 'b', p: Summary) => {
-    request.current++;
-    setBusy(false);
-    (which === 'a' ? setA : setB)(p);
-    setResult(null);
-  };
-  return (
-    <section className="relations-section relationship-tool">
-      <div className="relation-picker-grid">
-        <RelationMemberPicker
-          label="Orang acuan"
-          person={a}
-          placeholder="Cari orang acuan…"
-          onSelect={(p) => choose('a', p)}
-        />
-        <Button
-          variant="ghost"
-          className="swap-button"
-          aria-label={t('Tukar kedua anggota')}
-          onClick={() => {
-            request.current++;
-            setBusy(false);
-            setA(b);
-            setB(a);
-            setResult(null);
-          }}
-        >
-          <ArrowLeftRight size={21} />
-        </Button>
-        <RelationMemberPicker
-          label="Anggota yang dibandingkan"
-          person={b}
-          placeholder="Cari anggota yang dibandingkan…"
-          onSelect={(p) => choose('b', p)}
-        />
-      </div>
-      <Button
-        variant="default"
-        className="button primary relation-submit"
-        aria-busy={busy}
-        disabled={!a || !b || busy}
-        onClick={calculate}
-      >
-        {busy ? t('Menelusuri hubungan…') : t('Temukan hubungan')}
-        <ArrowRight size={19} />
-      </Button>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {result && (
-        <article ref={resultElement} className="relation-result" aria-live="polite">
-          <span className="eyebrow">{t('CERITA YANG MENGHUBUNGKAN')}</span>
-          {relationName && <h2>{t(relationName)}</h2>}
-          <p>
-            <strong>{result.b.name}</strong> {t('terhadap')} <strong>{result.a.name}</strong>
-          </p>
-          {relationName && (
-            <div className="result-generation">
-              <Leaf size={19} />
-              {result.a.id === result.b.id ? t('Orang acuan') : t(relationName)}
-            </div>
-          )}
-          <small>
-            {t(result.basis)}
-            {result.incomplete ? t(' · Data belum lengkap; jalur tambahan mungkin ada.') : ''}
-          </small>
-          {result.path.length > 0 && (
-            <>
-              <h3>{t('Jalur hubungan')}</h3>
-              <div className="relation-path">
-                {result.people.map((p, i) => (
-                  <div className="path-item" key={`${p.id}-${i}`}>
-                    <Button variant="default" onClick={() => onProfile(p.id)}>
-                      <Avatar person={p} size="small" />
-                      <span>{p.name}</span>
-                    </Button>
-                    {i < result.people.length - 1 && (
-                      <span className="path-step">
-                        <ArrowRight size={15} />
-                        {stepTerm(result.steps[i], result.people[i + 1].gender, locale)}
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-              {result.people.length > 2 && (
-                <section className="path-explanation">
-                  <h3>{t('Cara membacanya')}</h3>
-                  <ol>
-                    {explainPath(result.people, result.steps, locale).map((line, i) => (
-                      <li key={i}>
-                        <strong>{line.subject}</strong> {line.link} <strong>{line.object}</strong>.
-                      </li>
-                    ))}
-                  </ol>
-                </section>
-              )}
-              <Button variant="outline" className="button secondary" onClick={() => onPath(result)}>
-                <Network size={18} />
-                {t('Lihat jalur di silsilah')}
-                <ArrowUpRight size={17} />
-              </Button>
-            </>
-          )}
-          {!result.path.length && (
-            <p className="muted">
-              {t('Hubungan mungkin belum dicatat. Pengelola dapat melengkapinya.')}
-            </p>
-          )}
-        </article>
-      )}
-      {!result && (
-        <div className="relation-explainer">
-          <Info size={20} />
-          <p>
-            <strong>{t('Generasi dihitung dari hubungan, bukan usia.')}</strong>{' '}
-          </p>
-        </div>
-      )}
-    </section>
-  );
-}
-function LinkEditor({
-  initialOther,
-  person,
-  onClose,
-  onSaved,
-}: {
-  initialOther?: Summary;
-  person: Person;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const { t, locale } = usePreferences();
-
-  const [other, setOther] = useState<Summary | null>(initialOther || null),
-    [type, setType] = useState('biological'),
-    [direction, setDirection] = useState('child'),
-    [choice, setChoice] = useState(''),
-    [profile, setProfile] = useState<Profile | null>(null),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [dirty, setDirty] = useState(false),
-    [removed, setRemoved] = useState<{ name: string; body: Record<string, string> } | null>(null);
-  const load = () =>
-    api<Profile>(`/api/family?kind=profile&id=${encodeURIComponent(person.id)}`)
-      .then(setProfile)
-      .catch((e) => setError(e.message));
-  useEffect(() => {
-    load();
-  }, [person.id]);
-  async function save() {
-    if (!other || !choice || other.id === person.id) return;
-    setBusy(true);
-    setError('');
-    try {
-      await api('/api/people', {
-        method: 'POST',
-        body: JSON.stringify({
-          action: 'link',
-          from: direction === 'child' ? person.id : other.id,
-          to: direction === 'child' ? other.id : person.id,
-          type,
-        }),
-      });
-      setOther(null);
-      setDirty(false);
-      onSaved();
-      onClose();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy(false);
-  }
-  async function remove(id: string) {
-    if (!(await confirmAction(t('Hapus hubungan ini? Kedua orang tetap tersimpan.')))) return;
-    // Keep enough to recreate the link if the admin undoes the removal.
-    const parentLink = profile?.links.find((e) => e.id === id),
-      partner = profile?.partners.find((e) => e.id === id);
-    setBusy(true);
-    setRemoved(null);
-    try {
-      await api('/api/people', {
-        method: 'POST',
-        body: JSON.stringify({ action: 'unlink', linkId: id }),
-      });
-      if (parentLink)
-        setRemoved({
-          name: parentLink.person.name,
-          body: { from: parentLink.parent, to: parentLink.child, type: parentLink.type },
-        });
-      else if (partner)
-        setRemoved({
-          name: partner.person.name,
-          body: { from: partner.a, to: partner.b, type: partner.former ? 'former' : 'partner' },
-        });
-      onSaved();
-      await load();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy(false);
-  }
-  async function undoRemove() {
-    if (!removed) return;
-    setBusy(true);
-    setError('');
-    try {
-      await api('/api/people', {
-        method: 'POST',
-        body: JSON.stringify({ action: 'link', ...removed.body }),
-      });
-      setRemoved(null);
-      onSaved();
-      await load();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy(false);
-  }
-  useProgress(dirty || !!other);
-  return (
-    <Modal title={t('Tambah hubungan')} onClose={onClose} busy={busy}>
-      <div className="link-form">
-        {removed && (
-          <div className="profile-feedback" role="status">
-            <Check size={18} aria-hidden="true" />
-            <span>{t(`Hubungan dengan ${removed.name} dihapus.`)}</span>
-            <Button
-              variant="ghost"
-              className="text-button toast-undo"
-              disabled={busy}
-              onClick={undoRemove}
-            >
-              {t('Urungkan')}
-            </Button>
-          </div>
-        )}
-        <div className="link-preview link-members">
-          <strong>{person.name}</strong>
-          <Link2 size={22} aria-hidden="true" />
-          <strong>{other?.name || t('Pilih anggota keluarga')}</strong>
-          {other && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-button change-member"
-              onClick={() => setOther(null)}
-            >
-              {t('Ganti anggota')}
-            </Button>
-          )}
-        </div>
-        {!other ? (
-          <PersonPicker
-            onSelect={(member) => {
-              if (member.id === person.id) {
-                setError(t('Pilih anggota lain.'));
-                return;
-              }
-              setError('');
-              setOther(member);
-            }}
-          />
-        ) : null}
-        <Field label={t('Jenis hubungan')}>
-          <p className="link-direction">
-            {person.name} → {other?.name || t('Pilih anggota keluarga')}
-          </p>
-          <NativeSelect
-            aria-label={t('Jenis hubungan')}
-            required
-            value={choice}
-            onChange={(e) => {
-              const value = e.target.value;
-              setChoice(value);
-              setDirty(true);
-              setDirection(value === 'child' || value === 'ward' ? 'parent' : 'child');
-              setType(
-                value === 'guardian' || value === 'ward'
-                  ? 'guardian'
-                  : value === 'partner' || value === 'former'
-                    ? value
-                    : 'biological',
-              );
-            }}
-          >
-            <option value="">{t('Pilih hubungan')}</option>
-            <option value="parent">{t('Orang tua dari')}</option>
-            <option value="child">{t('Anak dari')}</option>
-            <option value="partner">{t('Pasangan')}</option>
-            <option value="former">{t('Mantan pasangan')}</option>
-            <option value="guardian">{t('Wali dari')}</option>
-            <option value="ward">{t('Anak asuh dari')}</option>
-          </NativeSelect>
-        </Field>
-        {(choice === 'parent' || choice === 'child') && (
-          <Field label={t('Jenis hubungan orang tua / anak')}>
-            <NativeSelect
-              aria-label={t('Jenis hubungan orang tua / anak')}
-              value={type}
-              onChange={(e) => {
-                setType(e.target.value);
-                setDirty(true);
-              }}
-            >
-              <option value="biological">{t('Biologis')}</option>
-              <option value="adoptive">{t('Adopsi')}</option>
-              <option value="unspecified">{t('Belum dicatat')}</option>
-            </NativeSelect>
-          </Field>
-        )}
-        {other && choice && (
-          <p className="link-sentence">
-            {person.name}{' '}
-            {t(
-              choice === 'parent'
-                ? 'adalah orang tua dari'
-                : choice === 'child'
-                  ? 'adalah anak dari'
-                  : choice === 'guardian'
-                    ? 'adalah wali dari'
-                    : choice === 'ward'
-                      ? 'adalah anak asuh dari'
-                      : choice === 'former'
-                        ? 'adalah mantan pasangan'
-                        : 'adalah pasangan',
-            )}{' '}
-            {other.name}.
-          </p>
-        )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-        <Button
-          variant="default"
-          className="button primary full"
-          aria-busy={busy}
-          disabled={!other || !choice || other.id === person.id || busy}
-          onClick={save}
-        >
-          {busy ? t('Menyimpan…') : t('Simpan hubungan')}
-          <Link2 size={18} />
-        </Button>
-        <details className="recorded-relations">
-          <summary>{t('Hubungan tercatat')}</summary>
-          {profile &&
-            [
-              ...profile.links.map((e) => ({
-                id: e.id,
-                name: e.person.name,
-                label: e.parent === person.id ? t('Anak') : t('Orang tua / wali'),
-              })),
-              ...profile.partners.map((e) => ({
-                id: e.id,
-                name: e.person.name,
-                label: e.former ? t('Mantan pasangan') : t('Pasangan'),
-              })),
-            ].map((e) => (
-              <div className="existing-link" key={e.id}>
-                <span>
-                  <strong>{e.name}</strong>
-                  <small>{e.label}</small>
-                </span>
-                <Button
-                  variant="ghost"
-                  className="icon-button danger"
-                  aria-label={t(`Hapus hubungan ${e.name}`)}
-                  disabled={busy}
-                  onClick={() => remove(e.id)}
-                >
-                  <Trash2 size={18} />
-                </Button>
-              </div>
-            ))}
-        </details>
-      </div>
-    </Modal>
-  );
-}
-/** Loads only once the collapsed section is opened. */
-function ProfileHistory({ person, revision }: { person: string; revision?: number }) {
-  const [open, setOpen] = useState(false);
-  const marker = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const details = marker.current?.closest('details');
-    if (!details) return;
-    const toggle = () => setOpen(details.open);
-    details.addEventListener('toggle', toggle);
-    return () => details.removeEventListener('toggle', toggle);
-  }, []);
-  return (
-    <div ref={marker}>{open && <AuditLog person={person} revision={revision} pageSize={10} />}</div>
   );
 }

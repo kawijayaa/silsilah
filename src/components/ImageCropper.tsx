@@ -12,12 +12,10 @@ export default function ImageCropper({
   image,
   onApply,
   onCancel,
-  onDismiss,
 }: {
   image: HTMLCanvasElement;
   onApply: (photo: string) => void;
   onCancel: () => void;
-  onDismiss?: () => void;
 }) {
   const { t } = usePreferences();
   const source = useMemo(() => image.toDataURL('image/png'), [image]);
@@ -59,7 +57,7 @@ export default function ImageCropper({
     }
   }
   return (
-    <Modal title={t('Potong foto')} onClose={onDismiss || onCancel}>
+    <Modal title={t('Potong foto')} onClose={onCancel} guard={false}>
       <section className="image-cropper" aria-label={t('Potong foto')}>
         <ReactCrop
           crop={crop}

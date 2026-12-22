@@ -1,8 +1,6 @@
 'use client';
-import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import LoadingActivity from './activity';
 import ConfirmationDialog from './Confirmation';
@@ -20,17 +18,12 @@ export function PreferencesProvider({
   children,
   initialLocale,
   initialTheme,
-  initialLanguageChosen = true,
 }: {
   children: React.ReactNode;
   initialLocale: Locale;
   initialTheme: Theme;
-  initialLanguageChosen?: boolean;
 }) {
   const [locale, setLocale] = useState(initialLocale);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const [languageChosen, setLanguageChosen] = useState(initialLanguageChosen);
   const [theme, setTheme] = useState(initialTheme);
   const [systemDark, setSystemDark] = useState(false);
   useEffect(() => {
@@ -43,11 +36,9 @@ export function PreferencesProvider({
   const dark = theme === 'dark' || (theme === 'system' && systemDark);
   useEffect(() => {
     document.documentElement.lang = locale;
-    document.title =
-      locale === 'id' ? 'Silsilah · Cerita keluarga kita' : 'Silsilah · Our family story';
-    if (languageChosen)
-      document.cookie = `silsilah_locale=${locale}; Path=/; Max-Age=31536000; SameSite=Lax`;
-  }, [locale, languageChosen]);
+    document.title = 'Silsilah';
+    document.cookie = `silsilah_locale=${locale}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  }, [locale]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.classList.toggle('dark', dark);
@@ -55,43 +46,6 @@ export function PreferencesProvider({
   }, [theme, dark]);
   return (
     <Context.Provider value={{ locale, theme, dark, setLocale, setTheme }}>
-      {mounted && !languageChosen && (
-        <Dialog open>
-          <DialogContent
-            showCloseButton={false}
-            aria-describedby={undefined}
-            className="modal shadcn-dialog language-dialog"
-            onEscapeKeyDown={(event) => event.preventDefault()}
-            onInteractOutside={(event) => event.preventDefault()}
-          >
-            <DialogTitle>Pilih bahasa / Choose language</DialogTitle>
-            <div className="language-options">
-              <Button
-                variant="default"
-                className="button primary"
-                lang="id"
-                onClick={() => {
-                  setLocale('id');
-                  setLanguageChosen(true);
-                }}
-              >
-                Bahasa Indonesia
-              </Button>
-              <Button
-                variant="outline"
-                className="button secondary"
-                lang="en"
-                onClick={() => {
-                  setLocale('en');
-                  setLanguageChosen(true);
-                }}
-              >
-                English
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
       <LoadingActivity />
       <ConfirmationDialog />
       <ReauthDialog />
@@ -106,12 +60,16 @@ export function usePreferences() {
 }
 export function PreferenceControls() {
   const { locale, theme, setLocale, setTheme, t } = usePreferences();
+  // A choice made before hydration would be lost.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   return (
     <div className="preference-controls">
       <Label>
         <span>{t('Bahasa')}</span>
         <NativeSelect
           aria-label={t('Bahasa')}
+          disabled={!ready}
           value={locale}
           onChange={(e) => setLocale(e.target.value as Locale)}
         >
@@ -123,6 +81,7 @@ export function PreferenceControls() {
         <span>{t('Tampilan')}</span>
         <NativeSelect
           aria-label={t('Tampilan')}
+          disabled={!ready}
           value={theme}
           onChange={(e) => setTheme(e.target.value as Theme)}
         >

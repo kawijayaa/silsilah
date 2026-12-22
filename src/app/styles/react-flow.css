@@ -1,0 +1,19 @@
+/* Unlayered, like the library's own stylesheet, so these rules can override it. */
+.graph-area .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+.graph-area .react-flow__attribution {
+  background: transparent;
+  color: var(--muted);
+}
+.graph-area .react-flow__attribution a {
+  color: inherit;
+}
+.graph-area .react-flow__edge-textbg {
+  fill: var(--canvas);
+}
+.graph-area .react-flow__minimap {
+  border: 1px solid var(--control-line);
+  background: var(--paper);
+}

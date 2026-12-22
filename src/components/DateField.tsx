@@ -8,15 +8,16 @@ import { usePreferences } from './Preferences';
 import { useProgress } from './progress';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { Label } from './ui/label';
 import { Calendar } from './ui/calendar';
 import { Popover, PopoverTrigger, PopoverContent } from './ui/popover';
 export default function DateField({
   value,
   onChange,
   label = 'Tanggal lahir',
+  error,
 }: {
   label?: string;
+  error?: string;
   value: string;
   onChange: (value: string) => void;
 }) {
@@ -38,7 +39,9 @@ export default function DateField({
   );
   return (
     <div className="field">
-      <Label htmlFor={fieldId}>{t(label)}</Label>
+      <span>
+        <label htmlFor={fieldId}>{t(label)}</label>
+      </span>
       <div className="date-field">
         <Input
           id={fieldId}
@@ -107,6 +110,11 @@ export default function DateField({
         </Popover>
       </div>
       <small>{t('Tanggal lengkap, bulan/tahun, atau tahun saja.')}</small>
+      {error && (
+        <small className="field-error" role="alert">
+          {error}
+        </small>
+      )}
     </div>
   );
 }

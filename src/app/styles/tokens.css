@@ -1,0 +1,62 @@
+/* Dark values appear twice because "follow the device" must work before any
+   script runs. Keep the two blocks identical. */
+:root {
+  --font-app: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  color-scheme: light;
+  --canvas: #f5f6f4;
+  --paper: #ffffff;
+  --ink: #1b211d;
+  --muted: #55605a;
+  --line: #d9deda;
+  --control-line: #7d8a82;
+  --accent: #1f5c3d;
+  --accent-hover: #17472f;
+  --accent-soft: #e6efe9;
+  --link: #1f5c3d;
+  --reference: #8a5a16;
+  --reference-soft: #fbf1e0;
+  --danger: #a32a20;
+  --deceased: #8a3b2c;
+  --scrim: rgb(20 28 23 / 0.5);
+  --shadow: 0 6px 24px rgb(20 28 23 / 0.14);
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #141917;
+  --paper: #1d2420;
+  --ink: #eef2ef;
+  --muted: #b3beb7;
+  --line: #36413b;
+  --control-line: #7f9087;
+  --accent: #2f7a53;
+  --accent-hover: #296b49;
+  --accent-soft: #29362f;
+  --link: #8fd3ae;
+  --reference: #e8bd78;
+  --reference-soft: #3a2f1c;
+  --danger: #f4a79e;
+  --deceased: #eeb6a3;
+  --scrim: rgb(0 0 0 / 0.62);
+  --shadow: 0 6px 24px rgb(0 0 0 / 0.4);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    color-scheme: dark;
+    --canvas: #141917;
+    --paper: #1d2420;
+    --ink: #eef2ef;
+    --muted: #b3beb7;
+    --line: #36413b;
+    --control-line: #7f9087;
+    --accent: #2f7a53;
+    --accent-hover: #296b49;
+    --accent-soft: #29362f;
+    --link: #8fd3ae;
+    --reference: #e8bd78;
+    --reference-soft: #3a2f1c;
+    --danger: #f4a79e;
+    --deceased: #eeb6a3;
+    --scrim: rgb(0 0 0 / 0.62);
+    --shadow: 0 6px 24px rgb(0 0 0 / 0.4);
+  }
+}

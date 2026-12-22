@@ -89,12 +89,12 @@ test('single-assignment login skips the chooser, enforces identity and edits, an
     await page.getByRole('button', { name: `Hapus akun ${username}`, exact: true }).click();
     await page
       .locator('.confirmation-modal')
-      .getByRole('button', { name: 'Lanjutkan', exact: true })
+      .getByRole('button', { name: 'Hapus akun', exact: true })
       .click();
     await expect(
       page.getByRole('button', { name: `Hapus akun ${username}`, exact: true }),
     ).toHaveCount(0);
-    expect((await family.request.get(origin + '/api/auth')).status()).toBe(401);
+    expect((await family.request.get(origin + '/api/family?kind=meta')).status()).toBe(401);
     expect(
       (
         await family.request.post(origin + '/api/auth', {
@@ -186,7 +186,7 @@ test('multiple assignments restrict the chooser and permit requests for any assi
       },
     });
     expect(changed.ok()).toBe(true);
-    expect((await family.request.get(origin + '/api/auth')).status()).toBe(401);
+    expect((await family.request.get(origin + '/api/family?kind=meta')).status()).toBe(401);
     expect(
       (
         await page.request.delete('/api/accounts', {

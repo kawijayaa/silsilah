@@ -7,27 +7,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { withFreshIdentity } from './Reauth';
-import { confirmAction } from './Confirmation';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { ProfileRequest, ProfileValues } from '@/lib/profile-requests';
 import { api } from './shared';
 import { photoSource } from '@/lib/photo-reference';
-import {
-  CalendarDays,
-  Users,
-  MapPin,
-  GraduationCap,
-  BriefcaseBusiness,
-  Lightbulb,
-  Heart,
-  Mail,
-  Phone,
-  Link2,
-  Image,
-  FileText,
-  ArrowRight,
-} from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type { Education } from '@/lib/types';
 import { educationYears, sortEducation } from '@/lib/profile-fields';
 import { confirmDiscard, useProgress } from './progress';
@@ -48,7 +33,7 @@ const newMemberRoles = {
 } as const;
 const labels: Record<keyof ProfileValues, string> = {
   name: 'Nama lengkap',
-  nickname: 'Nama panggilan pilihan',
+  nickname: 'Nama panggilan utama',
   nicknames: 'Nama panggilan lainnya',
   gender: 'Jenis kelamin',
   branchIds: 'Cabang keluarga',
@@ -88,6 +73,7 @@ export default function ProfileRequests({
   const [retry, setRetry] = useState(0);
   const [requests, setRequests] = useState<RequestView[]>([]),
     [error, setError] = useState(''),
+    [loadError, setLoadError] = useState(''),
     [busy, setBusy] = useState(false),
     [reviewId, setReviewId] = useState<string | null>(null),
     [loading, setLoading] = useState(true),
@@ -100,20 +86,21 @@ export default function ProfileRequests({
     [savingAuto, setSavingAuto] = useState(false);
   useProgress(!!reason);
   const loadSequence = useRef(0);
-  const load = async () => {
+  const load = async (silent = false) => {
     const sequence = ++loadSequence.current;
     try {
       const result = await api<{ requests: typeof requests; autoApprove?: boolean }>(
         requestId
           ? `/api/profile-requests?id=${encodeURIComponent(requestId)}`
           : `/api/profile-requests?compact=1${personId ? '&person=' + encodeURIComponent(personId) : ''}`,
+        { silent },
       );
       if (sequence !== loadSequence.current) return;
       setRequests(result.requests);
       if (result.autoApprove !== undefined) setAutoApprove(result.autoApprove);
-      setError('');
+      setLoadError('');
     } catch (e) {
-      if (sequence === loadSequence.current) setError((e as Error).message);
+      if (sequence === loadSequence.current) setLoadError((e as Error).message);
     } finally {
       if (sequence === loadSequence.current) setLoading(false);
     }
@@ -121,7 +108,7 @@ export default function ProfileRequests({
   useEffect(() => {
     setLoading(true);
     load();
-    const timer = setInterval(load, 30000);
+    const timer = setInterval(() => load(true), 30000);
     return () => {
       clearInterval(timer);
       ++loadSequence.current;
@@ -140,7 +127,7 @@ export default function ProfileRequests({
       });
       setRejectId(null);
       setReason('');
-      setSuccess(t(action === 'approve' ? 'Permintaan disetujui.' : 'Permintaan ditolak.'));
+      setSuccess(t(action === 'approve' ? 'Usulan disetujui.' : 'Usulan ditolak.'));
       await load();
       onRefresh?.();
     } catch (e) {
@@ -246,12 +233,12 @@ export default function ProfileRequests({
           ).replace('{0}', r.linkName || t('anggota yang diarsipkan')),
         )
       : '';
-  if (quiet && !visible.length && !error) return null;
+  if (quiet && !visible.length && !error && !loadError) return null;
   return (
     <article
       className={`management-card profile-requests ${admin && !requestId ? 'request-list' : ''}`}
     >
-      {!standalone && <h2>{t('Permintaan perubahan profil')}</h2>}
+      {!standalone && <h2>{t('Usulan perubahan profil')}</h2>}
       {admin && !requestId && autoApprove !== null && (
         <div className="auto-approve">
           <Checkbox
@@ -261,17 +248,17 @@ export default function ProfileRequests({
             onCheckedChange={(checked) => toggleAutoApprove(checked === true)}
           />
           <div>
-            <Label htmlFor="auto-approve">{t('Setujui permintaan secara otomatis')}</Label>
+            <Label htmlFor="auto-approve">{t('Setujui usulan secara otomatis')}</Label>
             <p>
               {t(
-                'Perubahan profil dan usulan anggota baru langsung diterapkan saat dikirim. Permintaan yang sudah menunggu tetap perlu ditinjau.',
+                'Perubahan profil dan usulan anggota baru langsung diterapkan saat dikirim. Usulan yang sudah menunggu tetap perlu ditinjau.',
               )}
             </p>
           </div>
         </div>
       )}
       {admin && !requestId && (
-        <div className="segmented status-tabs" role="group" aria-label={t('Status permintaan')}>
+        <div className="segmented status-tabs" role="group" aria-label={t('Status usulan')}>
           {(
             [
               ['pending', 'Menunggu tinjauan'],
@@ -282,7 +269,7 @@ export default function ProfileRequests({
           ).map(([id, label]) => (
             <Button
               key={id}
-              variant="ghost"
+              variant="bare"
               aria-pressed={status === id}
               className={status === id ? 'active' : ''}
               onClick={() => setStatus(id)}
@@ -299,7 +286,7 @@ export default function ProfileRequests({
         <Skeleton
           className="skeleton skeleton-panel"
           role="status"
-          aria-label={t('Memuat permintaan…')}
+          aria-label={t('Memuat usulan…')}
         />
       )}
       {busy && <p role="status">{t('Menyimpan…')}</p>}
@@ -311,21 +298,24 @@ export default function ProfileRequests({
       {error && (
         <p className="error" role="alert">
           {error}
+        </p>
+      )}
+      {loadError && (
+        <p className="error" role="alert">
+          {loadError}
           <Button
             variant="outline"
-            className="button secondary"
+
             onClick={() => setRetry((value) => value + 1)}
           >
             {t('Coba lagi')}
           </Button>
         </p>
       )}
-      {!loading && !error && !visible.length && (
-        <p className="table-empty">
+      {!loading && !loadError && !visible.length && (
+        <p className={standalone ? 'table-empty' : 'muted'}>
           {t(
-            status === 'pending' && admin
-              ? 'Tidak ada permintaan yang menunggu.'
-              : 'Belum ada permintaan.',
+            status === 'pending' && admin ? 'Tidak ada usulan yang menunggu.' : 'Belum ada usulan.',
           )}
         </p>
       )}
@@ -375,11 +365,8 @@ export default function ProfileRequests({
                     </Badge>
                   </td>
                   <td className="row-actions">
-                    <Button asChild variant="outline" className="button secondary">
-                      <Link href={`/permintaan/${r.id}`}>
-                        {t('Lihat detail')}
-                        <ArrowRight size={16} aria-hidden="true" />
-                      </Link>
+                    <Button asChild variant="outline">
+                      <Link href={`/permintaan/${r.id}`}>{t('Lihat detail')}</Link>
                     </Button>
                   </td>
                 </tr>
@@ -395,15 +382,6 @@ export default function ProfileRequests({
             key={r.id}
           >
             <header className="request-card-heading">
-              {admin && !requestId && (
-                <span className="request-avatar" aria-hidden="true">
-                  {r.personName
-                    .split(' ')
-                    .slice(0, 2)
-                    .map((part) => part[0])
-                    .join('')}
-                </span>
-              )}
               <div className="request-card-identity">
                 <h3 className="request-member-name">{r.personName}</h3>
                 <p className="request-metadata">
@@ -421,7 +399,7 @@ export default function ProfileRequests({
                 )}
               </Badge>
             </header>
-            {r.rejectionReason && (!admin || requestId) && (
+            {r.rejectionReason && (
               <p className="rejection-reason">
                 <strong>{t('Alasan penolakan')}</strong>: {r.rejectionReason}
               </p>
@@ -435,42 +413,13 @@ export default function ProfileRequests({
               </p>
             )}
             {requestId && r.link && <p className="request-fields">{newMemberRole(r)}</p>}
-            {admin && !requestId && (
-              <Button asChild variant="outline" className="button secondary request-detail-link">
-                <Link href={`/permintaan/${r.id}`}>
-                  {t('Lihat detail')}
-                  <ArrowRight size={16} aria-hidden="true" />
-                </Link>
-              </Button>
-            )}
             {requestId && (
               <dl className="request-profile-details">
                 {(r.changedFields || (Object.keys(r.changes || {}) as (keyof ProfileValues)[])).map(
                   (key) => {
-                    const Icon =
-                      (
-                        {
-                          dob: CalendarDays,
-                          dod: CalendarDays,
-                          gender: Users,
-                          residence: MapPin,
-                          education: GraduationCap,
-                          occupation: BriefcaseBusiness,
-                          expertise: Lightbulb,
-                          interests: Heart,
-                          email: Mail,
-                          phone: Phone,
-                          socialLinks: Link2,
-                          photo: Image,
-                          biography: FileText,
-                        } as Partial<Record<keyof ProfileValues, typeof Users>>
-                      )[key] || Users;
                     return (
                       <div className="request-detail-field" key={key}>
-                        <dt>
-                          <Icon size={19} aria-hidden="true" />
-                          {t(labels[key])}
-                        </dt>
+                        <dt>{t(labels[key])}</dt>
                         <dd
                           className={`request-comparison ${r.link ? 'request-comparison-single' : ''}`}
                         >
@@ -516,12 +465,9 @@ export default function ProfileRequests({
                 </Label>
                 <Button
                   variant="outline"
-                  className="button secondary"
+
                   onClick={async () => {
-                    if (
-                      !reason ||
-                      (await confirmAction(t('Buang perubahan yang belum disimpan?')))
-                    ) {
+                    if (await confirmDiscard()) {
                       setRejectId(null);
                       setReason('');
                     }
@@ -530,8 +476,8 @@ export default function ProfileRequests({
                   {t('Batal')}
                 </Button>
                 <Button
-                  variant="default"
-                  className="button primary"
+                  variant="destructive"
+
                   aria-busy={busy && reviewId === r.id}
                   disabled={busy || !reason.trim()}
                   onClick={() => review(r.id, 'reject')}
@@ -543,8 +489,6 @@ export default function ProfileRequests({
             {admin && requestId && r.status === 'pending' && (
               <div className="request-actions">
                 <Button
-                  variant="default"
-                  className="button primary"
                   aria-busy={busy && reviewId === r.id}
                   disabled={busy}
                   onClick={() => review(r.id, 'approve')}
@@ -553,7 +497,7 @@ export default function ProfileRequests({
                 </Button>
                 <Button
                   variant="outline"
-                  className="button secondary"
+
                   aria-busy={busy && reviewId === r.id}
                   disabled={busy}
                   onClick={async () => {
@@ -569,8 +513,8 @@ export default function ProfileRequests({
           </Card>
         ))}
       {!admin && visible.length > 3 && (
-        <Button variant="ghost" className="text-button" onClick={() => setShowAll(!showAll)}>
-          {t(showAll ? 'Tampilkan lebih sedikit' : 'Lihat semua permintaan')}
+        <Button size="text" variant="link" onClick={() => setShowAll(!showAll)}>
+          {t(showAll ? 'Tampilkan lebih sedikit' : 'Lihat semua usulan')}
         </Button>
       )}
     </article>

@@ -72,12 +72,9 @@ export default function MemberProposals({
   return (
     <div className="member-proposals">
       <SectionHeader
-        title={t('Usulan anggota')}
-        description={t('Anggota baru ditambahkan setelah permintaan disetujui pengelola.')}
+        description={t('Anggota baru ditambahkan setelah usulan disetujui pengelola.')}
       >
         <Button
-          variant="default"
-          className="button primary"
           disabled={!writable}
           onClick={() => {
             setNotice('');
@@ -85,7 +82,7 @@ export default function MemberProposals({
           }}
         >
           <UserPlus size={16} />
-          {t('Tambah anggota')}
+          {t('Usulkan anggota')}
         </Button>
       </SectionHeader>
       {notice && (
@@ -105,20 +102,19 @@ export default function MemberProposals({
               t(
                 status === 'approved'
                   ? 'Anggota baru langsung ditambahkan.'
-                  : 'Permintaan dikirim untuk ditinjau.',
+                  : 'Usulan dikirim untuk ditinjau.',
               ),
             );
             setReload((value) => value + 1);
           }}
         />
       )}
-      <section className="management-card">
-        <h2>{t('Usulan saya')}</h2>
+      <section aria-label={t('Usulan saya')}>
         {loading && !proposals.length && (
           <Skeleton
             className="skeleton skeleton-panel"
             role="status"
-            aria-label={t('Memuat permintaan…')}
+            aria-label={t('Memuat usulan…')}
           />
         )}
         {loadError && (
@@ -126,7 +122,7 @@ export default function MemberProposals({
             {loadError}
             <Button
               variant="outline"
-              className="button secondary"
+
               onClick={() => setReload((value) => value + 1)}
             >
               {t('Coba lagi')}
@@ -134,7 +130,7 @@ export default function MemberProposals({
           </p>
         )}
         {!loading && !loadError && !proposals.length && (
-          <p className="table-empty">{t('Belum ada permintaan.')}</p>
+          <p className="table-empty">{t('Belum ada usulan.')}</p>
         )}
         {!!proposals.length && (
           <div className="table-wrap">

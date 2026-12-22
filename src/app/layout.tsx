@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
-import './shadcn.css';
 import './globals.css';
 import { cookies } from 'next/headers';
 import { PreferencesProvider, type Theme } from '@/components/Preferences';
 export const metadata: Metadata = {
-  title: 'Silsilah · Cerita keluarga kita',
-  description: 'Ruang pribadi untuk mengenal dan merawat cerita keluarga.',
+  title: 'Silsilah',
+  description: 'Silsilah keluarga pribadi.',
   robots: { index: false, follow: false },
 };
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -16,11 +15,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale} data-theme={theme}>
       <body>
-        <PreferencesProvider
-          initialLocale={locale}
-          initialTheme={theme}
-          initialLanguageChosen={['id', 'en'].includes(prefs.get('silsilah_locale')?.value || '')}
-        >
+        <PreferencesProvider initialLocale={locale} initialTheme={theme}>
           {children}
         </PreferencesProvider>
       </body>

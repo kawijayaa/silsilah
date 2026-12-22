@@ -12,6 +12,7 @@ export async function confirmDiscard(navigation = false) {
         'Buang perubahan yang belum disimpan?',
         document.documentElement.lang === 'en' ? 'en' : 'id',
       ),
+      { title: 'Buang perubahan?', action: 'Buang', danger: true },
     ));
   if (confirmed && navigation) permittedUnload = true;
   return confirmed;

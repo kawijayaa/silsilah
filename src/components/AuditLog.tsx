@@ -96,7 +96,7 @@ export default function AuditLog({
           </p>
           <Button
             variant="outline"
-            className="button secondary"
+
             onClick={() => setRetry((n) => n + 1)}
           >
             {t('Coba lagi')}
@@ -105,12 +105,12 @@ export default function AuditLog({
       ) : loading && !entries.length ? (
         <Loading text={t('Memuat data…')} />
       ) : !entries.length ? (
-        <p className="table-empty">
+        <p className={table ? 'table-empty' : 'muted'}>
           {query
             ? t('Tidak ada perubahan yang cocok.')
             : person
               ? t('Belum ada perubahan untuk anggota ini.')
-              : t('Belum ada perubahan. Cerita keluarga siap dilengkapi.')}
+              : t('Belum ada perubahan.')}
         </p>
       ) : table ? (
         <div className="table-wrap">
@@ -155,7 +155,7 @@ export default function AuditLog({
       {more && entries.length < total && !error && (
         <Button
           variant="outline"
-          className="button secondary load-more"
+          className="load-more"
           disabled={loading}
           aria-busy={loading}
           onClick={() => load(entries.length)}

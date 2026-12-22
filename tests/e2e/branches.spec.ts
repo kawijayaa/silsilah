@@ -84,7 +84,7 @@ test('admins create ancestry branches, graph filters and profile badges update, 
   await page.getByRole('button', { name: 'Hapus cabang Keluarga Nurhaliza', exact: true }).click();
   await page
     .locator('.confirmation-modal')
-    .getByRole('button', { name: 'Lanjutkan', exact: true })
+    .getByRole('button', { name: 'Hapus cabang', exact: true })
     .click();
   await expect(page.locator('.branch-row')).toHaveCount(0);
 });

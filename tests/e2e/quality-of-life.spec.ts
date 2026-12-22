@@ -53,6 +53,17 @@ test('the tree view lives in the URL: Back restores it and shared links open it'
     'aria-pressed',
     'true',
   );
+  // Going back past the first change returns to the view the page opened with.
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Semua anggota', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.goForward();
+  await expect(page.getByRole('button', { name: 'Leluhur', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   // A shared link restores the reference person and view.
   await page.goto('/?ref=budi&target=budi&mode=nearby&depth=1');
   await expect(page.locator('.reference-select strong')).toHaveText(/Budi/);
@@ -79,6 +90,9 @@ test('admins quick-add relatives, see duplicate warnings, undo archiving and rea
     ).toBeVisible();
     await editor.getByLabel('Nama lengkap').fill(name);
     await editor.getByRole('button', { name: 'Simpan profil', exact: true }).click();
+    // The profile stays on the parent so another child can be added straight away.
+    await expect(page.locator('.profile-panel h2')).toHaveText('Siti Nurhaliza');
+    await page.locator('.profile-panel .relatives button').filter({ hasText: name }).click();
     await expect(page.locator('.profile-panel h2')).toHaveText(name);
     await expect(page.locator('.profile-panel .relatives')).toContainText('Siti Nurhaliza');
     await expect(page.locator('.profile-panel .relatives')).toContainText('Orang tua');
@@ -104,7 +118,6 @@ test('admins quick-add relatives, see duplicate warnings, undo archiving and rea
 
     // Archiving offers an undo that restores the member.
     await page.getByRole('button', { name: 'Arsipkan anggota', exact: true }).click();
-    await page.getByRole('button', { name: 'Lanjutkan', exact: true }).click();
     const toast = page.locator('.toast');
     await expect(toast).toContainText('Anggota diarsipkan.');
     await toast.getByRole('button', { name: 'Urungkan', exact: true }).click();
@@ -132,7 +145,6 @@ test('removed relationships can be restored from the relationship editor', async
     await page.getByRole('button', { name: 'Edit hubungan', exact: true }).click();
     await page.locator('.recorded-relations summary').click();
     await page.locator('.recorded-relations .existing-link button').first().click();
-    await page.getByRole('button', { name: 'Lanjutkan', exact: true }).click();
     const notice = page.locator('.link-form .profile-feedback');
     await expect(notice).toContainText('dihapus');
     await notice.getByRole('button', { name: 'Urungkan', exact: true }).click();
@@ -153,22 +165,24 @@ test('relationship paths explain each step in plain words', async ({ page }) => 
   await expect(explanation.locator('li').first()).toContainText(/adalah (ayah|ibu)/);
 });
 
-test('graph view tools hide the minimap and legend, remember it, and export the view', async ({
+test('tree options show the legend, remember the minimap, and export the view', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await admin(page);
   await page.goto('/');
   await expect(page.locator('.member-card').first()).toBeVisible();
-  await expect(page.locator('.react-flow__minimap')).toBeVisible();
-  await page.getByRole('button', { name: 'Peta kecil', exact: true }).click();
-  await page.getByRole('button', { name: 'Keterangan garis', exact: true }).click();
   await expect(page.locator('.react-flow__minimap')).toHaveCount(0);
-  await expect(page.locator('.graph-legend')).toBeHidden();
+  await expect(page.locator('.graph-legend')).toHaveCount(0);
+  const options = page.getByRole('button', { name: 'Opsi silsilah', exact: true });
+  await options.click();
+  await expect(page.locator('.graph-legend')).toBeVisible();
+  await page.getByLabel('Peta kecil', { exact: true }).check();
+  await expect(page.locator('.react-flow__minimap')).toBeVisible();
   await page.reload();
   await expect(page.locator('.member-card').first()).toBeVisible();
-  await expect(page.locator('.react-flow__minimap')).toHaveCount(0);
-  await expect(page.locator('.graph-legend')).toBeHidden();
+  await expect(page.locator('.react-flow__minimap')).toBeVisible();
+  await options.click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Unduh gambar tampilan ini', exact: true }).click();
   const file = await download;
@@ -177,6 +191,7 @@ test('graph view tools hide the minimap and legend, remember it, and export the 
   const png = Buffer.concat(bytes);
   expect(png.subarray(1, 4).toString()).toBe('PNG');
   expect(png.length).toBeGreaterThan(10000);
+  await page.keyboard.press('Escape');
   // Zoomed far out, cards switch to their simpler style.
   for (let i = 0; i < 6; i++)
     await page.getByRole('button', { name: 'Perkecil silsilah', exact: true }).click();

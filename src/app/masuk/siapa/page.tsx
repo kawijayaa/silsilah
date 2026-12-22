@@ -1,13 +1,19 @@
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
+import { safeNextPath, signInPath } from '@/lib/next-path';
 import Identify from '@/components/Identify';
 import { readFamily } from '@/lib/store';
 import { summary } from '@/lib/types';
-export default async function IdentifyPage() {
+export default async function IdentifyPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
+  const next = safeNextPath((await searchParams).next);
   const session = await getSession();
-  if (!session) redirect('/masuk');
+  if (!session) redirect(signInPath(next));
   if (session.role === 'family' && session.memberIds?.length === 1 && session.personId)
-    redirect('/');
+    redirect(next || '/');
   const person = (await readFamily()).people.find((p) => p.id === session.personId && !p.archived);
-  return <Identify initialPerson={person ? summary(person) : undefined} />;
+  return <Identify initialPerson={person ? summary(person) : undefined} next={next} />;
 }

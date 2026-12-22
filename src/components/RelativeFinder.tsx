@@ -100,9 +100,7 @@ export default function RelativeFinder({
                 </option>
               ))}
             </NativeSelect>
-            <p className="muted">
-              {t('Anggota hidup saja. Tanggal lahir parsial menghasilkan perkiraan usia.')}
-            </p>
+            <p className="muted">{t('Hanya anggota yang masih hidup.')}</p>
           </>
         )}
       </div>
@@ -123,7 +121,7 @@ export default function RelativeFinder({
           </p>
           <Button
             variant="outline"
-            className="button secondary"
+
             onClick={() => setRetry((value) => value + 1)}
           >
             {t('Coba lagi')}
@@ -138,7 +136,7 @@ export default function RelativeFinder({
             {result.people.map(({ person: match, relation, age }) => (
               <li key={match.id}>
                 <Button
-                  variant="ghost"
+                  variant="bare"
                   className="relative-result-profile"
                   onClick={() => onProfile(match.id)}
                   aria-label={t(`Buka profil ${match.name}`)}
@@ -156,11 +154,10 @@ export default function RelativeFinder({
                 </Button>
                 <Button
                   variant="outline"
-                  className="button secondary"
+
                   onClick={() => onTree(match)}
                 >
                   {t('Lihat di silsilah')}
-                  <ArrowRight size={16} />
                 </Button>
               </li>
             ))}
@@ -169,7 +166,7 @@ export default function RelativeFinder({
             <div className="relative-pagination">
               <Button
                 variant="outline"
-                className="button secondary"
+
                 disabled={!offset}
                 onClick={() => setOffset((value) => Math.max(0, value - 20))}
               >
@@ -181,7 +178,7 @@ export default function RelativeFinder({
               </span>
               <Button
                 variant="outline"
-                className="button secondary"
+
                 disabled={offset + 20 >= result.total}
                 onClick={() => setOffset((value) => value + 20)}
               >

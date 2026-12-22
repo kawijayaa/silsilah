@@ -1,5 +1,5 @@
 'use client';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
@@ -8,7 +8,7 @@ import type { PublicAccount } from '@/lib/accounts';
 import { api, Modal } from './shared';
 import { confirmAction } from './Confirmation';
 import { withFreshIdentity } from './Reauth';
-import { addPasskey, passkeyCancelled, passkeysSupported } from './passkey-client';
+import { addPasskey, passkeyError, passkeysSupported } from './passkey-client';
 import { usePreferences } from './Preferences';
 type Overview = {
   devices: {
@@ -99,7 +99,7 @@ export default function DeviceAccess({
       setNotice(t('Sidik jari ditambahkan.'));
       setRevision((value) => value + 1);
     } catch (e) {
-      if (!passkeyCancelled(e)) setError((e as Error).message);
+      setError(passkeyError(e));
     } finally {
       setBusy(false);
     }
@@ -141,7 +141,7 @@ export default function DeviceAccess({
                   <div className="invite-actions">
                     <Button
                       variant="outline"
-                      className="button secondary"
+
                       onClick={async () => {
                         try {
                           await navigator.clipboard.writeText(link);
@@ -155,7 +155,7 @@ export default function DeviceAccess({
                       {t('Salin tautan')}
                     </Button>
                     <a
-                      className="button secondary"
+                      className={buttonVariants({ variant: 'outline' })}
                       href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
                       target="_blank"
                       rel="noopener noreferrer"
@@ -177,8 +177,6 @@ export default function DeviceAccess({
               ) : null}
               <div className="invite-actions">
                 <Button
-                  variant="default"
-                  className="button primary"
                   disabled={!writable || busy || !account.active}
                   aria-busy={busy}
                   onClick={() => act('invite')}
@@ -189,7 +187,7 @@ export default function DeviceAccess({
                 {(overview?.invite || link) && (
                   <Button
                     variant="outline"
-                    className="button secondary"
+
                     disabled={!writable || busy}
                     onClick={() => act('cancel-invite')}
                   >
@@ -230,14 +228,16 @@ export default function DeviceAccess({
                       </small>
                     </div>
                     <Button
+                      size="icon"
                       variant="ghost"
-                      className="icon-button danger"
+                      className="text-destructive"
                       disabled={!writable || busy}
                       aria-label={t(`Keluarkan ${device.label}`)}
                       onClick={async () => {
                         if (
                           await confirmAction(
                             t(`Keluarkan ${device.label}? Perangkat ini harus diundang ulang.`),
+                            { title: 'Keluarkan perangkat', action: 'Keluarkan', danger: true },
                           )
                         )
                           await act('revoke', device.id);
@@ -250,11 +250,17 @@ export default function DeviceAccess({
               )}
               {!!overview?.devices.length && (
                 <Button
-                  variant="outline"
-                  className="button secondary"
+                  variant="destructiveOutline"
+
                   disabled={!writable || busy}
                   onClick={async () => {
-                    if (await confirmAction(t('Keluarkan semua perangkat akun ini?')))
+                    if (
+                      await confirmAction(t('Semua perangkat akun ini harus diundang ulang.'), {
+                        title: 'Keluarkan semua perangkat',
+                        action: 'Keluarkan semua',
+                        danger: true,
+                      })
+                    )
                       await act('revoke-all');
                   }}
                 >
@@ -290,8 +296,9 @@ export default function DeviceAccess({
                   </small>
                 </div>
                 <Button
+                  size="icon"
                   variant="ghost"
-                  className="icon-button danger"
+                  className="text-destructive"
                   disabled={!writable || busy}
                   aria-label={t(`Hapus sidik jari ${passkey.label}`)}
                   onClick={async () => {
@@ -300,6 +307,7 @@ export default function DeviceAccess({
                         t(
                           `Hapus sidik jari ${passkey.label}? Perangkat itu tidak dapat masuk dengannya lagi.`,
                         ),
+                        { title: 'Hapus sidik jari', action: 'Hapus', danger: true },
                       )
                     )
                       await act('delete-passkey', passkey.id);
@@ -312,8 +320,6 @@ export default function DeviceAccess({
           )}
           {self && passkeysSupported() && (
             <Button
-              variant="default"
-              className="button primary"
               disabled={!writable || busy || (overview?.passkeys.length ?? 0) >= 10}
               aria-busy={busy}
               onClick={register}

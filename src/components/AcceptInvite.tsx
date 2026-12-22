@@ -1,10 +1,11 @@
 'use client';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { useEffect, useRef, useState } from 'react';
-import { TreePine, ArrowRight, Fingerprint } from 'lucide-react';
+import { Fingerprint } from 'lucide-react';
+import Brand from './Brand';
 import { api } from './shared';
 import { usePreferences } from './Preferences';
-import { addPasskey, passkeyCancelled, passkeysSupported } from './passkey-client';
+import { addPasskey, passkeyError, passkeysSupported } from './passkey-client';
 type Step =
   | { kind: 'loading' }
   | { kind: 'invalid'; message: string }
@@ -58,14 +59,16 @@ export default function AcceptInvite() {
       await addPasskey();
       window.location.href = destination;
     } catch (e) {
-      if (!passkeyCancelled(e)) setError((e as Error).message);
+      setError(passkeyError(e));
       setBusy(false);
     }
   }
   return (
     <main className="identify-page">
       <section className="identify-card invite-card">
-        <TreePine size={40} />
+        <div className="brand">
+          <Brand size={28} />
+        </div>
         {step.kind === 'loading' && <p role="status">{t('Memeriksa undangan…')}</p>}
         {step.kind === 'invalid' && (
           <>
@@ -73,7 +76,7 @@ export default function AcceptInvite() {
             <p className="error" role="alert">
               {step.message}
             </p>
-            <a className="button secondary full" href="/masuk">
+            <a className={`${buttonVariants({ variant: 'outline' })} w-full`} href="/masuk">
               {t('Ke halaman masuk')}
             </a>
           </>
@@ -87,15 +90,8 @@ export default function AcceptInvite() {
                 {error}
               </p>
             )}
-            <Button
-              variant="default"
-              className="button primary full invite-button"
-              aria-busy={busy}
-              disabled={busy}
-              onClick={accept}
-            >
+            <Button size="lg" className="w-full" aria-busy={busy} disabled={busy} onClick={accept}>
               {t(`Masuk sebagai ${step.name}`)}
-              <ArrowRight size={22} />
             </Button>
             <p className="identify-help">
               {t('Bukan Anda? Tutup halaman ini dan beri tahu pengelola keluarga.')}
@@ -116,8 +112,8 @@ export default function AcceptInvite() {
               </p>
             )}
             <Button
-              variant="default"
-              className="button primary full invite-button"
+              size="lg"
+              className="w-full"
               aria-busy={busy}
               disabled={busy}
               onClick={() => enablePasskey(step.destination)}
@@ -126,8 +122,9 @@ export default function AcceptInvite() {
               {t('Ya, gunakan sidik jari')}
             </Button>
             <Button
-              variant="ghost"
-              className="text-button"
+              size="text"
+              variant="link"
+
               disabled={busy}
               onClick={() => (window.location.href = step.destination)}
             >

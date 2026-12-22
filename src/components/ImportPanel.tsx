@@ -1,5 +1,5 @@
 'use client';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { confirmAction } from './Confirmation';
@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { Upload, Check } from 'lucide-react';
 import { api, Field, downloadJson } from './shared';
 import { beginActivity } from './activity';
-import { confirmDiscard, useProgress } from './progress';
+import { useProgress } from './progress';
 import { usePreferences } from './Preferences';
 type Preview = {
   revision: number;
@@ -38,12 +38,12 @@ export default function ImportPanel({
     [fileKey, setFileKey] = useState(0);
   useProgress(!!data);
   async function read(file?: File) {
-    if (data && !(await confirmDiscard())) return;
+    if (!file) return;
+    setFileKey((n) => n + 1);
     setPreview(null);
     setData(null);
     setError('');
     setFileName('');
-    if (!file) return;
     if (file.size > 10 * 1024 * 1024) {
       setError(t('Pilih file JSON hingga 10 MB.'));
       return;
@@ -67,6 +67,7 @@ export default function ImportPanel({
       mode === 'replace' &&
       !(await confirmAction(
         t('Ganti seluruh silsilah dengan file ini? Unduh salinan JSON terlebih dahulu.'),
+        { title: 'Ganti seluruh silsilah', action: 'Ganti semua', danger: true },
       ))
     )
       return;
@@ -82,7 +83,6 @@ export default function ImportPanel({
         setPreview(null);
         setData(null);
         setFileName('');
-        setFileKey((n) => n + 1);
         onRefresh();
         notify(t('Data keluarga berhasil diimpor.'));
       }
@@ -102,8 +102,9 @@ export default function ImportPanel({
       </header>
       <p className="muted">{t('Tambahkan anggota atau pulihkan salinan JSON.')}</p>
       <Button
-        variant="ghost"
-        className="text-button"
+        size="text"
+        variant="link"
+
         aria-busy={exampleBusy}
         disabled={exampleBusy}
         onClick={async () => {
@@ -124,10 +125,8 @@ export default function ImportPanel({
           value={mode}
           aria-busy={busy}
           disabled={busy}
-          onChange={async (e) => {
-            const nextMode = e.currentTarget.value;
-            if (data && !(await confirmDiscard())) return;
-            setMode(nextMode);
+          onChange={(e) => {
+            setMode(e.target.value);
             setPreview(null);
           }}
         >
@@ -150,8 +149,8 @@ export default function ImportPanel({
           onChange={(e) => read(e.target.files?.[0])}
         />
         <span className="localized-file-display">
-          <span className="button secondary">{t('Pilih file JSON')}</span>
-          <span>{fileName || t('—')}</span>
+          <span className={buttonVariants({ variant: 'outline' })}>{t('Pilih file JSON')}</span>
+          <span>{fileName || t('Belum ada file dipilih')}</span>
         </span>
       </Field>
       {error && (
@@ -161,7 +160,7 @@ export default function ImportPanel({
       )}
       <Button
         variant="outline"
-        className="button secondary full"
+        className="w-full"
         aria-busy={busy}
         disabled={!data || busy || !writable}
         onClick={() => submit('preview')}
@@ -182,8 +181,7 @@ export default function ImportPanel({
             ))}
           </ul>
           <Button
-            variant="default"
-            className="button primary full"
+            className="w-full"
             aria-busy={busy}
             disabled={busy || !writable}
             onClick={() => submit('apply')}

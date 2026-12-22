@@ -8,41 +8,58 @@ import { confirmDiscard } from './progress';
 import { translate } from '@/lib/i18n';
 import { usePreferences } from './Preferences';
 import { Children, isValidElement, useEffect, useId, useRef, useState } from 'react';
-import { Search, X, ArrowRight, LoaderCircle } from 'lucide-react';
+import { Search, X, LoaderCircle } from 'lucide-react';
 import type { Summary } from '@/lib/types';
 import { photoSource } from '@/lib/photo-reference';
+export const currentLocale = () => (document.documentElement.lang === 'en' ? 'en' : 'id');
 export async function api<T = Record<string, unknown>>(
   url: string,
-  options?: RequestInit,
+  { silent, ...options }: RequestInit & { silent?: boolean } = {},
 ): Promise<T> {
-  const finish = beginActivity();
+  const finish = silent ? undefined : beginActivity();
   try {
-    const res = await fetch(url, {
-      ...options,
-      headers: {
-        ...(options?.body ? { 'Content-Type': 'application/json' } : {}),
-        ...options?.headers,
-      },
-      cache: 'no-store',
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        ...options,
+        headers: {
+          ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+          ...options.headers,
+        },
+        cache: 'no-store',
+      });
+    } catch (e) {
+      if (options.signal?.aborted) throw e;
+      throw new Error(
+        translate('Tidak dapat terhubung. Periksa koneksi internet Anda.', currentLocale()),
+      );
+    }
+    const data = await res.json().catch((e) => {
+      if (options.signal?.aborted) throw e;
+      return null;
     });
-    const data = await res.json();
-    if (!res.ok) {
+    if (!res.ok || data === null) {
       if (res.status === 401 && !/^\/api\/(auth|passkeys|invites)\b/.test(url)) {
-        window.location.href = '/masuk';
+        const here = window.location.pathname + window.location.search;
+        window.location.href = here === '/' ? '/masuk' : `/masuk?next=${encodeURIComponent(here)}`;
       }
       throw Object.assign(
         new Error(
           translate(
-            data.error || 'Permintaan belum berhasil.',
-            document.documentElement.lang === 'en' ? 'en' : 'id',
+            data?.error || 'Server sedang bermasalah. Coba lagi sebentar lagi.',
+            currentLocale(),
           ),
         ),
-        { status: res.status, code: data.code as string | undefined },
+        {
+          status: res.status,
+          code: data?.code as string | undefined,
+          field: data?.field as string | undefined,
+        },
       );
     }
     return data;
   } finally {
-    finish();
+    finish?.();
   }
 }
 export async function downloadJson(url: string, filename: string) {
@@ -108,20 +125,26 @@ export function Modal({
   onClose,
   wide = false,
   busy = false,
+  guard = true,
 }: {
   title: string;
   children: React.ReactNode;
   onClose: () => void;
   busy?: boolean;
   wide?: boolean;
+  /** Set to false when closing loses nothing, even if a form underneath has changes. */
+  guard?: boolean;
 }) {
   const { t } = usePreferences();
+  const close = async () => {
+    if (!busy && (!guard || (await confirmDiscard()))) onClose();
+  };
 
   return (
     <Dialog
       open
-      onOpenChange={async (open) => {
-        if (!open && !busy && (await confirmDiscard())) onClose();
+      onOpenChange={(open) => {
+        if (!open) void close();
       }}
     >
       <DialogContent
@@ -137,10 +160,7 @@ export function Modal({
         onFocusOutside={(event) => event.preventDefault()}
         onPointerDownOutside={(event) => {
           event.preventDefault();
-          if (!busy)
-            void confirmDiscard().then((confirmed) => {
-              if (confirmed) onClose();
-            });
+          void close();
         }}
       >
         <header className="modal-heading">
@@ -149,10 +169,10 @@ export function Modal({
             type="button"
             variant="ghost"
             size="icon"
-            className="icon-button"
+
             aria-label={t('Tutup')}
             disabled={busy}
-            onClick={onClose}
+            onClick={close}
           >
             <X size={22} />
           </Button>
@@ -176,21 +196,27 @@ export function PersonChoice({
   onChange,
   label,
   placeholder = 'Cari anggota…',
+  autoFocus = false,
 }: {
   person: Summary | null;
   onChange: (person: Summary | null) => void;
   label: string;
   placeholder?: string;
+  autoFocus?: boolean;
 }) {
   const { t } = usePreferences();
-  if (!person) return <PersonPicker compact placeholder={placeholder} onSelect={onChange} />;
+  if (!person)
+    return (
+      <PersonPicker compact autoFocus={autoFocus} placeholder={placeholder} onSelect={onChange} />
+    );
   return (
     <span className="person-choice">
       <strong>{person.name}</strong>
       <Button
+        size="icon"
         type="button"
         variant="ghost"
-        className="icon-button"
+
         aria-label={`${t('Ganti')}: ${label}`}
         onClick={() => onChange(null)}
       >
@@ -220,10 +246,14 @@ export function PersonPicker({
   autoFocus?: boolean;
   compact?: boolean;
 }) {
-  const { t, locale } = usePreferences();
+  const { t } = usePreferences();
 
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
+  // The input starts disabled, so the autoFocus attribute alone cannot focus it.
+  useEffect(() => {
+    if (ready && autoFocus) input.current?.focus();
+  }, [ready]);
   const [query, setQuery] = useState(''),
     [results, setResults] = useState<Summary[]>([]),
     [open, setOpen] = useState(false),
@@ -232,6 +262,7 @@ export function PersonPicker({
     [active, setActive] = useState(-1),
     [total, setTotal] = useState(0);
   const root = useRef<HTMLDivElement>(null),
+    input = useRef<HTMLInputElement>(null),
     seq = useRef(0),
     listId = useId();
   useEffect(() => {
@@ -279,20 +310,30 @@ export function PersonPicker({
       controller.abort();
     };
   }, [query, scope]);
+  useEffect(() => {
+    if (active >= 0)
+      document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [active, listId]);
   const choose = (p: Summary) => {
     onSelect(p);
     setOpen(false);
     setQuery('');
   };
   return (
-    <div className={`person-picker ${compact ? 'compact' : ''}`} ref={root}>
+    <div
+      className={`person-picker ${compact ? 'compact' : ''}`}
+      ref={root}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
       <div className="search-field">
         <Search size={20} />
         <Input
+          ref={input}
           disabled={!ready}
           type="search"
           className="shadow-none focus-visible:ring-0 focus-visible:border-transparent"
-          autoFocus={autoFocus}
           placeholder={t(placeholder)}
           aria-label={t(placeholder)}
           value={query}
@@ -326,26 +367,27 @@ export function PersonPicker({
               e.preventDefault();
               setActive((i) => Math.max(i - 1, 0));
             }
-            if (e.key === 'Enter' && open && results.length && !busy) {
+            if (e.key === 'Enter') {
               e.preventDefault();
-              choose(results[Math.max(0, active)]);
+              if (open && results.length && !busy) choose(results[Math.max(0, active)]);
             }
           }}
         />
         {busy ? (
           <LoaderCircle className="spin" size={18} />
-        ) : query ? (
-          <Button
-            variant="ghost"
-            type="button"
-            aria-label={t('Hapus pencarian')}
-            className="small-icon"
-            onClick={() => setQuery('')}
-          >
-            <X size={18} />
-          </Button>
         ) : (
-          <span className="search-hint">{t('Cari')}</span>
+          query && (
+            <Button
+              size="icon"
+              variant="ghost"
+              type="button"
+              aria-label={t('Hapus pencarian')}
+
+              onClick={() => setQuery('')}
+            >
+              <X size={18} />
+            </Button>
+          )
         )}
       </div>
       {open && query.trim() && (
@@ -359,7 +401,7 @@ export function PersonPicker({
             {busy
               ? t('Mencari anggota…')
               : error
-                ? t('Pencarian belum berhasil')
+                ? t('Pencarian gagal')
                 : t(`${total} anggota ditemukan`)}
           </div>
           {error ? (
@@ -371,7 +413,7 @@ export function PersonPicker({
           ) : (
             results.map((p, i) => (
               <Button
-                variant="ghost"
+                variant="bare"
                 type="button"
                 key={p.id}
                 id={`${listId}-${i}`}
@@ -388,13 +430,12 @@ export function PersonPicker({
                       t('Anggota keluarga')}
                   </small>
                 </span>
-                <ArrowRight size={17} />
               </Button>
             ))
           )}
           {total > 20 && (
             <p className="empty-small">
-              {t('Tampilkan nama yang lebih lengkap untuk mempersempit hasil.')}
+              {t('Ketik nama yang lebih lengkap untuk mempersempit hasil.')}
             </p>
           )}
         </div>
@@ -402,7 +443,15 @@ export function PersonPicker({
     </div>
   );
 }
-export function Field({ label, children }: { label: string; children: React.ReactNode }) {
+export function Field({
+  label,
+  error,
+  children,
+}: {
+  label: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
   const required = Children.toArray(children).some(
     (child) => isValidElement<{ required?: boolean }>(child) && child.props.required,
   );
@@ -413,6 +462,11 @@ export function Field({ label, children }: { label: string; children: React.Reac
         {required && !label.includes('*') && <span className="required-mark" aria-hidden="true" />}
       </span>
       {children}
+      {error && (
+        <small className="field-error" role="alert">
+          {error}
+        </small>
+      )}
     </Label>
   );
 }

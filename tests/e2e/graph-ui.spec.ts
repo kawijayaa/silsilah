@@ -21,7 +21,10 @@ test('graph cards fit long names, minimap renders, partners are straight, and dr
   const adi = page.locator('.react-flow__node[data-id="adi"]');
   await expect(siti).toBeVisible();
   await expect(adi).toBeVisible();
+  await page.getByRole('button', { name: 'Opsi silsilah', exact: true }).click();
+  await page.getByLabel('Peta kecil', { exact: true }).check();
   await expect(page.locator('.react-flow__minimap rect').first()).toBeVisible();
+  await page.keyboard.press('Escape');
   const marital = page.locator('.react-flow__edge').filter({ has: page.locator('[d]') });
   const paths = await marital
     .locator('.react-flow__edge-path')
@@ -54,6 +57,10 @@ test('graph cards fit long names, minimap renders, partners are straight, and dr
   );
   await page.screenshot({ path: '/tmp/silsilah-relationship-dialog.png' });
   await page.locator('[role="dialog"]').getByRole('button', { name: 'Tutup', exact: true }).click();
+  await page
+    .locator('.confirmation-modal')
+    .getByRole('button', { name: 'Buang', exact: true })
+    .click();
   await expect(page.locator('.confirmation-modal')).toHaveCount(0);
   const profile = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
   const name = 'Abdurrahman '.repeat(10).trim();
@@ -111,9 +118,10 @@ test('settings leave the header uncluttered and swapping an empty relationship s
   await expect(page.getByRole('button', { name: 'Temukan hubungan', exact: true })).toBeDisabled();
   await expect(page.locator('.workspace-header .preference-controls')).toHaveCount(0);
   await page.getByRole('button', { name: 'Pengaturan', exact: true }).click();
-  await expect(page.locator('.settings-panel')).toBeVisible();
+  await expect(page.locator('.settings-popover')).toBeVisible();
   await expect(page.getByLabel('Bahasa', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Tutup pengaturan', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.settings-popover')).toHaveCount(0);
   await expect(
     page.locator('.relation-picker-grid > div').first().locator('.chosen-person.placeholder'),
   ).toHaveText('Pilih anggota keluarga');
@@ -180,7 +188,7 @@ test('graph loading is prominent and fit entire tree includes virtualized member
   await page.getByRole('button', { name: 'Kembali ke acuan', exact: true }).click();
   await expect(page.locator('.react-flow__viewport')).toHaveCSS('transform', /matrix\(1, 0, 0, 1,/);
 });
-test('education requirements are enforced by the API and profiles retain all requested fields', async ({
+test('invalid education is rejected by the API and profiles retain all requested fields', async ({
   page,
 }) => {
   const headers = { Origin: origin };
@@ -215,12 +223,12 @@ test('education requirements are enforced by the API and profiles retain all req
       years: '',
     },
   ];
-  for (const missing of ['level', 'startYear', 'endYear']) {
+  for (const invalid of [{ startYear: '19' }, { startYear: '1994', endYear: '1990' }]) {
     const denied = await page.request.post('/api/people', {
       headers,
       data: {
         action: 'save',
-        person: { ...original.person, education: [{ ...education[0], [missing]: '' }] },
+        person: { ...original.person, education: [{ ...education[0], ...invalid }] },
       },
     });
     expect(denied.status()).toBe(400);
@@ -299,6 +307,10 @@ test('outside clicks protect unfinished relationships while X closes directly', 
     .click();
   await expect(page.getByLabel('Jenis hubungan', { exact: true })).toHaveValue('guardian');
   await page.locator('[role="dialog"]').getByRole('button', { name: 'Tutup', exact: true }).click();
+  await page
+    .locator('.confirmation-modal')
+    .getByRole('button', { name: 'Buang', exact: true })
+    .click();
   await expect(page.locator('.confirmation-modal')).toHaveCount(0);
   await expect(page.locator('.link-form')).toHaveCount(0);
 });
@@ -325,16 +337,18 @@ test('mobile tree menu starts collapsed with a summary, reopens without losing f
   const collapsedHeight = (await graph.boundingBox())!.height;
   await show.click();
   await expect(toolbar).toBeVisible();
-  await toolbar.getByRole('button', { name: 'Hanya garis keluarga ini', exact: true }).click();
+  await toolbar.getByRole('button', { name: 'Leluhur', exact: true }).click();
+  await expect(page.locator('.graph-loading')).toHaveCount(0);
   await graph.evaluate((node) => node.setAttribute('data-preserved', 'mobile-toolbar'));
   await expect.poll(async () => (await graph.boundingBox())!.height).toBeLessThan(collapsedHeight);
   await hide.click();
   await expect(toolbar).toBeHidden();
   await expect(graph).toHaveAttribute('data-preserved', 'mobile-toolbar');
   await show.click();
-  await expect(
-    toolbar.getByRole('button', { name: 'Tampilkan semua garis', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'false');
+  await expect(toolbar.getByRole('button', { name: 'Leluhur', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   // An opened menu stays open after reload on this device.
   await page.reload();
   await expect(toolbar).toBeVisible();

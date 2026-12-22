@@ -1,0 +1,125 @@
+.login-page,
+.identify-page,
+.recovery-page {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 100dvh;
+  padding: 16px 20px;
+}
+.login-form-side,
+.identify-card,
+.recovery-card {
+  width: 100%;
+  max-width: 380px;
+}
+.identify-card,
+.recovery-card {
+  display: grid;
+  gap: 16px;
+  max-width: 460px;
+}
+.login-card h1,
+.identify-card h1,
+.recovery-card h1 {
+  font-size: 1.75rem;
+}
+.login-card,
+.login-card form,
+.passkey-login {
+  display: grid;
+  gap: 16px;
+}
+.login-card .brand {
+  margin-bottom: 8px;
+}
+.password-wrap {
+  position: relative;
+}
+.password-wrap input {
+  padding-right: 48px;
+}
+.password-wrap button {
+  position: absolute;
+  inset: 0 0 auto auto;
+}
+.login-help,
+.identify-help,
+.login-footer small {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.demo-note {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+.login-footer {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.login-footer .preference-controls {
+  grid-template-columns: 1fr 1fr;
+}
+.login-footer a {
+  text-decoration: underline;
+}
+
+/* Sign-in: a sample tree on the left, the form on the right. */
+.login-story {
+  display: none;
+}
+@media (min-width: 900px) {
+  .login-page {
+    grid-template-columns: 1fr 1fr;
+    align-content: stretch;
+    padding: 0;
+  }
+  .login-story {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    justify-items: start;
+    width: 100%;
+    padding: 32px 40px;
+    background: var(--accent-soft);
+  }
+  .login-illustration {
+    place-self: center;
+    width: 100%;
+    max-width: 560px;
+  }
+  .login-form-side {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    padding: 24px 0;
+  }
+  .login-card {
+    align-self: center;
+  }
+  .login-mobile-brand {
+    display: none;
+  }
+}
+.illustration-lines {
+  fill: none;
+  stroke: var(--control-line);
+  stroke-width: 1.5;
+}
+.illustration-frame {
+  fill: var(--paper);
+  stroke: var(--line);
+}
+.illustration-card circle,
+.illustration-bar {
+  fill: var(--accent-soft);
+}
+.illustration-card text {
+  fill: var(--ink);
+  font-size: 12px;
+}

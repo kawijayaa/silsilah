@@ -75,6 +75,11 @@ async function checkTextContrast(page: Page) {
       check(element, style.color, 4.5, 'control text');
       if (element.hasAttribute('placeholder'))
         check(element, getComputedStyle(element, '::placeholder').color, 4.5, 'placeholder');
+      // A checked box is recognised by its fill, not its border.
+      if (element.dataset.state === 'checked') {
+        check(element.parentElement!, style.backgroundColor, 3, 'checked box');
+        continue;
+      }
       let frame: HTMLElement | null = element;
       for (let depth = 0; frame && depth < 4; depth++, frame = frame.parentElement) {
         if (parseFloat(getComputedStyle(frame).borderTopWidth) > 0) {
@@ -126,9 +131,9 @@ for (const theme of ['light', 'dark', 'system'] as const) {
       animations: 'disabled',
     });
     await page.getByRole('button', { name: 'Pengaturan', exact: true }).click();
-    await expect(page.locator('.settings-panel')).toBeVisible();
+    await expect(page.locator('.settings-popover')).toBeVisible();
     await checkTextContrast(page);
-    await page.getByRole('button', { name: 'Tutup pengaturan', exact: true }).click();
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Buka profil Siti Nurhaliza', exact: true }).click();
     await expect(page.locator('.profile-panel')).toBeVisible();
     await checkTextContrast(page);
@@ -138,7 +143,7 @@ for (const theme of ['light', 'dark', 'system'] as const) {
     });
     await page.getByRole('button', { name: 'Tutup profil', exact: true }).click();
     await page.getByRole('button', { name: 'Kelola keluarga', exact: true }).click();
-    await expect(page.locator('.stat-grid:visible')).toBeVisible();
+    await expect(page.locator('.overview-pending:visible')).toBeVisible();
     await checkTextContrast(page);
     await page.getByRole('link', { name: 'Akun', exact: true }).click();
     await expect(page.locator('.accounts-card:visible')).toBeVisible();

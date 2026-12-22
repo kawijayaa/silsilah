@@ -239,10 +239,10 @@ test('an admin account adds its own passkey and signs in with it to a short admi
     await tab.goto(`${local}/masuk`);
     await tab.getByRole('button', { name: 'Masuk dengan sidik jari atau wajah' }).click();
     await expect(tab).toHaveURL(`${local}/`);
-    expect(await (await tab.request.get(`${local}/api/auth`)).json()).toEqual({
-      role: 'admin',
-      username,
-    });
+    expect((await (await tab.request.get(`${local}/api/family?kind=meta`)).json()).role).toBe(
+      'admin',
+    );
+    await expect(tab.locator('.account-name strong')).toHaveText(username);
     const cookie = (await laptop.cookies(local)).find((c) => c.name === 'silsilah_session')!;
     expect(cookie.expires).toBe(-1);
     const overview = await (await page.request.get(`/api/devices?account=${account.id}`)).json();

@@ -36,19 +36,8 @@ import {
   CARD_HEIGHT,
   type Point,
 } from '@/lib/graph-layout';
-import {
-  Plus,
-  Minus,
-  Maximize,
-  ArrowUp,
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  Map as MapIcon,
-  ListTree,
-  ImageDown,
-  Printer,
-} from 'lucide-react';
+import { Maximize, Minus, Plus } from 'lucide-react';
+import GraphOptions from './family/GraphOptions';
 import { graphViewSvg, svgToPng } from './graph-export';
 import type { GraphResult, GraphPerson } from '@/lib/types';
 import { Avatar, GraphLoading } from './shared';
@@ -72,9 +61,6 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
       onMouseDownCapture={(event) => {
         if (data.startLink) event.stopPropagation();
       }}
-      onTouchStartCapture={(event) => {
-        if (data.startLink) event.stopPropagation();
-      }}
       role="button"
       tabIndex={0}
       aria-label={t(`Buka profil ${data.name}`)}
@@ -84,7 +70,7 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
           data.open(data.id);
         }
       }}
-      className={`member-card ${data.deceased ? 'deceased' : ''} ${data.startLink ? 'relation-draggable nopan' : ''} ${data.reference ? 'reference' : ''} ${data.highlighted ? 'highlighted' : ''} ${data.selected ? 'selected' : ''}`}
+      className={`member-card ${data.deceased ? 'deceased' : ''} ${data.startLink ? 'relation-draggable' : ''} ${data.reference ? 'reference' : ''} ${data.highlighted ? 'highlighted' : ''} ${data.selected ? 'selected' : ''}`}
     >
       <Handle id="parent-in" type="target" position={Position.Top} />
       {[Position.Left, Position.Right].map((side) => (
@@ -99,11 +85,7 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
           <strong title={data.name} style={{ fontSize: data.name.length > 80 ? 14 : 16 }}>
             {data.name}
           </strong>
-          <span>
-            {data.nickname ||
-              data.nicknames?.[0] ||
-              (data.deceased ? t('Dalam kenangan') : t('Anggota keluarga'))}
-          </span>
+          <span>{data.nickname || data.nicknames?.[0]}</span>
         </div>
         {data.reference && <span className="reference-dot" aria-label={t('Orang acuan')} />}
       </div>
@@ -111,7 +93,7 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
         <span>
           {data.dob ? data.dob.slice(0, 4) : t('Tahun belum dicatat')}
           {data.deceased && data.dod ? ` – ${data.dod.slice(0, 4)}` : ''}
-          {data.deceased ? t(' · Alm.') : ''}
+          {data.deceased ? t(data.gender === 'female' ? ' · Almh.' : ' · Alm.') : ''}
           {age && (
             <small className="member-age">
               {data.deceased ? `${t('Usia saat meninggal')}: ` : ''}
@@ -224,7 +206,6 @@ function Graph({
   selected,
   path,
   onSelect,
-  showAllConnections,
   onLink,
   loading = false,
 }: {
@@ -238,7 +219,6 @@ function Graph({
   path: string[];
   onLink?: (a: string, b: string) => void;
   onSelect: (id: string) => void;
-  showAllConnections: boolean;
 }) {
   const { t, locale, dark } = usePreferences();
 
@@ -252,8 +232,8 @@ function Graph({
   const canvasHeight = useStore((state) => state.height);
   const zoom = useStore((state) => Math.max(state.transform[2], 0.00001));
   const canvas = useRef<HTMLDivElement>(null);
-  const [showMinimap, toggleMinimap] = useStoredFlag('silsilah_graph_minimap', true);
-  const [showLegend, toggleLegend] = useStoredFlag('silsilah_graph_legend', true);
+  const [showMinimap, toggleMinimap] = useStoredFlag('silsilah_graph_minimap', false);
+  const [showAllConnections, setShowAllConnections] = useState(true);
   const [exporting, setExporting] = useState(false),
     [exportError, setExportError] = useState('');
   async function exportView(print: boolean) {
@@ -295,7 +275,7 @@ function Graph({
       }
     } catch {
       printWindow?.close();
-      setExportError(t('Gambar silsilah belum berhasil dibuat. Coba lagi.'));
+      setExportError(t('Gambar silsilah gagal dibuat. Coba lagi.'));
     } finally {
       setExporting(false);
     }
@@ -310,7 +290,8 @@ function Graph({
   const cleanupDrag = useRef<(() => void) | null>(null);
   useEffect(() => () => cleanupDrag.current?.(), []);
   function startLink(event: React.PointerEvent, id: string) {
-    if (!onLink || event.button !== 0 || !event.isPrimary) return;
+    // Touch and pen pan the tree; "Edit hubungan" covers linking there.
+    if (!onLink || event.pointerType !== 'mouse' || event.button !== 0 || !event.isPrimary) return;
     event.stopPropagation();
     cleanupDrag.current?.();
     const pointerId = event.pointerId;
@@ -558,7 +539,7 @@ function Graph({
       .catch(() => {
         if (!cancelled) {
           setLayoutBusy(false);
-          setLayoutError(t('Tata letak belum berhasil. Muat ulang tampilan.'));
+          setLayoutError(t('Silsilah gagal ditata. Muat ulang halaman.'));
         }
       });
     return () => {
@@ -632,6 +613,10 @@ function Graph({
     canvasHeight,
     compactFamily,
   ]);
+  const pan = (x: number, y: number) => {
+    const viewport = flow.getViewport();
+    flow.setViewport({ ...viewport, x: viewport.x + x, y: viewport.y + y });
+  };
   return (
     <div
       ref={canvas}
@@ -711,52 +696,11 @@ function Graph({
             ariaLabel={t('Peta kecil silsilah keluarga')}
           />
         )}
-        <Panel position="top-right">
-          <div className="graph-view-tools">
-            <Button
-              variant="default"
-              aria-label={t('Peta kecil')}
-              title={t(showMinimap ? 'Sembunyikan peta kecil' : 'Tampilkan peta kecil')}
-              aria-pressed={showMinimap}
-              onClick={toggleMinimap}
-            >
-              <MapIcon size={18} />
-            </Button>
-            <Button
-              variant="default"
-              className="legend-toggle"
-              aria-label={t('Keterangan garis')}
-              title={t(showLegend ? 'Sembunyikan keterangan' : 'Tampilkan keterangan')}
-              aria-pressed={showLegend}
-              onClick={toggleLegend}
-            >
-              <ListTree size={18} />
-            </Button>
-            <Button
-              variant="default"
-              aria-label={t('Unduh gambar tampilan ini')}
-              title={t('Unduh gambar (PNG)')}
-              disabled={exporting || !nodes.length}
-              aria-busy={exporting}
-              onClick={() => exportView(false)}
-            >
-              <ImageDown size={18} />
-            </Button>
-            <Button
-              variant="default"
-              aria-label={t('Cetak tampilan ini')}
-              title={t('Cetak atau simpan sebagai PDF')}
-              disabled={exporting || !nodes.length}
-              onClick={() => exportView(true)}
-            >
-              <Printer size={18} />
-            </Button>
-          </div>
-        </Panel>
         <Panel position="bottom-left">
           <div className="graph-controls">
             <Button
-              variant="default"
+              variant="ghost"
+              size="icon"
               aria-label={t('Perbesar silsilah')}
               title={t('Perbesar')}
               onClick={() => flow.zoomIn()}
@@ -764,16 +708,17 @@ function Graph({
               <Plus size={21} />
             </Button>
             <Button
-              variant="default"
+              variant="ghost"
+              size="icon"
               aria-label={t('Perkecil silsilah')}
               title={t('Perkecil')}
               onClick={() => flow.zoomOut()}
             >
               <Minus size={21} />
             </Button>
-            <span />
             <Button
-              variant="default"
+              variant="ghost"
+              size="icon"
               aria-label={t('Sesuaikan tampilan')}
               title={t('Sesuaikan tampilan')}
               disabled={!nodes.length}
@@ -793,45 +738,19 @@ function Graph({
             >
               <Maximize size={20} />
             </Button>
-            <Button
-              variant="default"
-              aria-label={t('Geser ke atas')}
-              title={t('Geser ke atas')}
-              onClick={() => {
-                const v = flow.getViewport();
-                flow.setViewport({ ...v, y: v.y + 150 });
-              }}
-            >
-              <ArrowUp size={20} />
-            </Button>
-            {(
-              [
-                [t('Geser ke bawah'), ArrowDown, 0, -150],
-                [t('Geser ke kiri'), ArrowLeft, 150, 0],
-                [t('Geser ke kanan'), ArrowRight, -150, 0],
-              ] as const
-            ).map(([label, Icon, x, y]) => (
-              <Button
-                variant="default"
-                key={label}
-                aria-label={t(label)}
-                title={t(label)}
-                onClick={() => {
-                  const v = flow.getViewport();
-                  flow.setViewport({ ...v, x: v.x + x, y: v.y + y });
-                }}
-              >
-                <Icon size={20} />
-              </Button>
-            ))}
+            <GraphOptions
+              canExport={!exporting && !!nodes.length}
+              showMinimap={showMinimap}
+              showAllConnections={showAllConnections}
+              canLink={!!onLink}
+              onToggleMinimap={toggleMinimap}
+              onToggleConnections={() => setShowAllConnections((all) => !all)}
+              onExport={exportView}
+              onPan={pan}
+            />
           </div>
         </Panel>
       </ReactFlow>
-      {onLink && (
-        <div className="graph-drag-hint">
-          {t('Seret anggota ke anggota lain untuk menambah hubungan.')}
-        </div>
-      )}
       {(loading || layoutBusy) && (
         <GraphLoading text={loading ? 'Memuat silsilah…' : 'Menata cabang keluarga…'} />
       )}
@@ -845,32 +764,6 @@ function Graph({
           {exportError}
         </div>
       )}
-      <div className="graph-legend" hidden={!showLegend}>
-        <span>
-          <i
-            aria-hidden="true"
-            style={{
-              width: 24,
-              height: 3,
-              borderRadius: 2,
-              background: `linear-gradient(90deg, ${FAMILY_LINE_COLORS.map((color) => (dark ? color.dark : color.light)).join(', ')})`,
-            }}
-          />
-          {t('Warna per keluarga')}
-        </span>
-        <span>
-          <i className="legend-parent" style={{ background: dark ? '#b4c4bc' : '#586c60' }} />
-          {t('Orang tua & anak')}
-        </span>
-        <span>
-          <i className="legend-partner" style={{ borderColor: dark ? '#b4c4bc' : '#586c60' }} />
-          {t('Pasangan')}
-        </span>
-        <span>
-          <i className="legend-reference" />
-          {t('Orang acuan')}
-        </span>
-      </div>
     </div>
   );
 }

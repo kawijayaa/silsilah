@@ -2,8 +2,6 @@
 import { useEffect, useState } from 'react';
 import {
   Archive,
-  ArrowRight,
-  ClipboardList,
   Database,
   Download,
   GitBranch,
@@ -107,9 +105,7 @@ export default function ManagePage({
       <div className="manage-body">
         {meta?.writable === false && (
           <p className="notice-banner">
-            {t(
-              'Demo ini hanya dapat dibaca. Hubungkan Supabase sesuai README untuk mengaktifkan penyimpanan.',
-            )}
+            {t('Data hanya dapat dibaca saat ini. Perubahan tidak dapat disimpan.')}
           </p>
         )}
         {section === '' && <Overview meta={meta} link={link} />}
@@ -137,7 +133,7 @@ export default function ManagePage({
               description={t('Simpan salinan data keluarga atau tambahkan anggota dari file JSON.')}
             />
             <div className="manage-grid">
-              <Backup count={meta?.count || 0} />
+              <Backup />
               <ImportPanel writable={writable} onRefresh={onRefresh} notify={notify} />
             </div>
           </>
@@ -158,59 +154,27 @@ export default function ManagePage({
 
 function Overview({ meta, link }: { meta: Meta | null; link: ReturnType<typeof useSectionLink> }) {
   const { t } = usePreferences();
-  const [accounts, setAccounts] = useState<number | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    api<{ accounts: unknown[] }>('/api/accounts', { signal: controller.signal })
-      .then((result) => setAccounts(result.accounts.length))
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
-  const tiles: {
-    label: string;
-    value: number | null | undefined;
-    icon: typeof Users;
-    href: ReturnType<typeof link> | { href: string };
-  }[] = [
-    { label: 'Anggota aktif', value: meta?.count, icon: Users, href: { href: '/' } },
-    {
-      label: 'Permintaan menunggu',
-      value: meta?.pendingRequests,
-      icon: ClipboardList,
-      href: { href: '/permintaan' },
-    },
-    { label: 'Akun', value: accounts, icon: Users, href: link('akun') },
-    {
-      label: 'Cabang keluarga',
-      value: meta?.branches.length,
-      icon: GitBranch,
-      href: link('cabang'),
-    },
-    { label: 'Diarsipkan', value: meta?.archived, icon: Archive, href: link('arsip') },
-  ];
+  const pending = meta?.pendingRequests ?? 0;
   return (
     <>
       <SectionHeader
         title={t('Ringkasan')}
-        description={t('Keadaan silsilah keluarga dan perubahan terakhir.')}
+        description={t('Usulan yang menunggu dan perubahan terakhir.')}
       />
-      <div className="stat-grid">
-        {tiles.map((tile) => (
-          <a key={tile.label} className="stat-tile" {...tile.href}>
-            <span className="stat-label">
-              <tile.icon size={16} aria-hidden="true" />
-              {t(tile.label)}
-            </span>
-            <strong>{tile.value ?? '…'}</strong>
+      <p className="overview-pending">
+        {pending ? (
+          <a className="link-button" href="/permintaan">
+            {t(`${pending} usulan menunggu tinjauan`)}
           </a>
-        ))}
-      </div>
+        ) : (
+          t('Tidak ada usulan yang menunggu.')
+        )}
+      </p>
       <section className="panel">
         <header className="panel-header">
           <h3>{t('Aktivitas terbaru')}</h3>
           <a className="panel-link" {...link('riwayat')}>
             {t('Lihat semua')}
-            <ArrowRight size={15} aria-hidden="true" />
           </a>
         </header>
         <AuditLog revision={meta?.revision} pageSize={6} more={false} />
@@ -219,7 +183,7 @@ function Overview({ meta, link }: { meta: Meta | null; link: ReturnType<typeof u
   );
 }
 
-function Backup({ count }: { count: number }) {
+function Backup() {
   const { t } = usePreferences();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -236,10 +200,6 @@ function Backup({ count }: { count: number }) {
           'Simpan salinan anggota, foto, hubungan, dan riwayat sebelum melakukan perubahan besar.',
         )}
       </p>
-      <div className="backup-stat">
-        <strong>{count}</strong>
-        <span>{t('anggota aktif')}</span>
-      </div>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -247,7 +207,7 @@ function Backup({ count }: { count: number }) {
       )}
       <Button
         variant="outline"
-        className="button secondary full"
+        className="w-full"
         disabled={busy}
         aria-busy={busy}
         onClick={async () => {
@@ -335,7 +295,7 @@ function ArchivedMembers({
           {error}
           <Button
             variant="outline"
-            className="button secondary"
+
             onClick={() => setRetry((value) => value + 1)}
           >
             {t('Coba lagi')}
@@ -383,7 +343,7 @@ function ArchivedMembers({
                     <td className="row-actions">
                       <Button
                         variant="outline"
-                        className="button secondary"
+
                         disabled={!!restoring || !writable}
                         aria-busy={restoring === p.id}
                         aria-label={`${t('Pulihkan')} ${p.name}`}

@@ -1,6 +1,7 @@
 import { familyMeta } from '@/lib/family-meta';
 import { redirect } from 'next/navigation';
-import { getSession, isDemo } from '@/lib/auth';
+import { signInPath } from '@/lib/next-path';
+import { getSession } from '@/lib/auth';
 import FamilyApp from '@/components/FamilyApp';
 import { readFamily } from '@/lib/store';
 import { summary } from '@/lib/types';
@@ -9,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export default async function RequestsPage() {
   return withRequestData(async () => {
     const session = await getSession();
-    if (!session) redirect('/masuk');
+    if (!session) redirect(signInPath('/permintaan'));
     if (session.role !== 'admin') redirect('/');
     const family = await readFamily();
     const person = family.people.find((p) => p.id === session.personId && !p.archived);
@@ -20,7 +21,6 @@ export default async function RequestsPage() {
         ownPersonId={session.personId}
         role={session.role}
         username={session.username}
-        demo={isDemo()}
         defaultPerson={person ? summary(person) : undefined}
       />
     );

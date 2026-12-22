@@ -9,13 +9,20 @@ import {
 import { Button } from '@/components/ui/button';
 import { X } from 'lucide-react';
 import { usePreferences } from './Preferences';
-type Confirmation = { message: string; resolve: (confirmed: boolean) => void };
+type ConfirmationOptions = { title?: string; action?: string; danger?: boolean };
+type Confirmation = ConfirmationOptions & {
+  message: string;
+  resolve: (confirmed: boolean) => void;
+};
 const queue: Confirmation[] = [];
 const listeners = new Set<() => void>();
 const update = () => listeners.forEach((listener) => listener());
-export function confirmAction(message: string): Promise<boolean> {
+export function confirmAction(
+  message: string,
+  options: ConfirmationOptions = {},
+): Promise<boolean> {
   return new Promise((resolve) => {
-    queue.push({ message, resolve });
+    queue.push({ ...options, message, resolve });
     update();
   });
 }
@@ -53,28 +60,33 @@ export default function ConfirmationDialog() {
         }}
       >
         <header className="modal-heading">
-          <AlertDialogTitle>{t('Konfirmasi')}</AlertDialogTitle>
+          <AlertDialogTitle>{t(confirmation.title || 'Konfirmasi')}</AlertDialogTitle>
           <Button
+            size="icon"
             variant="ghost"
-            className="icon-button"
+
             aria-label={t('Tutup konfirmasi')}
             onClick={() => finish(false)}
           >
             <X size={22} />
           </Button>
         </header>
-        <AlertDialogDescription>{confirmation?.message}</AlertDialogDescription>
+        <AlertDialogDescription>{confirmation.message}</AlertDialogDescription>
         <div className="confirmation-actions">
           <Button
             variant="outline"
             ref={cancel}
-            className="button secondary"
+
             onClick={() => finish(false)}
           >
             {t('Batal')}
           </Button>
-          <Button variant="default" className="button primary" onClick={() => finish(true)}>
-            {t('Lanjutkan')}
+          <Button
+            variant={confirmation.danger ? 'destructive' : 'default'}
+
+            onClick={() => finish(true)}
+          >
+            {t(confirmation.action || 'Lanjutkan')}
           </Button>
         </div>
       </AlertDialogContent>
