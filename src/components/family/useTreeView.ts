@@ -3,9 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 import type { FamilyMeta } from '@/lib/family-meta';
 import type { GraphResult, Summary } from '@/lib/types';
 import { api } from '../shared';
-import { toTreeMode, type Page, type TreeMode } from './types';
+import { hasDepth, toTreeMode, type Page, type TreeMode } from './types';
 
-export type InitialTreeView = { mode?: string; depth?: number; branch?: string };
+export type InitialTreeView = {
+  mode?: string;
+  depth?: number;
+  branch?: string;
+  /** Cards opened to show more relatives, as `up:<id>` or `down:<id>`. */
+  open?: string[];
+};
 const DEFAULT_DEPTH = 2;
 const metaUrl = (ref?: string | null, focus?: string | null) =>
   `/api/family?kind=meta&ref=${encodeURIComponent(ref || '')}&focus=${encodeURIComponent(focus || '')}`;
@@ -38,12 +44,16 @@ export function useTreeView({
   const [reference, setReference] = useState(initialReference);
   const [focus, setFocus] = useState(initialFocus);
   const [mode, setMode] = useState<TreeMode>(() =>
-    initialView?.mode ? toTreeMode(initialView.mode) : initialView?.depth ? 'nearby' : 'all',
+    toTreeMode(initialView?.mode, {
+      depth: !!initialView?.depth,
+      branch: !!initialView?.branch,
+    }),
   );
   const [depth, setDepth] = useState(
     initialView?.mode ? (initialView.depth ?? DEFAULT_DEPTH) : initialView?.depth || DEFAULT_DEPTH,
   );
   const [branchId, setBranchId] = useState(initialView?.branch || '');
+  const [opened, setOpened] = useState<string[]>(initialView?.open || []);
   const [path, setPath] = useState<string[]>([]);
   const [centerRequest, setCenterRequest] = useState(0);
   const [graph, setGraph] = useState<GraphResult | null>(null);
@@ -58,6 +68,7 @@ export function useTreeView({
   /** Centre the tree on a person, leaving a branch filter that would hide them. */
   const showPerson = (person: Summary) => {
     setFocus(person);
+    if (person.id !== focus?.id) setOpened([]);
     if (branchId && !person.branchIds?.includes(branchId)) setBranchId('');
     recenter();
   };
@@ -69,11 +80,11 @@ export function useTreeView({
   if (page === 'relations') params.set('tool', 'relations');
   if (focus) params.set('target', focus.id);
   if (reference) params.set('ref', reference.id);
-  if (mode !== 'all') {
-    params.set('mode', mode);
-    params.set('depth', String(depth));
-  }
+  // "My family" is where the tree opens, so it needs no parameters of its own.
+  if (mode !== 'family') params.set('mode', mode);
+  if (hasDepth(mode)) params.set('depth', String(depth));
   if (branchId) params.set('branch', branchId);
+  for (const key of opened) params.append('open', key);
   const query = params.toString();
   const lastQuery = useRef<string | null>(null);
   useEffect(() => {
@@ -97,7 +108,11 @@ export function useTreeView({
         if (current !== latest) return;
         const nextReference = meta.referencePerson || meta.startingPerson;
         const nextFocus = meta.focusPerson || nextReference;
-        const nextMode = toTreeMode(next.get('mode'));
+        const nextMode = toTreeMode(next.get('mode'), {
+          depth: next.has('depth'),
+          branch: next.has('branch'),
+        });
+        const nextOpened = next.getAll('open');
         const nextDepth = next.has('depth')
           ? Math.max(0, Math.min(6, Number(next.get('depth')) || 0))
           : DEFAULT_DEPTH;
@@ -108,17 +123,17 @@ export function useTreeView({
         if (nextPage === 'relations') restored.set('tool', 'relations');
         if (nextFocus) restored.set('target', nextFocus.id);
         if (nextReference) restored.set('ref', nextReference.id);
-        if (nextMode !== 'all') {
-          restored.set('mode', nextMode);
-          restored.set('depth', String(nextDepth));
-        }
+        if (nextMode !== 'family') restored.set('mode', nextMode);
+        if (hasDepth(nextMode)) restored.set('depth', String(nextDepth));
         if (nextBranch) restored.set('branch', nextBranch);
+        for (const key of nextOpened) restored.append('open', key);
         lastQuery.current = restored.toString();
         setReference(nextReference);
         setFocus(nextFocus);
         setMode(nextMode);
         setDepth(nextDepth);
         setBranchId(nextBranch);
+        setOpened(nextOpened);
         setPage(nextPage);
         recenter();
         onRestore();
@@ -160,7 +175,9 @@ export function useTreeView({
     return () => controller.abort();
   }, [revision]);
 
-  const wholeTree = mode === 'all';
+  // The list and the whole tree show the same members.
+  const wholeTree = mode === 'all' || mode === 'list';
+  const graphMode = wholeTree ? 'all' : mode;
   useEffect(() => {
     if (!enabled || !ready) return;
     const controller = new AbortController();
@@ -169,10 +186,11 @@ export function useTreeView({
     const search = new URLSearchParams({
       focus: focus?.id || '',
       ref: reference?.id || '',
-      mode,
+      mode: graphMode,
       depth: String(depth),
       branch: branchId,
     });
+    for (const key of opened) search.append('open', key);
     for (const id of path) search.append('p', id);
     api<GraphResult>(`/api/family?${search}`, { signal: controller.signal })
       .then((result) => {
@@ -191,9 +209,10 @@ export function useTreeView({
     // The whole tree only moves its viewport when the focus or path changes.
     wholeTree ? '' : focus?.id,
     wholeTree ? '' : path.join(','),
-    wholeTree ? 0 : depth,
+    hasDepth(mode) ? depth : 0,
+    opened.join('\n'),
     reference?.id,
-    mode,
+    graphMode,
     branchId,
     revision,
   ]);
@@ -204,6 +223,7 @@ export function useTreeView({
     mode,
     depth,
     branchId,
+    opened,
     path,
     centerRequest,
     graph,
@@ -219,11 +239,18 @@ export function useTreeView({
       setReference(from);
       setFocus(from);
       setBranchId('');
+      setOpened([]);
+      if (mode === 'list') setMode('family');
       recenter();
       setPath(ids);
     },
     changeMode: (next: TreeMode) => {
       setMode(next);
+      setOpened([]);
+      // The one-branch view picks a branch by itself; do not keep it as a filter.
+      if (next === 'family' || mode === 'branch') setBranchId('');
+      if (next === 'branch' && (mode === 'family' || !branchId))
+        setBranchId(focus?.branchIds?.[0] || '');
       recenter();
     },
     changeDepth: (next: number) => {
@@ -232,7 +259,17 @@ export function useTreeView({
     },
     changeBranch: (id: string, startingPerson?: Summary | null) => {
       setBranchId(id);
+      setOpened([]);
       if (startingPerson && !focus?.branchIds?.includes(id)) setFocus(startingPerson);
+      recenter();
+    },
+    /** Show or hide the relatives behind one card, without moving the view. */
+    toggleOpen: (key: string) =>
+      setOpened((keys) =>
+        keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key],
+      ),
+    closeAll: () => {
+      setOpened([]);
       recenter();
     },
     /** Stop pointing at someone who left the tree. */

@@ -36,7 +36,7 @@ test('admins create ancestry branches, graph filters and profile badges update, 
     expect.arrayContaining(['siti', 'naufal', 'aisha']),
   );
   expect(filtered.people.map((person: { id: string }) => person.id)).not.toContain('adi');
-  await page.goto('/');
+  await page.goto('/?mode=all');
   await page.getByLabel('Cabang keluarga', { exact: true }).selectOption(branch.id);
   await expect(
     page.getByLabel('Cabang keluarga', { exact: true }).locator('option:checked'),

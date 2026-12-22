@@ -67,7 +67,7 @@ test('large partnership groups route around cards and keep reference siblings in
     },
   );
   await page.setViewportSize({ width: 1800, height: 1000 });
-  await page.goto('/?target=siti');
+  await page.goto('/?target=siti&mode=all');
   await expect(page.locator('.member-card.reference')).toContainText('Siti');
   await expect(page.locator('.graph-loading')).toHaveCount(0);
   await page.getByRole('button', { name: 'Sesuaikan tampilan', exact: true }).click();
@@ -107,16 +107,16 @@ test('large partnership groups route around cards and keep reference siblings in
           if (point.y === next.y) {
             const crosses =
               point.y > card.y + 0.1 &&
-              point.y < card.y + 199.9 &&
+              point.y < card.y + 171.9 &&
               Math.max(point.x, next.x) > card.x + 0.1 &&
-              Math.min(point.x, next.x) < card.x + 319.9;
+              Math.min(point.x, next.x) < card.x + 171.9;
             expect(crosses, `${path} crosses ${card.id}`).toBe(false);
           } else if (point.x === next.x) {
             const crosses =
               point.x > card.x + 0.1 &&
-              point.x < card.x + 319.9 &&
+              point.x < card.x + 171.9 &&
               Math.max(point.y, next.y) > card.y + 0.1 &&
-              Math.min(point.y, next.y) < card.y + 199.9;
+              Math.min(point.y, next.y) < card.y + 171.9;
             expect(crosses, `${path} crosses ${card.id}`).toBe(false);
           }
         }
@@ -142,12 +142,13 @@ test('large partnership groups route around cards and keep reference siblings in
       };
     });
   const color = await edgePath('parent-siti').evaluate((node) => getComputedStyle(node).stroke);
-  await expect.poll(() => screenStroke('parent-siti')).toEqual({ width: 2.5, dashes: [] });
+  await expect.poll(() => screenStroke('parent-siti')).toEqual({ width: 2, dashes: [] });
   await expect(edgePath('parent-older')).toHaveCSS('stroke', color);
   await expect(edgePath('parent-younger')).toHaveCSS('stroke', color);
-  await expect(edgePath('care')).not.toHaveCSS('stroke', color);
-  await expect.poll(() => screenStroke('child')).toEqual({ width: 2.5, dashes: [5, 4] });
-  await expect.poll(() => screenStroke('care')).toEqual({ width: 2.5, dashes: [2, 4] });
+  // Every line has one colour; dashes and labels tell the kinds apart.
+  await expect(edgePath('care')).toHaveCSS('stroke', color);
+  await expect.poll(() => screenStroke('child')).toEqual({ width: 2, dashes: [5, 4] });
+  await expect.poll(() => screenStroke('care')).toEqual({ width: 2, dashes: [2, 4] });
   const version = await page.locator('.graph-area').getAttribute('data-layout-version');
   await page.getByRole('button', { name: 'Pengaturan', exact: true }).click();
   await page.getByLabel('Tampilan', { exact: true }).selectOption('dark');
@@ -158,13 +159,14 @@ test('large partnership groups route around cards and keep reference siblings in
   await expect(page.locator('.graph-area')).toHaveAttribute('data-layout-version', version!);
   await page.getByRole('button', { name: 'Buka profil Siti Nurhaliza', exact: true }).click();
   await expect(page.locator('.profile-panel')).toBeVisible();
-  await expect(edgePath('parent-siti')).toHaveCSS('stroke', darkColor);
+  // The selected person's family stands out by width as well as colour.
+  await expect(edgePath('parent-siti')).not.toHaveCSS('stroke', darkColor);
   await expect.poll(() => screenStroke('parent-siti')).toEqual({ width: 3.5, dashes: [] });
-  const faded = page.locator('.react-flow__edge-path[style*="opacity: 0.72"]');
-  await expect(faded).not.toHaveCount(0);
+  await expect(edgePath('middle-descendant')).toHaveCSS('stroke', darkColor);
+  await expect.poll(() => screenStroke('middle-descendant')).toEqual({ width: 2, dashes: [] });
   await expect(page.locator('.graph-area')).toHaveAttribute('data-layout-version', version!);
   await page.getByRole('button', { name: 'Tutup profil', exact: true }).click();
-  await expect(faded).toHaveCount(0);
+  await expect(edgePath('parent-siti')).toHaveCSS('stroke', darkColor);
   await page.getByRole('button', { name: 'Sesuaikan tampilan', exact: true }).click();
   await page.screenshot({ path: 'test-results/complex-reference-colors-dark.png', fullPage: true });
 });
@@ -192,7 +194,7 @@ test('fictional extended family exercises ancestry routing, profiles, photos and
   expect(graph.shown).toBe(metadata.count);
   expect(graph.parents.filter((edge: { child: string }) => edge.child === 'adi')).toHaveLength(2);
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto('/?target=adi');
+  await page.goto('/?target=adi&mode=all');
   await expect(
     page.getByRole('button', { name: 'Buka profil Aditya Pratama', exact: true }),
   ).toBeVisible();
@@ -292,7 +294,7 @@ test('family users discover cousins and similar ages; connections can be filtere
     data: { personId: 'naufal' },
   });
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto('/?target=naufal');
+  await page.goto('/?target=naufal&mode=all');
   await expect(page.locator('.family-tracer')).toHaveCount(0);
   const card = page.getByRole('button', { name: 'Buka profil Naufal Aditya', exact: true });
   await expect(card.locator('.member-age')).toContainText('tahun');

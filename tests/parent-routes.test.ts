@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { CARD_HEIGHT, CARD_WIDTH, ROW_GAP, layoutFullTree } from '../src/lib/graph-layout';
-import { parentRoutes, roundedPath } from '../src/lib/parent-routes';
+import { parentRoutes, roundedPath, type ParentRoute } from '../src/lib/parent-routes';
 import {
   connectionLanes,
   lateralLanes,
@@ -10,6 +10,12 @@ import {
 } from '../src/lib/graph-lanes';
 import { demoFamily } from '../src/lib/demo-family';
 import { summary } from '../src/lib/types';
+
+/** What a family's lines have in common; each still ends at its own card. */
+const shared = (route?: ParentRoute) => {
+  const { points: _, ...plan } = route!;
+  return plan;
+};
 
 test('overlapping ancestry branches use separate routes while co-parents share a route', () => {
   const parents = [
@@ -27,8 +33,8 @@ test('overlapping ancestry branches use separate routes while co-parents share a
     ['b', { x: 172, y: 264 }],
   ]);
   const routes = parentRoutes({ parents }, positions);
-  expect(routes.get('a1')).toEqual(routes.get('a2'));
-  expect(routes.get('b1')).toEqual(routes.get('b2'));
+  expect(shared(routes.get('a1'))).toEqual(shared(routes.get('a2')));
+  expect(shared(routes.get('b1'))).toEqual(shared(routes.get('b2')));
   expect(Math.abs(routes.get('a1')!.centerY - routes.get('b1')!.centerY)).toBeGreaterThanOrEqual(
     20,
   );
@@ -112,7 +118,7 @@ test('partners separated by ancestry cycles route around intervening cards', () 
   expect(route.departureY).toBeGreaterThan(CARD_HEIGHT);
   expect(route.centerY).toBeLessThan(640);
   expect(route.detourX).toBeDefined();
-  expect(route.detourX! < 0 || route.detourX! > 320).toBe(true);
+  expect(route.detourX! < 0 || route.detourX! > CARD_WIDTH).toBe(true);
 });
 
 test('care links can route above their row or around intervening generations without changing lineage', () => {
@@ -193,7 +199,7 @@ test('both parents join into one stem between them before reaching their childre
     ['second', { x: 344, y: 320 }],
   ]);
   const routes = parentRoutes({ parents }, positions);
-  const stem = (160 + 504) / 2;
+  const stem = (344 + CARD_WIDTH) / 2;
   for (const edge of parents) expect(routes.get(edge.id)!.detourX).toBe(stem);
   expect(new Set(parents.map((edge) => routes.get(edge.id)!.departureY)).size).toBe(1);
   const route = routes.get('first-a')!;
@@ -257,7 +263,7 @@ test('guardians, single parents and cross-row partners keep their own lines', ()
     ['lower', { x: 1376, y: 320 }],
   ]);
   const routes = parentRoutes(graph, positions);
-  expect(routes.get('pair-a')!.detourX).toBe(332);
+  expect(routes.get('pair-a')!.detourX).toBe((344 + CARD_WIDTH) / 2);
   for (const id of ['care', 'single', 'split']) {
     expect(routes.get(id)!.detourX).toBeUndefined();
     expect(routes.get(id)!.departureY).toBeUndefined();
@@ -345,7 +351,7 @@ test('a single parent sends several detoured children down one trunk', () => {
   ]);
   const routes = parentRoutes({ parents }, positions);
   expect(routes.get('one')!.detourX).toBeDefined();
-  expect(routes.get('two')).toEqual(routes.get('one'));
+  expect(shared(routes.get('two'))).toEqual(shared(routes.get('one')));
 });
 
 test("a stem steps aside rather than running along another family's line", () => {

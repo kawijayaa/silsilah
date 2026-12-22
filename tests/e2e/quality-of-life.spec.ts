@@ -43,34 +43,26 @@ test('the tree view lives in the URL: Back restores it and shared links open it'
   await admin(page);
   await page.goto('/');
   await expect(page.locator('.member-card').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Leluhur', exact: true }).click();
+  const otherViews = page.getByLabel('Tampilan lainnya', { exact: true });
+  await otherViews.selectOption('ancestors');
   await expect(page).toHaveURL(/mode=ancestors/);
   await expect(page).toHaveURL(/depth=2/);
-  await page.getByRole('button', { name: 'Keturunan', exact: true }).click();
+  await otherViews.selectOption('descendants');
   await expect(page).toHaveURL(/mode=descendants/);
   await page.goBack();
-  await expect(page.getByRole('button', { name: 'Leluhur', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(otherViews).toHaveValue('ancestors');
   // Going back past the first change returns to the view the page opened with.
   await page.goBack();
-  await expect(page.getByRole('button', { name: 'Semua anggota', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Keluarga saya', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await page.goForward();
-  await expect(page.getByRole('button', { name: 'Leluhur', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(otherViews).toHaveValue('ancestors');
   // A shared link restores the reference person and view.
   await page.goto('/?ref=budi&target=budi&mode=nearby&depth=1');
   await expect(page.locator('.reference-select strong')).toHaveText(/Budi/);
-  await expect(page.getByRole('button', { name: 'Keluarga dekat', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(otherViews).toHaveValue('nearby');
   await expect(page.locator('.member-card.reference')).toContainText('Budi');
 });
 

@@ -31,6 +31,55 @@ export function routingConnections(
   return links;
 }
 
+/** A stem or trunk this close to a child's column moves onto it: a short sideways
+ * step reads as a mistake, while a straight drop reads as a line. */
+const STRAIGHTEN = 60;
+/** Lines can leave a card anywhere along its edge except the rounded corners. */
+export const onCardEdge = (x: number, center: number, cardWidth: number) =>
+  Math.abs(x - center) <= cardWidth / 2 - 16;
+const PORT = 32;
+export type Ends = { from: number; to: number };
+/**
+ * Where each line leaves its upper card and reaches its lower one. Family lines use
+ * the middle of the card. Care links and partners on different rows are drawn
+ * differently, so they get their own points beside it: sharing the middle would hide
+ * them under the family line and push that line sideways.
+ */
+export function connectionEnds(
+  graph: Pick<GraphResult, 'parents'> & Partial<Pick<GraphResult, 'partners'>>,
+  positions: Map<string, Point>,
+  cardWidth: number,
+) {
+  const partnerLinks = new Set((graph.partners || []).map((edge) => edge.id));
+  const ends = new Map<string, Ends>();
+  for (const edge of graph.parents) {
+    const source = positions.get(edge.parent),
+      target = positions.get(edge.child);
+    if (!source || !target) continue;
+    const from = source.x + cardWidth / 2,
+      to = target.x + cardWidth / 2;
+    if (edge.type !== 'guardian' && !partnerLinks.has(edge.id)) {
+      ends.set(edge.id, { from, to });
+      continue;
+    }
+    const side = to >= from ? 1 : -1;
+    // Cards almost above each other: one column that suits both keeps the line straight.
+    const shared = [PORT, -PORT, PORT + 16, -PORT - 16, PORT + 32, -PORT - 32]
+      .map((offset) => from + offset * side)
+      .find(
+        (x) =>
+          onCardEdge(x, from, cardWidth) &&
+          onCardEdge(x, to, cardWidth) &&
+          Math.abs(x - to) >= PORT / 2,
+      );
+    ends.set(edge.id, {
+      from: shared ?? from + PORT * side,
+      to: shared ?? to - PORT * side,
+    });
+  }
+  return ends;
+}
+
 /** Non-adjacent partners and same-row care links travel above the cards. */
 export function lateralLanes(
   graph: Partial<Pick<GraphResult, 'parents' | 'partners'>>,
@@ -255,13 +304,18 @@ export function connectionLanes(
 ) {
   const rows = [...new Set([...positions.values()].map((point) => point.y))].sort((a, b) => a - b);
   const rowIndex = new Map(rows.map((y, index) => [y, index]));
+  const partnerLinks = new Set((graph.partners || []).map((edge) => edge.id));
+  const ownLine = (edge: GraphResult['parents'][number]) =>
+    edge.type === 'guardian' || partnerLinks.has(edge.id);
   const parentIds = new Map<string, Set<string>>();
   for (const edge of graph.parents) {
+    if (ownLine(edge)) continue;
     const ids = parentIds.get(edge.child) || new Set<string>();
     ids.add(edge.parent);
     parentIds.set(edge.child, ids);
   }
   const { groups, groupOf } = descentGroups(graph, positions, cardWidth);
+  const ends = connectionEnds(graph, positions, cardWidth);
   const spansRows = (top: number, bottom: number) => rowIndex.get(bottom)! > rowIndex.get(top)! + 1;
   const families = new Map<
     string,
@@ -281,7 +335,12 @@ export function connectionLanes(
     const source = positions.get(edge.parent),
       target = positions.get(edge.child);
     if (!source || !target || target.y <= source.y) continue;
-    const id = JSON.stringify([target.y, [...parentIds.get(edge.child)!].sort()]);
+    const { from: sx, to: tx } = ends.get(edge.id)!;
+    // A care link never shares the family's bus, or siblings of a ward would split
+    // from it and the dotted line would run along the solid one.
+    const id = ownLine(edge)
+      ? JSON.stringify([target.y, edge.parent, sx, partnerLinks.has(edge.id) ? edge.id : 'care'])
+      : JSON.stringify([target.y, [...parentIds.get(edge.child)!].sort()]);
     familyIds.set(edge.id, id);
     const groupId = groupOf.get(edge.id);
     const group = groupId ? groups.get(groupId) : undefined;
@@ -298,15 +357,17 @@ export function connectionLanes(
     // The bus starts where the line reaches it: the shared stem or detour column
     // when there is one, otherwise directly below the parent.
     const detour = detours.get(edge.id);
-    const from = detour ?? (couple ? midpoint(group!) : source.x + cardWidth / 2);
-    family.left = Math.min(family.left, from, target.x + cardWidth / 2);
-    family.right = Math.max(family.right, from, target.x + cardWidth / 2);
+    const from = detour ?? (couple ? midpoint(group!) : sx);
+    family.left = Math.min(family.left, from, tx);
+    family.right = Math.max(family.right, from, tx);
     family.sources.add(from);
-    family.targets.add(target.x + cardWidth / 2);
+    family.targets.add(tx);
     families.set(id, family);
     if (
       !couple &&
-      (spansRows(source.y, group ? group.deepest : target.y) || detour !== undefined)
+      (detour === undefined
+        ? spansRows(source.y, group ? group.deepest : target.y)
+        : !onCardEdge(detour, source.x + cardWidth / 2, cardWidth))
     ) {
       const ids = departures.get(source.y) || new Set<string>();
       ids.add(groupId ?? id);
@@ -365,10 +426,12 @@ export function connectionLanes(
     const group = groupId ? groups.get(groupId) : undefined;
     if (group && group.centers.size > 1)
       lane.departureLane = (departures.get(source.y)?.size || 0) + coupleLanes.get(groupId!)!;
-    else if (spansRows(source.y, group ? group.deepest : target.y) || detours.has(edge.id))
-      lane.departureLane = [...(departures.get(source.y) || [])]
+    else {
+      const index = [...(departures.get(source.y) || [])]
         .sort()
         .indexOf(groupId ?? familyIds.get(edge.id)!);
+      if (index >= 0) lane.departureLane = index;
+    }
   }
   const gapLaneCounts = new Map<number, number>();
   const partnerships = lateralLanes(graph, positions, cardWidth);
@@ -380,7 +443,17 @@ export function connectionLanes(
         (coupleCounts.get(rows[i - 1]) || 0) +
         (partnerships.laneCounts.get(rows[i]) || 0),
     );
-  return { edges: result, familyIds, gapLaneCounts, rows, rowIndex, partnerships, groups, groupOf };
+  return {
+    edges: result,
+    familyIds,
+    gapLaneCounts,
+    rows,
+    rowIndex,
+    partnerships,
+    groups,
+    groupOf,
+    ends,
+  };
 }
 
 /** Vertical trunks for links spanning several rows. A trunk that would pass
@@ -423,7 +496,7 @@ export function parentDetours(
     const below = lanes.rows[lanes.rowIndex.get(source.y)! + 1];
     const above = lanes.rows[lanes.rowIndex.get(target.y)! - 1];
     claim({
-      x: source.x + cardWidth / 2,
+      x: lanes.ends.get(id)!.from,
       owner,
       parent: edge.parent,
       stub: true,
@@ -431,7 +504,7 @@ export function parentDetours(
       bottom: below,
     });
     claim({
-      x: target.x + cardWidth / 2,
+      x: lanes.ends.get(id)!.to,
       owner,
       parent: edge.parent,
       top: above + cardHeight,
@@ -462,6 +535,8 @@ export function parentDetours(
     top: number,
     bottom: number,
     straight: number | undefined,
+    /** The middle of the parents; `sx` can be a child's column beside it. */
+    middle = sx,
   ) => {
     const key = `${top}:${bottom}`;
     let blocked = obstacleCache.get(key);
@@ -499,7 +574,7 @@ export function parentDetours(
     };
     const take = (x: number) => {
       // Only a line directly under the lone parent's card counts as that parent's stub.
-      const alone = own.size === 1 && x === sx;
+      const alone = own.size === 1 && x === middle;
       claim({
         x,
         owner,
@@ -559,8 +634,12 @@ export function parentDetours(
     if (group) {
       if (!trunks.has(groupId!)) {
         const couple = group.centers.size > 1;
-        const sx = couple ? midpoint(group) : source.x + cardWidth / 2;
-        const straight = couple ? sx : undefined;
+        const middle = couple ? midpoint(group) : source.x + cardWidth / 2;
+        const nearest = [...group.targets].sort(
+          (a, b) => Math.abs(a - middle) - Math.abs(b - middle) || a - b,
+        )[0];
+        const sx = Math.abs(nearest - middle) <= STRAIGHTEN ? nearest : middle;
+        const straight = couple || sx !== middle ? sx : undefined;
         trunks.set(
           groupId!,
           plan(
@@ -571,6 +650,7 @@ export function parentDetours(
             group.row,
             group.deepest,
             straight,
+            middle,
           ),
         );
       }
@@ -581,8 +661,8 @@ export function parentDetours(
     const trunk = plan(
       lanes.familyIds.get(id)!,
       new Set([edge.parent]),
-      source.x + cardWidth / 2,
-      [target.x + cardWidth / 2],
+      lanes.ends.get(id)!.from,
+      [lanes.ends.get(id)!.to],
       source.y,
       target.y,
       undefined,

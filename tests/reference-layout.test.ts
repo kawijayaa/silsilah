@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { layoutFullTree, CARD_WIDTH, CARD_HEIGHT } from '../src/lib/graph-layout';
+import { layoutFullTree, CARD_WIDTH, CARD_HEIGHT, ROW_GAP } from '../src/lib/graph-layout';
 import { referenceLayoutPriority } from '../src/lib/graph-priority';
 import { seedFamily } from '../src/lib/seed';
 import { summary } from '../src/lib/types';
@@ -50,7 +50,7 @@ function expectReadable(graph: LayoutGraph, reference?: string) {
   }
   const ys = [...rows.keys()].sort((a, b) => a - b);
   for (let i = 1; i < ys.length; i++)
-    expect(ys[i] - ys[i - 1]).toBeGreaterThanOrEqual(CARD_HEIGHT + 120);
+    expect(ys[i] - ys[i - 1]).toBeGreaterThanOrEqual(CARD_HEIGHT + ROW_GAP);
   for (const xs of rows.values()) {
     xs.sort((a, b) => a - b);
     for (let i = 1; i < xs.length; i++)

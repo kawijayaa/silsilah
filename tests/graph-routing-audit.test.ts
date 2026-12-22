@@ -19,7 +19,7 @@ function audit(family: Family) {
     view: (typeof allViews)[number],
     branch?: string,
   ) => {
-    const result = auditRoutes(visibleGraph(family, focus, view, branch), reference);
+    const result = auditRoutes(visibleGraph(family, focus, view, branch, reference), reference);
     layouts++;
     lines += result.count;
     for (const { rule, detail } of result.violations) {

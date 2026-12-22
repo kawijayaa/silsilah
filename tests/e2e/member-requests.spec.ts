@@ -28,38 +28,38 @@ test('family proposes a relative on any profile, and only approval adds them', a
   page,
   browser,
 }) => {
-  const name = `Usulan Anggota ${Date.now()}`;
-  const partner = `Usulan Pasangan ${Date.now()}`;
+  const name = `Permintaan Anggota ${Date.now()}`;
+  const partner = `Permintaan Pasangan ${Date.now()}`;
   await loginFamily(page);
   // A profile links to the proposals page with that person filled in.
   await openProfile(page, 'Budi');
   await expect(page.getByRole('button', { name: 'Tambah anak', exact: true })).toHaveCount(0);
-  await page.getByRole('link', { name: 'Usulkan anggota baru', exact: true }).click();
+  await page.getByRole('link', { name: 'Ajukan anggota baru', exact: true }).click();
   await expect(page).toHaveURL(/\/usulan\?of=/);
   // The page is just the list plus a button; the profile link opens the form with Budi filled in.
   await expect(page.locator('.proposal-input-row')).toHaveCount(0);
-  const form = page.locator('[role="dialog"]').filter({ hasText: 'Usulkan anggota baru' });
+  const form = page.locator('[role="dialog"]').filter({ hasText: 'Ajukan anggota baru' });
   await expect(form.locator('.relation-fields .person-choice')).toContainText('Budi');
   await form.getByLabel('Nama lengkap *', { exact: true }).fill(name);
-  await form.getByLabel('Pekerjaan', { exact: true }).fill('Guru usulan');
+  await form.getByLabel('Pekerjaan', { exact: true }).fill('Guru permintaan');
   // Both parents can be named at once; a sole current partner is suggested.
   await form.getByRole('button', { name: /^Ganti: Orang tua kedua/ }).click();
   await form.getByRole('combobox', { name: 'Cari anggota…' }).first().fill('Aminah');
   await page.getByRole('option').filter({ hasText: 'Aminah' }).first().click();
-  await form.getByRole('button', { name: 'Kirim usulan', exact: true }).click();
+  await form.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
   await expect(form).toHaveCount(0);
-  await expect(page.getByText('Usulan dikirim untuk ditinjau.')).toBeVisible();
+  await expect(page.getByText('Permintaan dikirim untuk ditinjau.')).toBeVisible();
 
   // The button opens an empty form; the related member is required.
-  await page.getByRole('button', { name: 'Usulkan anggota', exact: true }).click();
+  await page.getByRole('button', { name: 'Ajukan anggota baru', exact: true }).click();
   await expect(form.getByRole('combobox', { name: 'Cari anggota…' }).first()).toBeFocused();
   await form.getByLabel('Nama lengkap *', { exact: true }).fill(partner);
   await form.getByLabel('Hubungan', { exact: true }).selectOption('partner');
-  await form.getByRole('button', { name: 'Kirim usulan', exact: true }).click();
+  await form.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
   await expect(form.getByText('Pilih anggota terkait.')).toBeVisible();
   await form.getByRole('combobox', { name: 'Cari anggota…' }).first().fill('Budi');
   await page.getByRole('option').filter({ hasText: 'Budi' }).first().click();
-  await form.getByRole('button', { name: 'Kirim usulan', exact: true }).click();
+  await form.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
   await expect(form).toHaveCount(0);
 
   // Pending: listed for its author in a table, not yet part of the family.
@@ -90,14 +90,14 @@ test('family proposes a relative on any profile, and only approval adds them', a
   await expect(admin.locator('.request-original')).toHaveCount(0);
   await expect(admin.locator('.request-proposed').filter({ hasText: name })).toBeVisible();
   await admin.getByRole('button', { name: 'Setujui', exact: true }).click();
-  await expect(admin.getByText('Usulan disetujui.', { exact: true })).toBeVisible();
+  await expect(admin.getByText('Permintaan disetujui.', { exact: true })).toBeVisible();
 
   const [member] = await search(admin, name);
   expect(member.name).toBe(name);
   const created = await (
     await admin.request.get(`/api/family?kind=profile&id=${member.id}`)
   ).json();
-  expect(created.person.occupation).toBe('Guru usulan');
+  expect(created.person.occupation).toBe('Guru permintaan');
   expect(created.links.map((e: { person: { name: string } }) => e.person.name).join()).toContain(
     'Aminah',
   );
@@ -129,7 +129,7 @@ test('family proposes a relative on any profile, and only approval adds them', a
 
   await page.goto('/');
   await expect(page.locator('.review-notice')).toContainText(
-    `Usulan anggota baru ${name} disetujui.`,
+    `Permintaan anggota baru ${name} disetujui.`,
   );
   await context.close();
 });
@@ -222,7 +222,7 @@ test('automatic approval applies family requests as soon as they are sent', asyn
     data: { username: 'admin', password: 'admin12345' },
   });
   await admin.goto('/permintaan');
-  const toggle = admin.getByRole('checkbox', { name: 'Setujui usulan secara otomatis' });
+  const toggle = admin.getByRole('checkbox', { name: 'Setujui permintaan secara otomatis' });
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(admin.getByText('Persetujuan otomatis dinyalakan.')).toBeVisible();
@@ -230,12 +230,12 @@ test('automatic approval applies family requests as soon as they are sent', asyn
     const name = `Otomatis ${Date.now()}`;
     await loginFamily(page);
     await page.goto('/usulan');
-    await page.getByRole('button', { name: 'Usulkan anggota', exact: true }).click();
-    const form = page.locator('[role="dialog"]').filter({ hasText: 'Usulkan anggota baru' });
+    await page.getByRole('button', { name: 'Ajukan anggota baru', exact: true }).click();
+    const form = page.locator('[role="dialog"]').filter({ hasText: 'Ajukan anggota baru' });
     await form.getByLabel('Nama lengkap *', { exact: true }).fill(name);
     await form.getByRole('combobox', { name: 'Cari anggota…' }).first().fill('Budi');
     await page.getByRole('option').filter({ hasText: 'Budi' }).first().click();
-    await form.getByRole('button', { name: 'Kirim usulan', exact: true }).click();
+    await form.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
     await expect(page.getByText('Anggota baru langsung ditambahkan.')).toBeVisible();
     await expect(page.locator('.proposal-row').filter({ hasText: name })).toContainText(
       'Disetujui',

@@ -10,7 +10,8 @@ import { authorized, errorResponse, HttpError, json } from '@/lib/http';
 import { readFamily } from '@/lib/store';
 import { summary, type ParentLink, type Partnership } from '@/lib/types';
 import { translate } from '@/lib/i18n';
-import { graphDepth, Kinship, searchPeople, visiblePeople } from '@/lib/kinship';
+import { graphDepth, Kinship, searchPeople } from '@/lib/kinship';
+import { expandableMode, MAX_EXPANSIONS, treeSelection } from '@/lib/tree-view';
 import { isStoredPhoto } from '@/lib/photo-reference';
 import { exportPeopleWithPhotos } from '@/lib/photo-store';
 import { storedPhotoResponse } from '@/lib/photo-response';
@@ -183,6 +184,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
       depth = graphDepth(q.get('depth')),
       mode = q.get('mode') || 'all';
     const extra = q.getAll('p').slice(0, 100);
+    const expand = expandableMode(mode) ? q.getAll('open').slice(0, MAX_EXPANSIONS) : [];
     const branch = q.get('branch');
     if (branch && !(f.branches || []).some((item) => item.id === branch))
       throw new HttpError(404, 'Cabang keluarga tidak ditemukan.');
@@ -192,13 +194,22 @@ export const GET = withRequestData(async (req: NextRequest) => {
       mode === 'all' ? null : focus,
       mode === 'all' ? null : depth,
       mode === 'all' ? null : extra,
+      expand,
       branch,
     ]);
     const graph = await timed('graph', async () =>
       cachedGraph(f, key, () => {
-        const { ids, truncated } = visiblePeople(f, focus, mode, depth, extra),
+        const { ids, truncated, hidden } = treeSelection(f, {
+            focus,
+            mode,
+            depth,
+            extra,
+            expand,
+            branch,
+          }),
           kinship = new Kinship(f);
-        if (branch)
+        // The branch view selects its own members; elsewhere a branch is a filter.
+        if (branch && mode !== 'branch')
           for (const id of ids) if (!byId.get(id)?.branchIds?.includes(branch)) ids.delete(id);
         return {
           people: active
@@ -210,6 +221,9 @@ export const GET = withRequestData(async (req: NextRequest) => {
                 generation: p.id === ref ? 'Orang acuan' : r.label,
                 level: r.level,
                 levels: r.levels,
+                hidden: hidden?.get(p.id),
+                seniority: r.seniority,
+                via: r.via,
               };
             }),
           parents: f.parents.filter((e) => ids.has(e.parent) && ids.has(e.child)),

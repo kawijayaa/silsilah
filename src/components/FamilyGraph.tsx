@@ -2,16 +2,15 @@
 import { memberAge } from '@/lib/dates';
 import { namedRelationshipLabel } from '@/lib/i18n';
 import { graphFamily } from '@/lib/graph-family';
-import { parentRoutes, roundedPath } from '@/lib/parent-routes';
+import { parentRoutes, roundedPath, type ParentRoute } from '@/lib/parent-routes';
 import { lateralLanes } from '@/lib/graph-lanes';
-import { FAMILY_LINE_COLORS, MUTED_LINE_OPACITY, familyConnectionColors } from '@/lib/graph-colors';
+import { repeatPartners } from '@/lib/repeat-partners';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { usePreferences } from './Preferences';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BaseEdge,
-  getSmoothStepPath,
   type EdgeProps,
   ReactFlow,
   Background,
@@ -36,7 +35,7 @@ import {
   CARD_HEIGHT,
   type Point,
 } from '@/lib/graph-layout';
-import { Maximize, Minus, Plus } from 'lucide-react';
+import { ChevronDown, ChevronUp, Copy, Maximize, Minus, Plus } from 'lucide-react';
 import GraphOptions from './family/GraphOptions';
 import { graphViewSvg, svgToPng } from './graph-export';
 import type { GraphResult, GraphPerson } from '@/lib/types';
@@ -47,72 +46,157 @@ type CardData = GraphPerson &
     reference: boolean;
     highlighted: boolean;
     selected: boolean;
+    /** Relatives added from this card, so they can be put away again. */
+    openedUp: boolean;
+    openedDown: boolean;
+    /** Some children are already drawn, so hidden ones are "more". */
+    hasChildren: boolean;
+    /** The other card showing the same person. */
+    twin?: string;
     open: (id: string) => void;
+    toggle?: (key: string) => void;
+    jump: (nodeId: string) => void;
     startLink?: (event: React.PointerEvent, id: string) => void;
   };
-const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>) {
+const shortName = (person: { name: string; nickname: string; nicknames?: string[] }) =>
+  person.nickname || person.nicknames?.[0] || person.name.split(' ')[0];
+/** Opens or closes the relatives on one side of a card. */
+function MoreRelatives({ data, side }: { data: CardData; side: 'up' | 'down' }) {
   const { t } = usePreferences();
+  const { hidden, toggle } = data;
+  if (!toggle) return null;
+  const name = shortName(data);
+  const opened = side === 'up' ? data.openedUp : data.openedDown;
+  const children = hidden?.children || 0;
+  let label = '',
+    description = '';
+  if (opened) {
+    label = t('Tutup');
+    description = t(side === 'up' ? `Tutup orang tua ${name}` : `Tutup keluarga ${name}`);
+  } else if (side === 'up') {
+    if (!hidden?.parents) return null;
+    label = t(`Orang tua ${name}`);
+    description = t(`Tampilkan orang tua ${name}`);
+  } else {
+    if (!children && !hidden?.partners) return null;
+    label = !children
+      ? t('Pasangan')
+      : hidden?.partners
+        ? t(`Pasangan & ${children} anak`)
+        : t(data.hasChildren ? `${children} anak lagi` : `${children} anak`);
+    description = `${label}: ${name}`;
+  }
+  const Icon = opened ? Minus : side === 'up' ? ChevronUp : ChevronDown;
+  return (
+    <button
+      type="button"
+      className={`more-relatives ${side} nopan nodrag`}
+      aria-label={description}
+      aria-expanded={opened}
+      title={description}
+      onClick={(event) => {
+        event.stopPropagation();
+        toggle(`${side}:${data.id}`);
+      }}
+    >
+      <span>
+        <Icon size={16} aria-hidden="true" />
+        <span>{label}</span>
+      </span>
+    </button>
+  );
+}
+const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>) {
+  const { t, kin } = usePreferences();
   const age = memberAge(data.dob, data.deceased, data.dod);
   const relationName = namedRelationshipLabel(data.generation);
+  const person = data.repeatOf || data.id;
+  const nickname = data.nickname || data.nicknames?.[0];
 
   return (
-    <div
-      onPointerDown={(event) => data.startLink?.(event, data.id)}
-      onMouseDownCapture={(event) => {
-        if (data.startLink) event.stopPropagation();
-      }}
-      role="button"
-      tabIndex={0}
-      aria-label={t(`Buka profil ${data.name}`)}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          data.open(data.id);
+    <>
+      <div
+        onPointerDown={(event) => data.startLink?.(event, data.id)}
+        onMouseDownCapture={(event) => {
+          if (data.startLink) event.stopPropagation();
+        }}
+        role="button"
+        tabIndex={0}
+        aria-label={
+          t(`Buka profil ${data.name}`) +
+          (data.repeatOf ? ` (${t('Juga tampil di tempat lain')})` : '')
         }
-      }}
-      className={`member-card ${data.deceased ? 'deceased' : ''} ${data.startLink ? 'relation-draggable' : ''} ${data.reference ? 'reference' : ''} ${data.highlighted ? 'highlighted' : ''} ${data.selected ? 'selected' : ''}`}
-    >
-      <Handle id="parent-in" type="target" position={Position.Top} />
-      {[Position.Left, Position.Right].map((side) => (
-        <span key={side}>
-          <Handle id={`partner-${side}-in`} type="target" position={side} />
-          <Handle id={`partner-${side}-out`} type="source" position={side} />
-        </span>
-      ))}
-      <div className="member-top">
-        <Avatar person={data} />
-        <div className="member-identity">
-          <strong title={data.name} style={{ fontSize: data.name.length > 80 ? 14 : 16 }}>
-            {data.name}
-          </strong>
-          <span>{data.nickname || data.nicknames?.[0]}</span>
-        </div>
-        {data.reference && <span className="reference-dot" aria-label={t('Orang acuan')} />}
-      </div>
-      <div className="member-bottom">
-        <span>
-          {data.dob ? data.dob.slice(0, 4) : t('Tahun belum dicatat')}
-          {data.deceased && data.dod ? ` – ${data.dod.slice(0, 4)}` : ''}
-          {data.deceased ? t(data.gender === 'female' ? ' · Almh.' : ' · Alm.') : ''}
-          {age && (
-            <small className="member-age">
-              {data.deceased ? `${t('Usia saat meninggal')}: ` : ''}
-              {t(`${age.min === age.max ? age.min : `${age.min}–${age.max}`} tahun`)}
-            </small>
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            data.open(person);
+          }
+        }}
+        className={`member-card ${data.deceased ? 'deceased' : ''} ${data.startLink ? 'relation-draggable' : ''} ${data.reference ? 'reference' : ''} ${data.highlighted ? 'highlighted' : ''} ${data.selected ? 'selected' : ''} ${data.repeatOf ? 'repeated' : ''}`}
+      >
+        <Handle id="parent-in" type="target" position={Position.Top} />
+        {[Position.Left, Position.Right].map((side) => (
+          <Fragment key={side}>
+            <Handle id={`partner-${side}-in`} type="target" position={side} />
+            <Handle id={`partner-${side}-out`} type="source" position={side} />
+          </Fragment>
+        ))}
+        <div className="member-top">
+          <Avatar person={data.repeatOf ? { ...data, id: person } : data} />
+          {relationName && (
+            <Badge
+              variant="secondary"
+              title={kin(relationName, data)}
+              className={`level-badge ${data.level === 0 ? 'same' : ''}`}
+            >
+              {kin(relationName, data)}
+            </Badge>
           )}
-        </span>
-        {relationName && (
-          <Badge
-            variant="secondary"
-            title={t(relationName)}
-            className={`level-badge ${data.level === 0 ? 'same' : ''}`}
-          >
-            {t(relationName)}
-          </Badge>
+        </div>
+        <div className={`member-identity ${nickname ? 'with-nickname' : ''}`}>
+          <strong title={data.name}>{data.name}</strong>
+          {nickname && <span>{nickname}</span>}
+        </div>
+        {!data.repeatOf && (
+          <div className="member-bottom">
+            <span>
+              {data.dob ? data.dob.slice(0, 4) : t('Tahun belum dicatat')}
+              {data.deceased && data.dod ? ` – ${data.dod.slice(0, 4)}` : ''}
+              {data.deceased ? t(data.gender === 'female' ? ' · Almh.' : ' · Alm.') : ''}
+              {age && (
+                <small className="member-age">
+                  {data.deceased && (
+                    <span className="sr-only">{`${t('Usia saat meninggal')}: `}</span>
+                  )}
+                  {t(`${age.min === age.max ? age.min : `${age.min}–${age.max}`} tahun`)}
+                </small>
+              )}
+            </span>
+          </div>
         )}
+        <Handle id="parent-out" type="source" position={Position.Bottom} />
       </div>
-      <Handle id="parent-out" type="source" position={Position.Bottom} />
-    </div>
+      {!data.repeatOf && (
+        <>
+          <MoreRelatives data={data} side="up" />
+          <MoreRelatives data={data} side="down" />
+        </>
+      )}
+      {data.twin && (
+        <button
+          type="button"
+          className={`repeat-marker ${data.repeatOf ? 'inside' : ''} nopan nodrag`}
+          title={t(`Lihat kartu ${data.name} yang lain`)}
+          onClick={(event) => {
+            event.stopPropagation();
+            data.jump(data.twin!);
+          }}
+        >
+          <Copy size={16} aria-hidden="true" />
+          <span>{t('Juga tampil di tempat lain')}</span>
+        </button>
+      )}
+    </>
   );
 });
 const nodeTypes = { member: MemberCard };
@@ -135,39 +219,22 @@ function useStoredFlag(key: string, initial: boolean) {
   return [value, toggle] as const;
 }
 function ParentEdge(props: EdgeProps) {
-  const route = props.data?.route as
-    { centerY: number; detourX?: number; departureY?: number } | undefined;
-  const [normal, labelX, labelY] = getSmoothStepPath({
-    ...props,
-    offset: 8,
-    borderRadius: 4,
-    centerY: props.targetY > props.sourceY + 16 ? route?.centerY : undefined,
-  });
-  const detour = route?.detourX !== undefined && props.targetY > props.sourceY + 16;
-  // Handles sit half a pixel off the planned column; don't draw that as a kink.
-  const trunkX =
-    detour && Math.abs(route.detourX! - props.targetX) < 1 ? props.targetX : route?.detourX;
-  const path = detour
-    ? roundedPath([
-        { x: props.sourceX, y: props.sourceY },
-        { x: props.sourceX, y: route.departureY ?? props.sourceY + 8 },
-        { x: trunkX!, y: route.departureY ?? props.sourceY + 8 },
-        { x: trunkX!, y: route.centerY },
-        { x: props.targetX, y: route.centerY },
-        { x: props.targetX, y: props.targetY },
-      ])
-    : normal;
+  const route = props.data?.route as ParentRoute | undefined;
+  // Drawn from the plan rather than from the handles, which sit half a pixel off it.
+  if (!route) return null;
+  const { points, centerY } = route;
+  const [turn, arrival] = points.slice(-3);
   return (
     <BaseEdge
       id={props.id}
-      path={path}
+      path={roundedPath(points)}
       style={props.style}
       markerEnd={props.markerEnd}
       markerStart={props.markerStart}
       label={props.label}
       labelStyle={props.labelStyle}
-      labelX={detour ? (route!.detourX! + props.targetX) / 2 : labelX}
-      labelY={detour ? route!.centerY : labelY}
+      labelX={(turn.x + arrival.x) / 2}
+      labelY={centerY}
     />
   );
 }
@@ -191,18 +258,40 @@ function PartnerEdge(props: EdgeProps) {
       label={props.label}
       labelStyle={props.labelStyle}
       labelX={(props.sourceX + props.targetX) / 2}
-      labelY={routeY ?? (props.sourceY + props.targetY) / 2}
+      // Cards cover the middle of the gap, so a label sits just above the couple.
+      labelY={routeY ?? props.sourceY - CARD_HEIGHT / 2 - 12}
     />
   );
 }
 const edgeTypes = { parent: ParentEdge, partner: PartnerEdge };
+
+const NONE: string[] = [];
+/** Below this a card drops everything but the name and relationship, set larger. */
+const SMALL_ZOOM = 0.6;
+/** The smallest zoom the tree may choose by itself: names stay about 13px. */
+const READABLE_ZOOM = 0.8;
+const motion = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250);
+type Box = { left: number; right: number; top: number; bottom: number };
+const corner = (box: Box) => ({ x: box.right - CARD_WIDTH, y: box.bottom - CARD_HEIGHT });
+function boxOf(points: Point[]): Box {
+  const xs = points.map((point) => point.x),
+    ys = points.map((point) => point.y);
+  return {
+    left: Math.min(...xs),
+    right: Math.max(...xs) + CARD_WIDTH,
+    top: Math.min(...ys),
+    bottom: Math.max(...ys) + CARD_HEIGHT,
+  };
+}
 
 function Graph({
   graph,
   reference,
   focus,
   centerRequest,
-  compactFamily = false,
+  fitFamily = false,
+  opened = NONE,
+  onToggle,
   selected,
   path,
   onSelect,
@@ -214,7 +303,11 @@ function Graph({
   reference: string;
   focus: string;
   centerRequest: number;
-  compactFamily?: boolean;
+  /** Open on as much of the close family as stays readable, not on one card. */
+  fitFamily?: boolean;
+  /** Cards whose extra relatives are shown, as `up:<id>` or `down:<id>`. */
+  opened?: string[];
+  onToggle?: (key: string) => void;
   selected: string | null;
   path: string[];
   onLink?: (a: string, b: string) => void;
@@ -227,6 +320,13 @@ function Graph({
   const [layoutBusy, setLayoutBusy] = useState(false),
     [layoutError, setLayoutError] = useState('');
   const family = useMemo(() => graphFamily(graph, selected || focus), [graph, focus, selected]);
+  // What is drawn: the same relationships, with a second card for a partner who
+  // also has a place under their own parents. Ids of people never change.
+  const { graph: drawn, copies } = useMemo(
+    () => repeatPartners(graph, reference),
+    [graph, reference],
+  );
+  const personOf = (id: string) => copies.get(id) || id;
   const flow = useReactFlow();
   const canvasWidth = useStore((state) => state.width);
   const canvasHeight = useStore((state) => state.height);
@@ -329,10 +429,11 @@ function Graph({
     };
     const up = (e: PointerEvent) => {
       if (e.pointerId !== pointerId) return;
-      const target = document
+      const dropped = document
         .elementFromPoint(e.clientX, e.clientY)
         ?.closest('.react-flow__node')
         ?.getAttribute('data-id');
+      const target = dropped && (latest.current.copies.get(dropped) || dropped);
       cleanup();
       if (moved) {
         suppressClick.current = Date.now() + 400;
@@ -348,13 +449,55 @@ function Graph({
   }
   const [routes, setRoutes] = useState<ReturnType<typeof parentRoutes>>(new Map());
   const [partnerRoutes, setPartnerRoutes] = useState<Map<string, number>>(new Map());
-  const [connectionColors, setConnectionColors] = useState<Map<string, number>>(new Map());
-  const latest = useRef({ graph, reference, focus, selected, path });
-  latest.current = { graph, reference, focus, selected, path };
-  const names = useMemo(() => new Map(graph.people.map((p) => [p.id, p.name])), [graph.people]);
+  const latest = useRef({ drawn, copies, reference, selected, path, opened });
+  latest.current = { drawn, copies, reference, selected, path, opened };
+  /** The card whose button was pressed: it stays put while relatives appear around it. */
+  const anchor = useRef<string | null>(null);
+  const toggle = (key: string) => {
+    anchor.current = key.slice(key.indexOf(':') + 1);
+    onToggle?.(key);
+  };
+  function jump(nodeId: string) {
+    const node = flow.getNode(nodeId);
+    if (!node) return;
+    flow.setCenter(node.position.x + CARD_WIDTH / 2, node.position.y + CARD_HEIGHT / 2, {
+      zoom: Math.max(flow.getZoom(), READABLE_ZOOM),
+      duration: motion(),
+    });
+  }
+  const cardData = (
+    person: GraphPerson,
+    current: typeof latest.current,
+    withChildren: Set<string>,
+    twins: Map<string, string>,
+  ): CardData => {
+    const id = person.repeatOf || person.id;
+    return {
+      ...person,
+      reference: id === current.reference,
+      highlighted: current.path.includes(id),
+      selected: id === current.selected,
+      openedUp: current.opened.includes(`up:${id}`),
+      openedDown: current.opened.includes(`down:${id}`),
+      hasChildren: withChildren.has(id),
+      twin: person.repeatOf || twins.get(id),
+      open: onSelect,
+      toggle: onToggle && toggle,
+      jump,
+      startLink: onLink ? (event, node) => startLink(event, copies.get(node) || node) : undefined,
+    };
+  };
+  const cardExtras = () => {
+    const { drawn, copies } = latest.current;
+    return [
+      new Set(drawn.parents.map((link) => copies.get(link.parent) || link.parent)),
+      new Map([...copies].map(([copy, id]) => [id, copy])),
+    ] as const;
+  };
+  const names = useMemo(() => new Map(drawn.people.map((p) => [p.id, p.name])), [drawn.people]);
   const birthDates = useMemo(
-    () => new Map(graph.people.map((p) => [p.id, birthDateKey(p.dob)])),
-    [graph.people],
+    () => new Map(drawn.people.map((p) => [p.id, birthDateKey(p.dob)])),
+    [drawn.people],
   );
   const nodePositions = useMemo(
     () => new Map(nodes.map((node) => [node.id, node.position])),
@@ -371,23 +514,27 @@ function Graph({
     nodePositions.has(a) &&
     nodePositions.has(b) &&
     nodePositions.get(a)!.y === nodePositions.get(b)!.y;
+  const onPath = (a: string, b: string) => path.includes(personOf(a)) && path.includes(personOf(b));
   const connectionStyle = (id: string, a: string, b: string) => {
-    const traced = path.includes(a) && path.includes(b);
+    const traced = onPath(a, b);
     const nearby = family.edgeIds.has(id);
-    const color = FAMILY_LINE_COLORS[connectionColors.get(id) ?? 0];
     return {
-      stroke: dark ? color.dark : color.light,
+      // One quiet colour for every line; only what the reader asked about stands out.
+      stroke: traced
+        ? 'var(--reference)'
+        : nearby && selected
+          ? 'var(--link)'
+          : 'var(--graph-line)',
       strokeWidth: traced
         ? 'var(--graph-path-width)'
         : nearby && (selected || !showAllConnections)
           ? 'var(--graph-active-width)'
           : 'var(--graph-line-width)',
-      opacity: (selected || path.length > 0) && !nearby && !traced ? MUTED_LINE_OPACITY : 1,
     };
   };
   const edges: Edge[] = useMemo(
     () => [
-      ...graph.parents.map((e) => ({
+      ...drawn.parents.map((e) => ({
         id: e.id,
         source: reverseVertical(e.parent, e.child) ? e.child : e.parent,
         target: reverseVertical(e.parent, e.child) ? e.parent : e.child,
@@ -406,10 +553,7 @@ function Graph({
         ),
         type: sameRow(e.parent, e.child) ? 'partner' : 'parent',
         data: { route: routes.get(e.id), routeY: partnerRoutes.get(e.id) },
-        hidden:
-          !showAllConnections &&
-          !family.edgeIds.has(e.id) &&
-          !(path.includes(e.parent) && path.includes(e.child)),
+        hidden: !showAllConnections && !family.edgeIds.has(e.id) && !onPath(e.parent, e.child),
         style: {
           ...connectionStyle(e.id, e.parent, e.child),
           strokeDasharray:
@@ -420,19 +564,16 @@ function Graph({
                 : undefined,
         },
         label: e.type === 'adoptive' ? t('Adopsi') : e.type === 'guardian' ? t('Wali') : undefined,
-        labelStyle: { fontSize: 12, fill: dark ? '#cedfd4' : '#586c60' },
+        labelStyle: { fontSize: 14, fill: 'var(--muted)' },
       })),
-      ...graph.partners.map((e) => ({
+      ...drawn.partners.map((e) => ({
         id: e.id,
         source: routes.has(e.id) && reverseVertical(e.a, e.b) ? e.b : e.a,
         target: routes.has(e.id) && reverseVertical(e.a, e.b) ? e.a : e.b,
         ariaLabel: t(`Hubungan pasangan: ${names.get(e.a)} dan ${names.get(e.b)}`),
         type: 'partner',
         data: { routeY: partnerRoutes.get(e.id), route: routes.get(e.id) },
-        hidden:
-          !showAllConnections &&
-          !family.edgeIds.has(e.id) &&
-          !(path.includes(e.a) && path.includes(e.b)),
+        hidden: !showAllConnections && !family.edgeIds.has(e.id) && !onPath(e.a, e.b),
         sourceHandle: routes.has(e.id)
           ? 'parent-out'
           : leftPartner(e.a, e.b)
@@ -448,11 +589,12 @@ function Graph({
           strokeDasharray: 'var(--graph-partner-dash)',
         },
         label: e.former ? t('Mantan pasangan') : undefined,
+        labelStyle: { fontSize: 14, fill: 'var(--muted)' },
       })),
     ],
     [
-      graph.parents,
-      graph.partners,
+      drawn.parents,
+      drawn.partners,
       names,
       birthDates,
       path,
@@ -460,7 +602,6 @@ function Graph({
       dark,
       routes,
       partnerRoutes,
-      connectionColors,
       selected,
       nodePositions,
       family,
@@ -476,17 +617,18 @@ function Graph({
     // Run inside the promise so a layout exception reaches the error state
     // below instead of escaping the effect and leaving the spinner up.
     const layout = new Promise<Map<string, Point>>((resolve) =>
-      resolve(layoutFullTree(graph, graph.parents, reference)),
+      resolve(layoutFullTree(drawn, drawn.parents, reference)),
     );
     layout
       .then((rawPositions: Map<string, Point>) => {
         const positions = rawPositions;
         if (cancelled) return;
-        setRoutes(parentRoutes(graph, positions));
-        setPartnerRoutes(lateralLanes(graph, positions, CARD_WIDTH).edges);
-        setConnectionColors(familyConnectionColors(graph, positions));
+        setRoutes(parentRoutes(drawn, positions));
+        setPartnerRoutes(lateralLanes(drawn, positions, CARD_WIDTH).edges);
+        keepInPlace(positions);
+        const [withChildren, twins] = cardExtras();
         setNodes(
-          latest.current.graph.people.map((p) => ({
+          latest.current.drawn.people.map((p) => ({
             id: p.id,
             type: 'member',
             width: CARD_WIDTH,
@@ -523,14 +665,7 @@ function Graph({
               },
             ],
             position: positions.get(p.id) || { x: 0, y: 0 },
-            data: {
-              ...p,
-              reference: p.id === latest.current.reference,
-              highlighted: latest.current.path.includes(p.id),
-              selected: p.id === latest.current.selected,
-              open: onSelect,
-              startLink: onLink ? startLink : undefined,
-            },
+            data: cardData(p, latest.current, withChildren, twins),
           })),
         );
         setLayoutBusy(false);
@@ -549,70 +684,174 @@ function Graph({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     reference,
-    graph.people.map((p) => `${p.id}:${p.dob}`).join(','),
-    graph.parents.map((p) => `${p.id}:${p.parent}:${p.child}:${p.type}`).join(','),
-    graph.partners.map((p) => `${p.id}:${p.a}:${p.b}`).join(','),
+    drawn.people.map((p) => `${p.id}:${p.dob}:${p.birthOrder || ''}`).join(','),
+    drawn.parents.map((p) => `${p.id}:${p.parent}:${p.child}:${p.type}`).join(','),
+    drawn.partners.map((p) => `${p.id}:${p.a}:${p.b}`).join(','),
   ]);
   useEffect(() => {
-    const byId = new Map(graph.people.map((p) => [p.id, p]));
+    const byId = new Map(drawn.people.map((p) => [p.id, p]));
+    const [withChildren, twins] = cardExtras();
     setNodes((ns) =>
-      ns.map((n) => ({
-        ...n,
-        data: {
-          ...n.data,
-          ...byId.get(n.id),
-          reference: n.id === reference,
-          highlighted: path.includes(n.id),
-          selected: n.id === selected,
-          open: onSelect,
-          startLink: onLink ? startLink : undefined,
-        },
-      })),
+      ns.map((n) => {
+        const person = byId.get(n.id);
+        return person ? { ...n, data: cardData(person, latest.current, withChildren, twins) } : n;
+      }),
     );
-  }, [graph, reference, selected, path]);
+  }, [drawn, reference, selected, path, opened]);
+  /** Phones lose the lower edge of the canvas to the zoom bar. */
+  const visibleHeight = canvasHeight - (canvasWidth <= 760 ? 72 : 0);
+  /** After opening a card, hold it still and then bring the new relatives into view. */
+  function keepInPlace(positions: Map<string, Point>) {
+    const id = anchor.current;
+    const before = id && flow.getNode(id)?.position,
+      after = id && positions.get(id);
+    if (!before || !after) return;
+    const { x, y, zoom } = flow.getViewport();
+    const held = {
+      x: x + (before.x - after.x) * zoom,
+      y: y + (before.y - after.y) * zoom,
+      zoom,
+    };
+    flow.setViewport(held);
+    const added = [...positions]
+      .filter(([other]) => !flow.getNode(other))
+      .map(([, point]) => point);
+    if (!added.length) return;
+    // Show the card with as many new relatives as fit, and always the nearest of them.
+    const nearest = [...added].sort(
+      (a, b) => Math.hypot(a.x - after.x, a.y - after.y) - Math.hypot(b.x - after.x, b.y - after.y),
+    );
+    let box = boxOf([after]);
+    for (const point of nearest) {
+      const next = boxOf([after, { x: box.left, y: box.top }, point, corner(box)]);
+      if (
+        point !== nearest[0] &&
+        ((next.right - next.left) * zoom > canvasWidth - 16 ||
+          (next.bottom - next.top) * zoom > visibleHeight - 24)
+      )
+        break;
+      box = next;
+    }
+    // When both do not fit, the end with the new relatives wins.
+    const shift = (from: number, to: number, start: number, size: number, newLast: boolean) => {
+      const before = from * zoom + start,
+        past = to * zoom + start - size;
+      if (newLast && past > 0) return -past;
+      return before < 0 ? -before : past > 0 ? -Math.min(past, before) : 0;
+    };
+    const moved = {
+      x:
+        held.x +
+        shift(
+          box.left - 8 / zoom,
+          box.right + 8 / zoom,
+          held.x,
+          canvasWidth,
+          nearest[0].x > after.x,
+        ),
+      y:
+        held.y +
+        shift(
+          box.top - 20 / zoom,
+          box.bottom + 4 / zoom,
+          held.y,
+          visibleHeight,
+          nearest[0].y > after.y,
+        ),
+      zoom,
+    };
+    if (moved.x !== held.x || moved.y !== held.y)
+      requestAnimationFrame(() => flow.setViewport(moved, { duration: motion() }));
+  }
+  /** The widest circle of close family that fits, always including the person. */
+  function familyViewport() {
+    const at = (ids: Iterable<string>) =>
+      [...ids].map((id) => nodePositions.get(id)).filter((point) => point !== undefined);
+    const own = at([focus]);
+    if (!own.length) return null;
+    const partners = drawn.partners
+      .filter((link) => link.a === focus || link.b === focus)
+      .map((link) => (link.a === focus ? link.b : link.a));
+    const children = drawn.parents.filter((link) => link.parent === focus).map((l) => l.child);
+    const parents = drawn.parents.filter((link) => link.child === focus).map((l) => l.parent);
+    const nearest = at(partners).sort(
+      (a, b) => Math.abs(a.x - own[0].x) - Math.abs(b.x - own[0].x),
+    )[0];
+    const couple = nearest ? [...own, nearest] : own;
+    const circles = [
+      [...nodePositions.values()],
+      [...own, ...at([...partners, ...children, ...parents])],
+      [...couple, ...at(children)],
+      [...couple, ...at(parents)],
+      couple,
+      own,
+    ].map(boxOf);
+    const width = canvasWidth - 16,
+      height = visibleHeight - 32;
+    const fits = (from: number, to: number, size: number, zoom: number) =>
+      (to - from) * zoom <= size;
+    // Prefer full size when the closest circle already fits at that size.
+    const zoom = Math.max(
+      READABLE_ZOOM,
+      Math.min(
+        1,
+        ...[0, 1]
+          .map((index) => circles[index])
+          .filter((box) => fits(box.top, box.bottom, height, READABLE_ZOOM))
+          .slice(0, 1)
+          .flatMap((box) => [
+            height / (box.bottom - box.top),
+            ...(fits(box.left, box.right, width, READABLE_ZOOM)
+              ? [width / (box.right - box.left)]
+              : []),
+          ]),
+      ),
+    );
+    const across = circles.find((box) => fits(box.left, box.right, width, zoom)) || boxOf(own);
+    const down = circles.find((box) => fits(box.top, box.bottom, height, zoom)) || boxOf(own);
+    return {
+      x: canvasWidth / 2 - ((across.left + across.right) / 2) * zoom,
+      y: visibleHeight / 2 - ((down.top + down.bottom) / 2) * zoom,
+      zoom,
+    };
+  }
+  const centered = useRef('');
+  const placedByHand = useRef(false);
+  const placedLayout = useRef(0);
   useEffect(() => {
     if (layoutBusy) return;
+    // Opening a card already placed the view; only an explicit request recenters it.
+    const request = `${focus}:${centerRequest}`;
+    // That stays so when the canvas then changes size, as when "Ringkas lagi" appears.
+    if (centered.current !== request) placedByHand.current = false;
+    else if (anchor.current) placedByHand.current = true;
+    // The canvas can resize before the new relatives arrive; keep the anchor for them.
+    if (placedLayout.current !== layoutVersion) anchor.current = null;
+    placedLayout.current = layoutVersion;
+    centered.current = request;
+    if (placedByHand.current) return;
     const frame = requestAnimationFrame(() => {
-      const node = flow.getNode(focus);
-      const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250;
-      if (compactFamily && canvasWidth > 680 && nodes.length) {
-        const viewport = getViewportForBounds(
-          flow.getNodesBounds(nodes),
-          canvasWidth - 24,
-          canvasHeight,
-          0.00001,
-          1,
-          0.06,
-        );
-        // Fit a small family together, but never make a large family's text tiny.
-        if (viewport.zoom >= 0.8) {
-          flow.setViewport(viewport, { duration });
-          return;
-        }
+      const duration = motion();
+      const viewport = fitFamily && familyViewport();
+      if (viewport) {
+        flow.setViewport(viewport, { duration });
+        return;
       }
-      // On phones the zoom/pan bar covers the lower canvas: lift the card above it.
-      const controlsOffset = canvasWidth <= 760 ? 40 : 0;
+      // A branch need not contain the focused person: start from its oldest generation.
+      const node =
+        flow.getNode(focus) ||
+        [...flow.getNodes()].sort(
+          (a, b) => a.position.y - b.position.y || a.position.x - b.position.x,
+        )[0];
       if (node)
         flow.setCenter(
           node.position.x + CARD_WIDTH / 2,
-          node.position.y + CARD_HEIGHT / 2 + controlsOffset,
-          {
-            zoom: 1,
-            duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250,
-          },
+          node.position.y + CARD_HEIGHT / 2 + (canvasHeight - visibleHeight) / 2,
+          { zoom: 1, duration },
         );
     });
     return () => cancelAnimationFrame(frame);
-  }, [
-    focus,
-    centerRequest,
-    layoutBusy,
-    layoutVersion,
-    flow,
-    canvasWidth,
-    canvasHeight,
-    compactFamily,
-  ]);
+  }, [focus, centerRequest, layoutBusy, layoutVersion, flow, canvasWidth, canvasHeight, fitFamily]);
   const pan = (x: number, y: number) => {
     const viewport = flow.getViewport();
     flow.setViewport({ ...viewport, x: viewport.x + x, y: viewport.y + y });
@@ -624,7 +863,7 @@ function Graph({
         {
           // React Flow zooms an HTML ancestor. Compensate through inherited CSS
           // variables so strokes/dashes keep their screen size without rebuilding edges.
-          '--graph-line-width': `${2.5 / zoom}px`,
+          '--graph-line-width': `${2 / zoom}px`,
           '--graph-active-width': `${3.5 / zoom}px`,
           '--graph-path-width': `${4.5 / zoom}px`,
           '--graph-adoptive-dash': `${5 / zoom} ${4 / zoom}`,
@@ -632,7 +871,7 @@ function Graph({
           '--graph-partner-dash': `${6 / zoom} ${5 / zoom}`,
         } as React.CSSProperties
       }
-      className={`graph-area ${connector ? 'relation-dragging' : ''} ${zoom < 0.55 ? 'zoomed-out' : ''}`}
+      className={`graph-area ${connector ? 'relation-dragging' : ''} ${zoom < SMALL_ZOOM ? 'zoomed-out' : ''}`}
       data-target={focus}
       data-layout-version={layoutVersion}
     >
@@ -648,7 +887,7 @@ function Graph({
         edges={edges}
         nodeTypes={nodeTypes}
         onNodeClick={(_, n) => {
-          if (Date.now() > suppressClick.current) onSelect(n.id);
+          if (Date.now() > suppressClick.current) onSelect(personOf(n.id));
         }}
         nodesFocusable={false}
         nodesDraggable={false}
@@ -691,7 +930,7 @@ function Graph({
                 rx={4}
               />
             )}
-            nodeColor={(n) => (n.id === reference ? '#bb8954' : '#9db7a5')}
+            nodeColor={(n) => (personOf(n.id) === reference ? '#bb8954' : '#9db7a5')}
             maskColor={dark ? 'rgba(15,27,22,.7)' : 'rgba(247,249,244,.65)'}
             ariaLabel={t('Peta kecil silsilah keluarga')}
           />
@@ -751,7 +990,7 @@ function Graph({
           </div>
         </Panel>
       </ReactFlow>
-      {(loading || layoutBusy) && (
+      {(loading || layoutBusy) && !anchor.current && (
         <GraphLoading text={loading ? 'Memuat silsilah…' : 'Menata cabang keluarga…'} />
       )}
       {layoutError && (

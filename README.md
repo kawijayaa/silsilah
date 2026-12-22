@@ -70,9 +70,11 @@ A child's email, phone and social links are shown only to admins, the child's ow
 
 ## Using the graph
 
-- **Everyone is included by default**, including disconnected branches. The initial viewport is a close-up centered on your target member, not a full-tree overview.
+- The tree opens on **Keluarga saya**: your target member with parents, partners, siblings and children, at a readable size. Cards with relatives left out carry a button such as “Orang tua Siti” or “3 anak”; **Ringkas lagi** puts them all away.
+- **Satu cabang** shows one founding couple and their descendants, **Daftar** a flat list with a section menu and a filter that also takes words such as "sepupu", and **Seluruh keluarga** everyone, including disconnected branches.
 - Changing the target or reference recenters the graph. Resizing the window or opening a tool panel preserves the center and zoom.
-- Use the close-family/ancestor/descendant views, with **Jumlah generasi**, to reduce the tree. Filtered branches have a 120-member limit; full-family mode includes all active records.
+- **Tampilan lain**, the last button in the same bar, holds the close-family/ancestor/descendant views and takes the name of the one in use, with **Jumlah generasi**. These have a 120-member limit; the whole-family view includes all active records.
+- Someone who married within the family can have a second card, marked **Juga tampil di tempat lain**; pressing the mark goes to the other card.
 - **Sesuaikan tampilan** fits every loaded member, including cards outside the current viewport; **Kembali ke acuan** restores the close-up.
 - Search matches names, nicknames, partial names, and unordered name tokens across the whole family. Search is the single entry point for finding members.
 - Profiles include name, nickname, DOB, residence, education, occupation, photos, expertise, interests, and an optional biography. Dates display with full month names in the selected language, with DD/MM/YYYY entry and a calendar picker in the editor. Historical dates can be entered as MM/YYYY or YYYY. Storage and JSON import/export retain ISO dates (YYYY-MM-DD, YYYY-MM, or YYYY).
@@ -81,6 +83,16 @@ A child's email, phone and social links are shown only to admins, the child's ow
 The graph shows all connections by default. The reference person guides placement: their birth-family sibling group and close ancestors/descendants receive priority over competing branches. Changing the reference recalculates the layout; opening a profile or toggling connections keeps positions unchanged. **Hanya garis keluarga ini** in the **Opsi silsilah** menu limits the lines to the current person’s family. The same menu holds the minimap (off by default), step-by-step panning, image download, printing and the line legend. Every member remains available. **Cari hubungan → Cari kerabat** finds relatives from a reference member or living members within a chosen age difference (default five years). Searches cover the full family, regardless of graph filters, and results open profiles or centre that member in the graph. Graph cards show age, or age at death; partial dates show age ranges.
 
 All graph views use a fast deterministic layout that groups partners and family branches, including filtered views. React Flow renders cards near the viewport, and indexes avoid repeatedly scanning the whole dataset. Local checks include a 5,000-member fixture.
+
+### Birth order and older/younger labels
+
+Profiles have an optional **Anak ke-** number (1–30). It orders siblings, and decides who is
+older, when birth dates are missing or do not settle it. It is included in proposals, JSON
+import and export; older records without it stay as they are.
+
+Relationship labels say who is older only when the records prove it: **Kakak/Adik** for
+siblings and in-laws, and **Paman (adik ayah)** or **Bibi (kakak ibu)** for a parent's
+siblings. Partial dates that overlap, or missing data, keep the neutral label.
 
 ## Family branches
 
@@ -299,9 +311,9 @@ Children are centred on the midpoint of their parents using the actual child car
 
 Photo cropping uses an adaptation of [Sujjeee’s shadcn image cropper](https://github.com/sujjeee/shadcn-image-cropper) with react-image-crop, square selection handles, keyboard position/zoom controls, localized labels, discard confirmation and 600×600 WebP output. The profile editor shares the member-details photo URL and uses a shadcn avatar fallback for failed image loads.
 
-Member details show age, or age at death for deceased members. Partial dates produce age ranges; missing death dates do not produce a current age for deceased members. Graph cards include the death year when recorded. Detail photos are 144px, editor photos 96px, and graph portraits 56px. Graph cards are 320×200px, with unchanged name text and portrait sizes. Graph spacing uses 24px between cards and at least 120px between generations, expanding for crowded connections, preserving couple adjacency and child centring.
+Member details show age, or age at death for deceased members. Partial dates produce age ranges; missing death dates do not produce a current age for deceased members. Graph cards include the death year when recorded. Detail photos are 144px, editor photos 96px, and graph portraits 38px. Graph cards are 172×172px, so two fit side by side on a phone, with 16px names. Graph spacing uses 24px between cards and at least 88px between generations, expanding for crowded connections, preserving couple adjacency and child centring.
 
-Rows compact unused subtree reservations before and after ancestry alignment. Leaf units use the normal 24px gap; unrelated parent units allow up to half a card of breathing room, and sibling branches retain up to two card widths for asymmetric descendants. This preserves partners and node order without carrying large empty forest reservations into the displayed graph. Parental groups are balanced over both partners’ ancestry rather than following just one partner’s branch. Ancestors with incomplete records sit as close above their children as the recorded relationships allow, instead of remaining at the top of the tree across empty generations. Detours minimize total horizontal travel and reuse clear columns when their vertical spans do not overlap. Overlapping connections from different families use horizontal lanes spaced 20px apart; each row gap reserves separate arrival and departure lanes with a consistent biological relationship color. Long connections also use separate departure lanes and detour trunks so unrelated families do not merge visually. Horizontal bends stay in the gap above the target row, including edges spanning multiple generations, so they do not cut through intermediate cards. Biological/adoptive/guardian semantics and highlighted relationship paths remain distinct.
+Rows compact unused subtree reservations before and after ancestry alignment. Leaf units use the normal 24px gap; unrelated parent units allow up to half a card of breathing room, and sibling branches retain up to two card widths for asymmetric descendants. This preserves partners and node order without carrying large empty forest reservations into the displayed graph. Parental groups are balanced over both partners’ ancestry rather than following just one partner’s branch. Ancestors with incomplete records sit as close above their children as the recorded relationships allow, instead of remaining at the top of the tree across empty generations. Detours minimize total horizontal travel and reuse clear columns when their vertical spans do not overlap. Overlapping connections from different families use horizontal lanes spaced 20px apart; each row gap reserves separate arrival and departure lanes. Long connections also use separate departure lanes and detour trunks so unrelated families do not merge visually. Horizontal bends stay in the gap above the target row, including edges spanning multiple generations, so they do not cut through intermediate cards. Biological/adoptive/guardian semantics and highlighted relationship paths remain distinct.
 
 Full-tree placement anchors ancestor units over the midpoint of their actual children. Competing spouse ancestry uses additional vertical rows when staying on one row would require a large sideways displacement. Immediate descendant widths are reserved during alignment; the final pass never independently compacts the children away from their ancestors.
 

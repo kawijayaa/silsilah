@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { signInPath } from '@/lib/next-path';
 import { getSession } from '@/lib/auth';
 import FamilyApp from '@/components/FamilyApp';
+import { treeModes } from '@/components/family/types';
 import { readFamily } from '@/lib/store';
 import { summary } from '@/lib/types';
 import { withRequestData } from '@/lib/request-data';
@@ -17,15 +18,18 @@ export default async function Home({
     mode?: string;
     depth?: string;
     branch?: string;
+    open?: string | string[];
   }>;
 }) {
   return withRequestData(async () => {
     const params = await searchParams;
-    const query = new URLSearchParams(
-      Object.entries(params).filter(
-        (entry): entry is [string, string] => typeof entry[1] === 'string',
+    const open = [params.open || []].flat();
+    const query = new URLSearchParams([
+      ...Object.entries(params).filter(
+        (entry): entry is [string, string] => entry[0] !== 'open' && typeof entry[1] === 'string',
       ),
-    ).toString();
+      ...open.map((key) => ['open', key]),
+    ]).toString();
     const path = query ? `/?${query}` : '/';
     const session = await getSession();
     if (!session) redirect(signInPath(path));
@@ -35,9 +39,7 @@ export default async function Home({
     const target = family.people.find((p) => p.id === params.target && !p.archived);
     // A shared link restores the whole view; invalid values fall back to defaults.
     const linkedReference = family.people.find((p) => p.id === params.ref && !p.archived);
-    const mode = ['all', 'nearby', 'ancestors', 'descendants'].includes(params.mode || '')
-      ? params.mode
-      : undefined;
+    const mode = treeModes.find((item) => item === params.mode);
     const depth = params.depth ? Number(params.depth) : NaN;
     const branch = (family.branches || []).some((item) => item.id === params.branch)
       ? params.branch
@@ -53,6 +55,7 @@ export default async function Home({
           mode,
           depth: Number.isInteger(depth) && depth >= 0 && depth <= 6 ? depth : undefined,
           branch,
+          open,
         }}
         ownPersonId={session.personId}
         memberIds={session.memberIds}

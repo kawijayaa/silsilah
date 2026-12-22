@@ -9,14 +9,18 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Shrink,
   TreePine,
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { FamilyMeta } from '@/lib/family-meta';
+import { formatFamilyName } from '@/lib/i18n';
+import { expandableMode } from '@/lib/tree-view';
 import type { ManageSection } from '@/lib/manage-sections';
 import type { Person, Role, Summary } from '@/lib/types';
 import { MemberAccount } from './AccountManager';
+import FamilyList from './family/FamilyList';
 import HelpDialog from './family/HelpDialog';
 import LinkEditor from './family/LinkEditor';
 import ProfilePanel from './family/ProfilePanel';
@@ -25,7 +29,7 @@ import ReviewNotice from './family/ReviewNotice';
 import Sidebar from './family/Sidebar';
 import ToastMessage from './family/ToastMessage';
 import TreeToolbar from './family/TreeToolbar';
-import { ownUrlPage, type Page, type Profile, type Toast } from './family/types';
+import { ownUrlPage, isNarrowMode, type Page, type Profile, type Toast } from './family/types';
 import { useTreeView, type InitialTreeView } from './family/useTreeView';
 import ManagePage from './ManagePage';
 import MemberEditor, { type QuickAdd } from './MemberEditor';
@@ -46,6 +50,7 @@ const FamilyGraph = dynamic(() => import('./FamilyGraph'), {
     </div>
   ),
 });
+const shortName = (person: Summary) => person.nickname || person.name.split(' ')[0];
 const pageUrls: Record<Page, string> = {
   tree: '/',
   relations: '/?tool=relations',
@@ -97,7 +102,7 @@ export default function FamilyApp({
   initialReference?: Summary;
   initialView?: InitialTreeView;
 }) {
-  const { t } = usePreferences();
+  const { t, locale } = usePreferences();
   const hasTree = !ownUrlPage(initialPage);
   const [page, setPage] = useState<Page>(initialPage);
   const [meta, setMeta] = useState<FamilyMeta | null>(initialMeta || null);
@@ -193,6 +198,8 @@ export default function FamilyApp({
       return;
     }
     view.showPerson(person);
+    // Asked for the tree, so leave the list.
+    if (view.mode === 'list') view.changeMode('family');
     setPage('tree');
     select(null);
   };
@@ -360,11 +367,20 @@ export default function FamilyApp({
               />
               <div className="tree-info">
                 <span role="status">
+                  {view.mode === 'family' && view.focus && (
+                    <strong>{`${formatFamilyName(shortName(view.focus), locale)} · `}</strong>
+                  )}
                   {graph
                     ? t(`${graph.shown} dari ${graph.count} anggota ditampilkan`)
                     : t('Memuat silsilah…')}
                   {graph && view.busy && t(' · Memuat…')}
                 </span>
+                {view.opened.length > 0 && (
+                  <Button size="text" variant="link" onClick={view.closeAll}>
+                    <Shrink size={15} />
+                    {t('Ringkas lagi')}
+                  </Button>
+                )}
                 {reference && (
                   <Button
                     size="text"
@@ -377,14 +393,25 @@ export default function FamilyApp({
                   </Button>
                 )}
               </div>
-              {graph?.people.length ? (
+              {graph?.people.length && view.mode === 'list' ? (
+                <FamilyList
+                  graph={graph}
+                  reference={reference?.id || ''}
+                  focus={view.focus?.id || ''}
+                  centerRequest={view.centerRequest}
+                  selected={selected}
+                  onSelect={select}
+                />
+              ) : graph?.people.length ? (
                 <FamilyGraph
                   graph={graph}
                   loading={view.busy}
                   reference={reference?.id || ''}
                   focus={view.focus?.id || ''}
                   centerRequest={view.centerRequest}
-                  compactFamily={view.mode === 'nearby' && view.depth === 1}
+                  fitFamily={view.mode === 'family' || isNarrowMode(view.mode)}
+                  opened={view.opened}
+                  onToggle={expandableMode(view.mode) ? view.toggleOpen : undefined}
                   selected={selected}
                   path={view.path}
                   onSelect={select}

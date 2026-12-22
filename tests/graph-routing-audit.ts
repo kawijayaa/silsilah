@@ -1,29 +1,40 @@
 import { CARD_HEIGHT, CARD_WIDTH, layoutFullTree, type Point } from '../src/lib/graph-layout';
 import { lateralLanes, routingConnections } from '../src/lib/graph-lanes';
 import { parentRoutes } from '../src/lib/parent-routes';
-import { visiblePeople } from '../src/lib/kinship';
+import { repeatPartners } from '../src/lib/repeat-partners';
+import { treeSelection } from '../src/lib/tree-view';
 import { summary, type Family, type GraphResult } from '../src/lib/types';
 
 export type View = { mode: string; depth: number };
 /** Every option the graph toolbar offers. */
 export const allViews: View[] = [
   { mode: 'all', depth: 0 },
+  { mode: 'family', depth: 0 },
+  ...[2, 6].map((depth) => ({ mode: 'branch', depth })),
   ...['nearby', 'ancestors', 'descendants'].flatMap((mode) =>
     [1, 2, 3, 4, 5, 6].map((depth) => ({ mode, depth })),
   ),
 ];
-/** The same selection the graph endpoint makes. */
-export function visibleGraph(f: Family, focus: string, view: View, branch?: string) {
-  const { ids } = visiblePeople(f, focus, view.mode, view.depth || 2);
+/** The same selection the graph endpoint makes, with the repeated cards the graph draws. */
+export function visibleGraph(
+  f: Family,
+  focus: string,
+  view: View,
+  branch?: string,
+  reference = focus,
+) {
+  const { ids } = treeSelection(f, { focus, mode: view.mode, depth: view.depth || 2, branch });
   const byId = new Map(f.people.map((p) => [p.id, p]));
-  if (branch) for (const id of ids) if (!byId.get(id)?.branchIds?.includes(branch)) ids.delete(id);
-  return {
+  if (branch && view.mode !== 'branch')
+    for (const id of ids) if (!byId.get(id)?.branchIds?.includes(branch)) ids.delete(id);
+  const graph = {
     people: f.people
       .filter((p) => !p.archived && ids.has(p.id))
       .map((p) => ({ ...summary(p), generation: '', level: null, levels: [] })),
     parents: f.parents.filter((e) => ids.has(e.parent) && ids.has(e.child)),
     partners: f.partners.filter((e) => ids.has(e.a) && ids.has(e.b)),
   } as Pick<GraphResult, 'people' | 'parents' | 'partners'>;
+  return repeatPartners(graph, reference).graph;
 }
 type Polyline = Point[];
 export type Violation = { rule: string; detail: string };
@@ -44,17 +55,15 @@ export function auditRoutes(
   const lateral = lateralLanes(graph, positions, CARD_WIDTH).edges;
   const violations: Violation[] = [];
   const partnerIds = new Set(graph.partners.map((e) => e.id));
-  const parentSets = new Map<string, Set<string>>();
-  for (const e of connections) {
-    const set = parentSets.get(e.child) || new Set<string>();
-    set.add(e.parent);
-    parentSets.set(e.child, set);
-  }
   const cards = [...positions.entries()];
   const rows = [...new Set(cards.map(([, card]) => card.y))].sort((a, b) => a - b);
   const lines: { id: string; family: string; line: Polyline; a: string; b: string }[] = [];
   const stems = new Map<string, Set<string>>(),
     parentRows = new Map<string, Set<number>>();
+  /** Care links and partners on different rows, which are not part of a family's line. */
+  const stemless = new Set(
+    connections.filter((e) => e.type === 'guardian' || partnerIds.has(e.id)).map((e) => e.id),
+  );
   const lineageOf = new Map<string, Set<string>>();
   for (const e of connections) {
     const source = positions.get(e.parent),
@@ -70,28 +79,13 @@ export function auditRoutes(
     const source = positions.get(e.parent),
       target = positions.get(e.child);
     if (!source || !target || !route || target.y <= source.y) continue;
-    const sx = source.x + CARD_WIDTH / 2,
-      sy = source.y + CARD_HEIGHT,
-      tx = target.x + CARD_WIDTH / 2,
+    const sy = source.y + CARD_HEIGHT,
       ty = target.y;
-    const departure = route.departureY ?? sy + 8;
-    const line: Polyline =
-      route.detourX !== undefined
-        ? [
-            { x: sx, y: sy },
-            { x: sx, y: departure },
-            { x: route.detourX, y: departure },
-            { x: route.detourX, y: route.centerY },
-            { x: tx, y: route.centerY },
-            { x: tx, y: ty },
-          ]
-        : [
-            { x: sx, y: sy },
-            { x: sx, y: route.centerY },
-            { x: tx, y: route.centerY },
-            { x: tx, y: ty },
-          ];
-    const family = JSON.stringify([target.y, [...parentSets.get(e.child)!].sort()]);
+    const line: Polyline = route.points;
+    const family = JSON.stringify([
+      target.y,
+      stemless.has(e.id) ? e.id : [...lineageOf.get(e.child)!].sort(),
+    ]);
     lines.push({ id: e.id, family, line, a: e.parent, b: e.child });
     // Horizontal runs stay inside the gap they belong to, clear of any card row.
     const rowBelow = rows.find((y) => y > source.y)!;
@@ -119,6 +113,12 @@ export function auditRoutes(
         )
           violations.push({ rule: 'crosses-card', detail: `${e.id} through ${id}` });
       }
+    // Every stretch is level or upright, and a trunk leaves its card without a small hop.
+    for (const [index, [a, b]] of segments(line).entries()) {
+      if (a.x !== b.x && a.y !== b.y) violations.push({ rule: 'slanted', detail: e.id });
+      if (a.y === b.y && Math.abs(a.x - b.x) < 30 && index < segments(line).length - 2)
+        violations.push({ rule: 'short-step', detail: `${e.id} ${Math.abs(a.x - b.x)}` });
+    }
     if (!partnerIds.has(e.id) && e.type !== 'guardian') {
       const key = JSON.stringify([...lineageOf.get(e.child)!].sort());
       const set = stems.get(key) || new Set<string>();
@@ -128,6 +128,19 @@ export function auditRoutes(
       rows.add(source.y);
       parentRows.set(key, rows);
     }
+  }
+  // A stem close to a child drops straight onto it instead of stepping sideways.
+  const arrivals = new Map<string, { trunk: number; children: Set<number> }>();
+  for (const { id, family, line, b } of lines) {
+    const own = lineageOf.get(b)?.size && !stemless.has(id) ? family : id;
+    const arrival = arrivals.get(own) || { trunk: line.at(-3)!.x, children: new Set<number>() };
+    arrival.children.add(line.at(-1)!.x);
+    arrivals.set(own, arrival);
+  }
+  for (const [key, { trunk, children }] of arrivals) {
+    const step = Math.min(...[...children].map((x) => Math.abs(x - trunk)));
+    if (step > 0 && step < 30)
+      violations.push({ rule: 'jog-above-child', detail: `${key} ${step}` });
   }
   // Everything from one set of parents must travel by one shared line.
   for (const [key, set] of stems) {

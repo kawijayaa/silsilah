@@ -1,17 +1,20 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { ChevronDown, Settings2 } from 'lucide-react';
+import { ChevronDown, Ellipsis, Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import type { FamilyMeta } from '@/lib/family-meta';
 import { formatFamilyName } from '@/lib/i18n';
 import { usePreferences } from '../Preferences';
-import { treeModes, type TreeMode } from './types';
+import { hasDepth, isNarrowMode, mainModes, narrowModes, toTreeMode, type TreeMode } from './types';
 import type { TreeView } from './useTreeView';
 
 const modeLabels: Record<TreeMode, string> = {
-  all: 'Semua anggota',
+  family: 'Keluarga saya',
+  branch: 'Satu cabang',
+  list: 'Daftar',
+  all: 'Seluruh keluarga',
   nearby: 'Keluarga dekat',
   ancestors: 'Leluhur',
   descendants: 'Keturunan',
@@ -51,7 +54,46 @@ export default function TreeToolbar({
   const referenceName = reference ? reference.nickname || reference.name : '—';
   const branch = branches.find((item) => item.id === branchId);
   return (
-    <>
+    <div className="tree-bar">
+      {/* Always in sight, also on phones where the finer controls stay folded away. */}
+      <div className="tree-views">
+        <div className="segmented" role="group" aria-label={t('Jenis tampilan')}>
+          {mainModes.map((id) => (
+            <Button
+              variant="bare"
+              key={id}
+              aria-pressed={mode === id}
+              className={mode === id ? 'active' : ''}
+              onClick={() => view.changeMode(id)}
+            >
+              {t(modeLabels[id])}
+            </Button>
+          ))}
+          {/* The rarer views share the last segment, which takes the chosen one's name. */}
+          <div className={`more-views ${isNarrowMode(mode) ? 'active' : ''}`}>
+            <span aria-hidden="true">
+              {t(isNarrowMode(mode) ? modeLabels[mode] : 'Tampilan lain')}
+            </span>
+            <ChevronDown size={16} aria-hidden="true" />
+            <Ellipsis size={20} aria-hidden="true" />
+            <select
+              aria-label={t('Tampilan lainnya')}
+              disabled={!ready}
+              value={isNarrowMode(mode) ? mode : ''}
+              onChange={(event) => view.changeMode(toTreeMode(event.target.value))}
+            >
+              <option value="" disabled hidden>
+                {t('Tampilan lain')}
+              </option>
+              {narrowModes.map((id) => (
+                <option key={id} value={id}>
+                  {t(modeLabels[id])}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
       <div className="mobile-toolbar-control">
         <Button
           variant="bare"
@@ -67,7 +109,7 @@ export default function TreeToolbar({
               <small>
                 {[
                   t(modeLabels[mode]),
-                  mode !== 'all' && t(depthLabel(depth)),
+                  hasDepth(mode) && t(depthLabel(depth)),
                   branch && formatFamilyName(branch.name, locale),
                   `${t('Acuan')}: ${referenceName}`,
                 ]
@@ -80,21 +122,8 @@ export default function TreeToolbar({
         </Button>
       </div>
       <div id="graph-menu-bar" className="tree-toolbar" hidden={mobile && collapsed}>
-        <div className="segmented" role="group" aria-label={t('Jenis tampilan')}>
-          {treeModes.map((id) => (
-            <Button
-              variant="bare"
-              key={id}
-              aria-pressed={mode === id}
-              className={mode === id ? 'active' : ''}
-              onClick={() => view.changeMode(id)}
-            >
-              {t(modeLabels[id])}
-            </Button>
-          ))}
-        </div>
         <div className="tree-options">
-          {!!branches.length && (
+          {!!branches.length && mode !== 'family' && (
             <Label className="depth-select branch-select">
               <span>{t('Cabang keluarga')}</span>
               <NativeSelect
@@ -108,7 +137,9 @@ export default function TreeToolbar({
                   )
                 }
               >
-                <option value="">{t('Semua cabang')}</option>
+                <option value="">
+                  {t(mode === 'branch' ? 'Dari leluhur tertua' : 'Semua cabang')}
+                </option>
                 {branches.map((item) => (
                   <option key={item.id} value={item.id}>
                     {formatFamilyName(item.name, locale)}
@@ -117,7 +148,7 @@ export default function TreeToolbar({
               </NativeSelect>
             </Label>
           )}
-          {mode !== 'all' && (
+          {hasDepth(mode) && (
             <Label className="depth-select">
               <span>{t('Jumlah generasi')}</span>
               <NativeSelect
@@ -148,6 +179,6 @@ export default function TreeToolbar({
           </Button>
         </div>
       </div>
-    </>
+    </div>
   );
 }

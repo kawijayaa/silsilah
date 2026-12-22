@@ -13,7 +13,18 @@ export type Profile = {
 };
 export type RelationResult = Relation & { people: Summary[]; a: Summary; b: Summary };
 export type Toast = { text: string; undo?: () => void };
-export const treeModes = ['all', 'nearby', 'ancestors', 'descendants'] as const;
+/** The four everyday views, then the ones for narrowing the tree by generation. */
+export const mainModes = ['family', 'branch', 'list', 'all'] as const;
+export const narrowModes = ['nearby', 'ancestors', 'descendants'] as const;
+export const treeModes = [...mainModes, ...narrowModes] as const;
 export type TreeMode = (typeof treeModes)[number];
-export const toTreeMode = (value?: string | null): TreeMode =>
-  treeModes.find((mode) => mode === value) || 'all';
+export const isNarrowMode = (mode: TreeMode) => narrowModes.some((item) => item === mode);
+/** Views whose reach is set by a number of generations. */
+export const hasDepth = (mode: TreeMode) => mode === 'branch' || isNarrowMode(mode);
+/** Older links may name only a depth or a branch. */
+export const toTreeMode = (
+  value?: string | null,
+  hint: { depth?: boolean; branch?: boolean } = {},
+): TreeMode =>
+  treeModes.find((mode) => mode === value) ||
+  (hint.depth ? 'nearby' : hint.branch ? 'branch' : 'family');

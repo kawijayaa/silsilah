@@ -2,6 +2,18 @@
 
 The graph uses a deterministic, reference-aware layout. Family structure takes priority over a simple left-to-right birth-date sort: partners stay together, sibling groups stay together where possible, and ancestors align above their descendants.
 
+## Views
+
+| View                 | URL                | Shows                                                                                                                                                          |
+| -------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Keluarga saya**    | none (the default) | The focused person, their parents, partners, siblings and children, plus the other parent of each shown child. A partner's own ancestry stays hidden.          |
+| **Satu cabang**      | `mode=branch`      | A branch's founders and their descendants with partners, or the focused person's most distant ancestor when no branch is chosen. Partners' ancestry is hidden. |
+| **Daftar**           | `mode=list`        | Everyone, one row each in a flat list: grouped by closeness to the reference person, or by first letter.                                                       |
+| **Seluruh keluarga** | `mode=all`         | Everyone, as a graph.                                                                                                                                          |
+| **Tampilan lain**    | `mode=nearby` etc. | Close family, ancestors or descendants by number of generations.                                                                                               |
+
+In the first two views a card with relatives left out carries a button such as “Orang tua Siti” or “3 anak”. The server sends only the counts. Each opened card adds an `open=up:<id>` or `open=down:<id>` parameter (at most 60), so Back and shared links work. The pressed card stays in place, except for the shortest pan that brings the new relatives into view. `/api/family` without a mode still returns everyone.
+
 ## Reference-person priority
 
 The reference person guides placement when different branches compete for the same space. Priority is calculated using breadth-first searches through family links, without calculating every pair’s named relationship.
@@ -33,7 +45,7 @@ Lineage traversal includes biological, adoptive, and unspecified parent relation
 
 ## Birth-date ordering
 
-Dates sort from oldest to youngest. Missing dates sort last, and member IDs break equal-date ties deterministically. Partial dates use `00` for missing month or day, so a year-only date sorts before more precise dates in that same year.
+Dates sort from oldest to youngest. The recorded position among siblings (“anak ke-2”) places a sibling without a date beside a dated one, and separates siblings who share a date; it never overrides two different dates. Other missing dates sort last, and member IDs break equal-date ties deterministically. Partial dates use `00` for missing month or day, so a year-only date sorts before more precise dates in that same year.
 
 Birth dates establish the initial order and resolve ties. Nearby sibling cohorts retain birthday order on one row throughout final alignment: this applies when the owning parent unit has priority at least 16 (within two lineage links of the reference). It covers the reference’s siblings, children, grandchildren, and usually their parents’ sibling families. Where generation constraints conflict, parent-before-child still takes precedence.
 
@@ -57,13 +69,15 @@ The layout reserves space for immediate descendants, compacts unused space, and 
 
 When ancestry is wider than the row of children below it, ancestors spread sideways and connect with longer horizontal runs in the gap between rows. The layout avoids independently compacting children after ancestor alignment, which could move them far away from their parents.
 
-Cards are **320 × 200 px**, with a **24 px** horizontal gap and at least **120 px** between rows. Crowded connections increase vertical spacing to reserve readable routing lanes. Parents of one family on the same row first join below their cards into a single stem, centered between them, which then descends to the children's bus. Couples whose joining segments do not overlap share a lane so rows stay compact; guardians and partners separated across rows keep their own lines. Where arrival buses overlap, they stack in the order that makes fewer lines cross another family's bus: a bus whose children lie inside a neighbour's span goes above it, and a bus whose stem starts inside a neighbour's span goes below it. Parent arrival buses sit above non-adjacent partnership and same-row care lanes, with space reserved for both. A long connection that detours around intermediate cards reserves its arrival bus from the detour column, so it never shares a lane segment with an unrelated family. If cycle handling separates partners onto different rows, their connection uses the same obstacle-aware routing as a long parent connection. Care links that cannot influence placement can also route upward or above their row without changing lineage or card order. This aims to keep connections short and traceable; it is a heuristic, not a guarantee of globally shortest lines or zero crossings.
+Cards are **172 × 172 px**, with a **24 px** horizontal gap, so two fit side by side on a 390 px phone, and at least **88 px** between rows. Crowded connections increase vertical spacing to reserve readable routing lanes. Parents of one family on the same row first join below their cards into a single stem, centered between them, which then descends to the children's bus. When a child's column is within 60 px of that middle, the stem moves onto it and drops straight, so no line takes a short sideways step above a card. Couples whose joining segments do not overlap share a lane so rows stay compact; guardians and partners separated across rows keep their own lines, which leave and reach the cards beside the middle so they never run along a family's line. Where arrival buses overlap, they stack in the order that makes fewer lines cross another family's bus: a bus whose children lie inside a neighbour's span goes above it, and a bus whose stem starts inside a neighbour's span goes below it. Parent arrival buses sit above non-adjacent partnership and same-row care lanes, with space reserved for both. A long connection that detours around intermediate cards reserves its arrival bus from the detour column, so it never shares a lane segment with an unrelated family. If cycle handling separates partners onto different rows, their connection uses the same obstacle-aware routing as a long parent connection. Care links that cannot influence placement can also route upward or above their row without changing lineage or card order. This aims to keep connections short and traceable; it is a heuristic, not a guarantee of globally shortest lines or zero crossings.
+
+Lines are drawn from the same planned points the routing audit checks: every stretch is level or upright.
 
 ## Interaction and stability
 
-Connection colors distinguish family groups rather than relationship types. A recorded lineage parent set and its shared children use one color, including the parents’ partnership when it matches that set. Caregiver sets have separate colors. Adoption, care, and partnership dash patterns and labels continue to identify relationship types.
+All connections share one neutral colour. Adoption, care, and partnership dash patterns and labels identify relationship types. Selecting a profile draws that person's family in the link colour and thicker; a traced relationship uses the reference colour and is thicker still, so neither depends on colour alone. Strokes keep their screen width (2, 3.5 and 4.5 px) at every zoom.
 
-Six matching hues are available in light and dark themes. A deterministic sweep assigns distinct hues to nearby, overlapping family envelopes, preferring the most separated remaining color; dense overlaps reuse colors. Colors stay fixed while selecting profiles or toggling connections. A reference/filter change can alter geometry and therefore conflict resolution. Normal strokes stay 2.5 screen pixels wide when zooming out. Selecting a profile or tracing a relationship strengthens relevant connections; unrelated lines retain 72% opacity. The palettes exceed 5.5:1 contrast on the theme backgrounds at full opacity and retain at least 3:1 when muted. Color supplements the existing routing lanes and labels; it does not replace them. The legend shows the color grouping and line styles.
+When both partners already have a place under their own parents and the lines would close a loop, as in a cousin marriage, the couple is drawn once and the other partner gets a second card in their own family's place, or beside their partner. Both cards say **Juga tampil di tempat lain** and jump to each other. Every relationship is still drawn exactly once. Couples whose lines close no loop are never repeated.
 
 Changing the reference person recalculates placement and recenters the graph. Opening a member profile or toggling visible family connections keeps existing positions. Layout spacing is calculated using all parent connections in the loaded graph, so the connection toggle does not trigger another layout.
 
@@ -80,7 +94,7 @@ If combining partners would create an ancestry cycle, only partnership component
 | Half-siblings, adoption, absent partnerships          | The reference’s immediate sibling circle remains one cohort across their lineage parents, regardless of partnership records.                                                                              |
 | Former/current partners, remarriage chains            | Both statuses participate in placement; simple chains keep every recorded partner pair adjacent. Status remains visible on the connection.                                                                |
 | Branching/cyclic partnerships                         | Central hub placement shortens connections; extra lanes expose non-adjacent links. Arbitrary partnership networks cannot always make every pair adjacent.                                                 |
-| Cousin marriage, shared ancestors, pedigree collapse  | Ancestors appear once. All lineage constraints participate in ranking; partnership contraction cycles are handled locally.                                                                                |
+| Cousin marriage, shared ancestors, pedigree collapse  | A partner whose lines would close a loop gets a marked second card. All lineage constraints participate in ranking; partnership contraction cycles are handled locally.                                   |
 | Unequal ancestry depth, inter-generation partnerships | Sibling rank equality is attempted first; conflicting rank equality yields to valid parent-before-child ordering.                                                                                         |
 | Missing/partial/equal birthdays                       | Partial-date keys and stable member IDs resolve ties; unknown dates follow known dates within their sibling cohort.                                                                                       |
 | Filtered, disconnected, empty graphs                  | Every supplied member receives a position. Missing endpoints are ignored. Missing references use the unweighted layout.                                                                                   |
@@ -93,12 +107,14 @@ These are placement rules, not definitions of kinship. Dense families can still 
 - [graph-layout.ts](src/lib/graph-layout.ts): partner units, sibling cohorts, date ordering, generation ranks, alignment, and spacing.
 - [graph-priority.ts](src/lib/graph-priority.ts): reference-distance weights.
 - [graph-lanes.ts](src/lib/graph-lanes.ts): parent/partner connection lanes and required vertical space.
-- [graph-colors.ts](src/lib/graph-colors.ts): family color grouping, overlap-aware palette assignment, and paired theme palettes.
+- [tree-view.ts](src/lib/tree-view.ts): who each view shows, opened cards, and hidden-relative counts.
+- [repeat-partners.ts](src/lib/repeat-partners.ts): second cards for partners who married within the family.
+- [birth-order.ts](src/lib/birth-order.ts): the oldest-first order, from dates and sibling positions.
 - [parent-routes.ts](src/lib/parent-routes.ts): obstacle-aware routes for long parent links and partners separated by cycle handling.
 - [FamilyGraph.tsx](src/components/FamilyGraph.tsx): layout updates, graph rendering, and viewport behavior.
 - [reference-layout.test.ts](tests/reference-layout.test.ts): relationship types and counts, half-siblings, adoption, guardians, remarriage chains and networks, shared ancestry, local cycle recovery, 1,500-deep ancestry, deterministic input permutations, 30 generated complex trees, and the 5,000-member performance budget.
 - [parent-routes.test.ts](tests/parent-routes.test.ts): separation of partnership/parent lanes, cross-generation partner detours, and same-row/upward care links.
-- [graph-colors.test.ts](tests/graph-colors.test.ts): shared-family consistency, caregiver separation, deterministic colors, palette reuse, contrast, and 5,000-group performance.
+- [tree-view.test.ts](tests/tree-view.test.ts), [repeat-partners.test.ts](tests/repeat-partners.test.ts), [birth-order.test.ts](tests/birth-order.test.ts): view contents and counts, no lost or doubled relationships, and a consistent sibling order.
 - [demo.spec.ts](tests/e2e/demo.spec.ts): rendered complex-family connections avoid card interiors; reference switching and connection toggles preserve the expected layout lifecycle.
 
 `orderByBirthDate` is a separate exported helper that sorts rows while grouping partners. The main graph uses `layoutFullTree`, whose family-aware alignment rules are described above.

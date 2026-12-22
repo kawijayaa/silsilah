@@ -105,8 +105,11 @@ test('collapsed navigation retains branding, roles translate, and tree controls 
   });
   await page.goto('/');
   await expect(page.locator('.account small')).toHaveText('Keluarga');
-  await page.getByRole('button', { name: 'Keluarga dekat', exact: true }).click();
-  const depth = await page.locator('.depth-select:not(.branch-select)').boundingBox();
+  await page.getByLabel('Tampilan lainnya', { exact: true }).selectOption('nearby');
+  const depth = await page
+    .locator('.depth-select')
+    .filter({ hasText: 'Jumlah generasi' })
+    .boundingBox();
   const reference = await page.locator('.reference-select').boundingBox();
   expect(depth!.width).toBeCloseTo(reference!.width, 0);
   await page.getByRole('button', { name: 'Pengaturan', exact: true }).click();
@@ -128,7 +131,10 @@ test('collapsed navigation retains branding, roles translate, and tree controls 
   await page.setViewportSize({ width: 390, height: 844 });
   // Phones start with the tree menu collapsed.
   await page.getByRole('button', { name: /^Show tree menu/ }).click();
-  const mobileDepth = await page.locator('.depth-select:not(.branch-select)').boundingBox();
+  const mobileDepth = await page
+    .locator('.depth-select')
+    .filter({ hasText: 'Generations' })
+    .boundingBox();
   const mobileReference = await page.locator('.reference-select').boundingBox();
   expect(mobileDepth!.width).toBeCloseTo(mobileReference!.width, 0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

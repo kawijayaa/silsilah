@@ -165,7 +165,7 @@ test('graph loading is prominent and fit entire tree includes virtualized member
       await route.continue();
     },
   );
-  await page.goto('/');
+  await page.goto('/?mode=all');
   await expect(page.locator('.app-shell:visible .graph-loading-card')).toBeVisible();
   await expect(page.locator('.app-shell:visible .graph-loading-card')).toContainText(
     'Memuat silsilah…',
@@ -181,7 +181,8 @@ test('graph loading is prominent and fit entire tree includes virtualized member
   const visibleBefore = await page.locator('.react-flow__node').count();
   expect(visibleBefore).toBeLessThan(data.shown);
   await page.getByRole('button', { name: 'Sesuaikan tampilan', exact: true }).click();
-  await expect(page.locator('.react-flow__node')).toHaveCount(data.shown);
+  // Someone who married within the family has a second, marked card.
+  await expect(page.locator('.member-card:not(.repeated)')).toHaveCount(data.shown);
   await expect(
     page.getByRole('button', { name: 'Buka profil Siti Nurhaliza', exact: true }),
   ).toBeInViewport();
@@ -332,12 +333,17 @@ test('mobile tree menu starts collapsed with a summary, reopens without losing f
   // Phones give the tree the screen first; the toggle summarises the view.
   await expect(toolbar).toBeHidden();
   await expect(show).toHaveAttribute('aria-expanded', 'false');
-  await expect(show).toContainText('Semua anggota');
+  await expect(show).toContainText('Keluarga saya');
   await expect(show).toContainText('Acuan:');
   const collapsedHeight = (await graph.boundingBox())!.height;
   await show.click();
   await expect(toolbar).toBeVisible();
-  await toolbar.getByRole('button', { name: 'Leluhur', exact: true }).click();
+  // The main views stay in reach while the menu is folded away.
+  await expect(page.getByRole('button', { name: 'Seluruh keluarga', exact: true })).toBeVisible();
+  const otherViews = page
+    .locator('.app-shell:visible')
+    .getByLabel('Tampilan lainnya', { exact: true });
+  await otherViews.selectOption('ancestors');
   await expect(page.locator('.graph-loading')).toHaveCount(0);
   await graph.evaluate((node) => node.setAttribute('data-preserved', 'mobile-toolbar'));
   await expect.poll(async () => (await graph.boundingBox())!.height).toBeLessThan(collapsedHeight);
@@ -345,10 +351,7 @@ test('mobile tree menu starts collapsed with a summary, reopens without losing f
   await expect(toolbar).toBeHidden();
   await expect(graph).toHaveAttribute('data-preserved', 'mobile-toolbar');
   await show.click();
-  await expect(toolbar.getByRole('button', { name: 'Leluhur', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(otherViews).toHaveValue('ancestors');
   // An opened menu stays open after reload on this device.
   await page.reload();
   await expect(toolbar).toBeVisible();
@@ -445,4 +448,67 @@ test('member cards keep extreme names, nicknames and labels inside the card on s
     await expect(page.locator('.graph-area.zoomed-out')).toBeVisible();
     expect(await overflow(), `${names[variant]} (zoomed out)`).toBe(false);
   }
+});
+
+test('the tree opens on close family, grows from a card without losing it, and folds back', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.request.post('/api/auth', {
+    headers: { Origin: origin },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  await page.goto('/?ref=adi&target=adi');
+  const view = (name: string) => page.getByRole('button', { name, exact: true });
+  await expect(view('Keluarga saya')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.member-card.reference')).toBeVisible();
+  const node = (id: string) => page.locator(`.react-flow__node[data-id="${id}"]`);
+  const inside = async (id: string) => {
+    const [card, area] = [
+      await node(id).boundingBox(),
+      await page.locator('.graph-area').boundingBox(),
+    ];
+    return (
+      !!card &&
+      card.x >= area!.x &&
+      card.x + card.width <= area!.x + area!.width &&
+      card.y >= area!.y &&
+      card.y + card.height <= area!.y + area!.height
+    );
+  };
+  // Two cards fit side by side at full size on a phone.
+  await expect.poll(async () => (await inside('adi')) && (await inside('siti'))).toBe(true);
+  expect((await node('adi').boundingBox())!.width).toBeCloseTo(172, 0);
+  const more = page.getByRole('button', { name: 'Tampilkan orang tua Siti', exact: true });
+  expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const status = page.locator('.tree-info [role="status"]');
+  const before = await status.textContent();
+  await more.click();
+  await expect(page).toHaveURL(/open=up%3Asiti/);
+  await expect(status).not.toHaveText(before!);
+  await expect.poll(() => inside('siti')).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Ringkas lagi', exact: true }).click();
+  await expect(status).toHaveText(before!);
+  await expect(page).not.toHaveURL(/open=/);
+  await view('Seluruh keluarga').click();
+  await expect(page).toHaveURL(/mode=all/);
+  await view('Daftar').click();
+  await expect(page).toHaveURL(/mode=list/);
+  await expect(page.locator('.react-flow')).toHaveCount(0);
+
+  // The list shows everyone at once: closest family first, nothing to unfold.
+  const list = page.locator('.family-list');
+  await expect(list.locator('h3').first()).toContainText('Keluarga inti');
+  await expect(list.locator('.family-list-row').first()).toHaveClass(/reference/);
+  const rows = await list.locator('.family-list-row').count();
+  await list.getByRole('button', { name: 'Nama A–Z' }).click();
+  await expect(list.locator('.family-list-row')).toHaveCount(rows);
+  const filter = list.getByRole('searchbox', { name: 'Saring daftar' });
+  await filter.fill('zzzz');
+  await expect(list.getByRole('status')).toContainText('Tidak ada yang cocok');
+  await filter.fill('');
+  await list.locator('.family-list-row').first().click();
+  await expect(page.locator('.profile-panel')).toBeVisible();
 });

@@ -31,7 +31,8 @@ it('lays out thousands of members without overlap, with parents above children a
     rows.set(point.y, [...(rows.get(point.y) || []), point.x]);
   for (const xs of rows.values()) {
     xs.sort((a, b) => a - b);
-    for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(320);
+    for (let i = 1; i < xs.length; i++)
+      expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(CARD_WIDTH);
   }
   expect(layoutFullTree(data)).toEqual(positions);
 });
@@ -139,7 +140,7 @@ it('centres the actual child under both parents without centring on their spouse
     const positions = layoutFullTree(data),
       centre = (id: string) => positions.get(id)!.x + 160;
     expect(centre('child')).toBe((centre('father') + centre('mother')) / 2);
-    expect(Math.abs(centre('child') - centre('spouse'))).toBe(344);
+    expect(Math.abs(centre('child') - centre('spouse'))).toBe(CARD_WIDTH + 24);
     expect(centre('grandchild')).toBe((centre('child') + centre('spouse')) / 2);
     expect(layoutFullTree({ ...data, parents: [...data.parents].reverse() })).toEqual(positions);
   }
@@ -182,8 +183,10 @@ it('balances both partners’ parent groups over the couple instead of stranding
   const bParents = (centre('b-father') + centre('b-mother')) / 2;
   expect(Math.abs(aParents - centre('a'))).toBeLessThanOrEqual(172);
   expect(Math.abs(bParents - centre('b'))).toBeLessThanOrEqual(172);
-  expect(centre('b') - centre('a')).toBe(344);
-  expect(positions.get('b-father')!.x - positions.get('a-mother')!.x).toBeGreaterThanOrEqual(344);
+  expect(centre('b') - centre('a')).toBe(CARD_WIDTH + 24);
+  expect(positions.get('b-father')!.x - positions.get('a-mother')!.x).toBeGreaterThanOrEqual(
+    CARD_WIDTH + 24,
+  );
 });
 
 it('places a partner’s shallow ancestry directly above them rather than spanning empty generations', () => {
@@ -336,7 +339,9 @@ it('keeps married siblings in one ordered cohort despite their spouses’ separa
   for (const sibling of siblings) {
     expect(positions.get(sibling)!.y).toBe(siblingY);
     expect(positions.get(`${sibling}-spouse`)!.y).toBe(siblingY);
-    expect(Math.abs(positions.get(sibling)!.x - positions.get(`${sibling}-spouse`)!.x)).toBe(344);
+    expect(Math.abs(positions.get(sibling)!.x - positions.get(`${sibling}-spouse`)!.x)).toBe(
+      CARD_WIDTH + 24,
+    );
   }
   const orderedRow = data.people
     .filter((person) => positions.get(person.id)!.y === siblingY)

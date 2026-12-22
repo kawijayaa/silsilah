@@ -5,14 +5,52 @@
   flex-direction: column;
   min-width: 0;
 }
-.tree-toolbar {
+.tree-bar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
+  align-items: center;
+  gap: 10px 12px;
   padding: 10px 20px;
   border-bottom: 1px solid var(--line);
   background: var(--paper);
+}
+.tree-views .segmented {
+  width: fit-content;
+}
+.more-views {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border-left: 1px solid var(--control-line);
+}
+.more-views:hover {
+  background: var(--accent-soft);
+}
+.more-views.active {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 650;
+}
+.more-views .lucide-ellipsis {
+  display: none;
+}
+/* The real menu lies invisibly on top, so phones open their own picker. */
+.more-views select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.more-views:has(select:focus-visible) {
+  outline: 3px solid var(--link);
+  outline-offset: -3px;
+}
+.tree-toolbar {
+  display: flex;
+  flex: 1;
 }
 .tree-toolbar[hidden] {
   display: none;
@@ -26,7 +64,7 @@
 .depth-select,
 .reference-select {
   position: relative;
-  width: 168px;
+  width: 152px;
 }
 .depth-select > span,
 .reference-select small {
@@ -174,32 +212,33 @@
   align-items: center;
   gap: 10px;
 }
-.legend-colors {
-  display: flex;
-}
-.legend-colors i {
-  flex: 1;
-  height: 3px;
-}
 .legend-parent,
-.legend-partner {
-  border-top: 2px solid var(--muted);
+.legend-partner,
+.legend-care {
+  border-top: 2px solid var(--graph-line);
 }
 .legend-partner {
   border-top-style: dashed;
+}
+.legend-care {
+  border-top-style: dotted;
+}
+.legend-selected {
+  border-top: 4px solid var(--link);
 }
 .graph-options > .muted {
   padding-top: 8px;
   font-size: 0.875rem;
 }
 
-/* The layout reserves 320 x 200 for a card (CARD_WIDTH, CARD_HEIGHT). */
+/* The layout reserves 172 x 172 for a card (CARD_WIDTH, CARD_HEIGHT). */
 .member-card {
   display: flex;
   flex-direction: column;
-  width: 320px;
-  height: 200px;
-  padding: 16px;
+  gap: 4px;
+  width: 172px;
+  height: 172px;
+  padding: 14px 11px 12px;
   border: 1px solid var(--control-line);
   border-radius: 6px;
   background: var(--paper);
@@ -224,43 +263,53 @@
 .relation-dragging .member-card {
   cursor: crosshair;
 }
+.member-card.repeated {
+  border-style: dashed;
+}
 .member-top {
   display: flex;
-  flex: 1;
-  gap: 12px;
-  min-height: 0;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+}
+.member-top .avatar {
+  width: 38px;
+  height: 38px;
+  font-size: 0.9375rem;
 }
 .member-identity {
   flex: 1;
-  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
-/* A 120-character name must still fit in the fixed card. */
+/* A 120-character name must still fit in the fixed card; its title has the rest. */
 .member-identity strong {
   display: -webkit-box;
   overflow: hidden;
-  line-height: 1.3;
+  font-size: 1rem;
+  line-height: 1.25;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
+}
+.member-identity.with-nickname strong {
+  -webkit-line-clamp: 2;
 }
 .member-identity span {
-  display: -webkit-box;
+  display: block;
   overflow: hidden;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 0.875rem;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-}
-.member-bottom {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 8px;
   color: var(--muted);
   font-size: 0.875rem;
   line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.member-bottom {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.3;
+  white-space: nowrap;
 }
 .member-card.reference .member-bottom {
   color: var(--ink);
@@ -274,22 +323,119 @@
 }
 .level-badge {
   display: -webkit-box;
+  flex: 1;
   overflow: hidden;
-  max-width: 55%;
   padding: 0;
   background: none;
-  color: inherit;
-  font-size: inherit;
-  text-align: right;
+  color: var(--link);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
   white-space: normal;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-/* Zoomed far out, keep only what stays legible. */
-.zoomed-out .member-bottom .level-badge,
+.member-card.reference .level-badge {
+  color: var(--reference);
+}
+/* The target is 44px; the visible pill is smaller and straddles the card's edge,
+   inside the margin the connection lines keep clear. */
+.more-relatives {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  max-width: 172px;
+  height: 44px;
+  cursor: pointer;
+  translate: -50% 0;
+}
+.more-relatives.up {
+  top: -30px;
+}
+.more-relatives.down {
+  bottom: -30px;
+}
+.more-relatives > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 10px 0 7px;
+  border: 1px solid var(--link);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--link);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.more-relatives > span > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.more-relatives svg,
+.repeat-marker svg {
+  flex-shrink: 0;
+}
+.more-relatives:hover > span,
+.repeat-marker:hover {
+  background: var(--accent-soft);
+}
+/* Someone who married within the family has a card in both places. */
+.repeat-marker {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 2px);
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 172px;
+  min-height: 44px;
+  padding: 2px 8px;
+  border: 1px dashed var(--control-line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.875rem;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+.repeat-marker.inside {
+  top: auto;
+  bottom: 1px;
+  left: 1px;
+  width: 170px;
+  border-width: 1px 0 0;
+  border-radius: 0 0 5px 5px;
+}
+/* Zoomed out, keep the name and relationship and set them larger. */
+.zoomed-out .member-card {
+  gap: 2px;
+  padding: 10px;
+}
+.zoomed-out .member-top {
+  height: auto;
+  min-height: 0;
+}
+.zoomed-out .member-top .avatar,
 .zoomed-out .member-identity span,
-.zoomed-out .member-age {
-  visibility: hidden;
+.zoomed-out .member-bottom,
+.zoomed-out .more-relatives,
+.zoomed-out .repeat-marker {
+  display: none;
+}
+.zoomed-out .level-badge {
+  font-size: 1.25rem;
+}
+.zoomed-out .member-identity strong {
+  font-size: 1.375rem;
+  -webkit-line-clamp: 3;
 }
 .relation-connector {
   position: absolute;
@@ -306,6 +452,11 @@
 }
 
 @media (max-width: 760px) {
+  .tree-bar {
+    display: block;
+    padding: 0;
+    border-bottom: 0;
+  }
   .mobile-toolbar-control {
     display: block;
     border-bottom: 1px solid var(--line);
@@ -334,17 +485,34 @@
   }
   .tree-toolbar {
     padding: 12px;
+    border-bottom: 1px solid var(--line);
   }
-  .tree-toolbar .segmented {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+  .tree-views {
+    padding: 8px 8px 0;
+  }
+  .tree-views .segmented {
     width: 100%;
   }
-  .tree-toolbar .segmented button:nth-child(3) {
-    border-left: 0;
+  .tree-views .segmented button {
+    flex: 1 1 0;
+    min-width: 0;
+    height: auto;
+    min-height: 48px;
+    padding: 2px 4px;
+    line-height: 1.2;
+    white-space: normal;
   }
-  .tree-toolbar .segmented button:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
+  .more-views {
+    flex: 0 0 44px;
+    justify-content: center;
+    padding: 0;
+  }
+  .more-views > span,
+  .more-views .lucide-chevron-down {
+    display: none;
+  }
+  .more-views .lucide-ellipsis {
+    display: block;
   }
   .tree-options {
     display: grid;
@@ -359,5 +527,14 @@
   }
   .tree-info {
     padding: 0 4px 0 12px;
+  }
+  /* Two actions do not fit beside the count: give the count its own line. */
+  .tree-info:has(> :nth-child(3)) {
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding-top: 4px;
+  }
+  .tree-info:has(> :nth-child(3)) > [role='status'] {
+    flex-basis: 100%;
   }
 }

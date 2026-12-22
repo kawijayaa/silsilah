@@ -5,7 +5,13 @@ type Viewport = { x: number; y: number; zoom: number };
 type ExportNode = {
   id: string;
   position: { x: number; y: number };
-  data: { name: string; hasPhoto: boolean; photoRef?: string; version: number };
+  data: {
+    name: string;
+    hasPhoto: boolean;
+    photoRef?: string;
+    version: number;
+    repeatOf?: string;
+  };
 };
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -15,6 +21,20 @@ const clip = (text: string, max: number) =>
         .slice(0, max - 1)
         .join('')}…`
     : text;
+
+/** Words wrapped to at most `rows` lines; whatever is left over is cut with an ellipsis. */
+function lines(value: string, width: number, rows: number) {
+  const result: string[] = [];
+  for (const word of value.split(/\s+/).filter(Boolean)) {
+    const last = result.at(-1);
+    if (last !== undefined && last.length + word.length < width)
+      result[result.length - 1] += ` ${word}`;
+    else result.push(word);
+  }
+  const shown = result.slice(0, rows);
+  if (result.length > rows) shown[rows - 1] += ` ${result.slice(rows).join(' ')}`;
+  return shown.map((line) => clip(line, width + 1));
+}
 
 async function photoData(node: ExportNode['data'] & { id: string }) {
   if (!node.hasPhoto) return '';
@@ -67,7 +87,9 @@ export async function graphViewSvg(
       `<path d="${path.getAttribute('d')}" fill="none" stroke="${style.stroke}" stroke-width="${style.strokeWidth}" stroke-dasharray="${style.strokeDasharray === 'none' ? '' : style.strokeDasharray}" opacity="${style.opacity}"/>`,
     );
   }
-  const photos = await Promise.all(visible.map((node) => photoData({ ...node.data, id: node.id })));
+  const photos = await Promise.all(
+    visible.map((node) => photoData({ ...node.data, id: node.data.repeatOf || node.id })),
+  );
   visible.forEach((node, index) => {
     const card = container.querySelector<HTMLElement>(
       `.react-flow__node[data-id="${CSS.escape(node.id)}"] .member-card`,
@@ -78,8 +100,12 @@ export async function graphViewSvg(
       ? getComputedStyle(card.querySelector('.member-identity span') || card).color
       : '#586c60';
     const bottom = card?.querySelector('.member-bottom > span');
-    const age = bottom?.querySelector('.member-age')?.textContent?.trim() || '';
-    const years = (bottom?.textContent || '').replace(age, '').trim();
+    const ageText = bottom?.querySelector('.member-age')?.textContent || '';
+    const age = ageText
+      .replace(bottom?.querySelector('.member-age .sr-only')?.textContent || '', '')
+      .trim();
+    const years = (bottom?.textContent || '').replace(ageText, '').trim();
+    const repeat = card?.parentElement?.querySelector('.repeat-marker')?.textContent?.trim() || '';
     const { x, y } = node.position;
     const fill = style?.backgroundColor || '#ffffff',
       stroke = style?.borderTopColor || '#cfdbd0',
@@ -93,17 +119,21 @@ export async function graphViewSvg(
     const clipId = `avatar-${index}`;
     parts.push(
       `<g font-family="system-ui, sans-serif">`,
-      `<rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${card?.classList.contains('reference') ? 2.5 : 1}"/>`,
-      `<clipPath id="${clipId}"><circle cx="${x + 44}" cy="${y + 50}" r="28"/></clipPath>`,
+      `<rect x="${x}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="${card?.classList.contains('reference') ? 2.5 : 1}"${node.data.repeatOf ? ' stroke-dasharray="4 3"' : ''}/>`,
+      `<clipPath id="${clipId}"><circle cx="${x + 30}" cy="${y + 33}" r="19"/></clipPath>`,
       photos[index]
-        ? `<image href="${photos[index]}" x="${x + 16}" y="${y + 22}" width="56" height="56" clip-path="url(#${clipId})" preserveAspectRatio="xMidYMid slice"/>`
-        : `<circle cx="${x + 44}" cy="${y + 50}" r="28" fill="${stroke}"/><text x="${x + 44}" y="${y + 57}" text-anchor="middle" font-size="20" fill="${ink}">${escape(initials)}</text>`,
-      `<text x="${x + 84}" y="${y + 44}" font-size="16" font-weight="700" fill="${ink}">${escape(clip(node.data.name, 24))}</text>`,
-      `<text x="${x + 84}" y="${y + 66}" font-size="13" fill="${muted}">${escape(clip(text('.member-identity span'), 30))}</text>`,
-      `<line x1="${x + 16}" x2="${x + cardWidth - 16}" y1="${y + 132}" y2="${y + 132}" stroke="${stroke}"/>`,
-      `<text x="${x + 16}" y="${y + 158}" font-size="12" fill="${muted}">${escape(clip(years, 34))}</text>`,
-      `<text x="${x + 16}" y="${y + 178}" font-size="12" fill="${muted}">${escape(clip(age, 30))}</text>`,
-      `<text x="${x + cardWidth - 16}" y="${y + 184}" text-anchor="end" font-size="12" fill="${muted}">${escape(clip(text('.level-badge'), 30))}</text>`,
+        ? `<image href="${photos[index]}" x="${x + 11}" y="${y + 14}" width="38" height="38" clip-path="url(#${clipId})" preserveAspectRatio="xMidYMid slice"/>`
+        : `<circle cx="${x + 30}" cy="${y + 33}" r="19" fill="${stroke}"/><text x="${x + 30}" y="${y + 38}" text-anchor="middle" font-size="15" fill="${ink}">${escape(initials)}</text>`,
+      ...lines(text('.level-badge'), 14, 2).map(
+        (line, row) =>
+          `<text x="${x + 57}" y="${y + 30 + row * 17}" font-size="13" font-weight="600" fill="${ink}">${escape(line)}</text>`,
+      ),
+      ...lines(node.data.name, 18, 3).map(
+        (line, row) =>
+          `<text x="${x + 11}" y="${y + 72 + row * 19}" font-size="15" font-weight="700" fill="${ink}">${escape(line)}</text>`,
+      ),
+      `<text x="${x + 11}" y="${y + 138}" font-size="13" fill="${muted}">${escape(clip(node.data.repeatOf ? repeat : years, 24))}</text>`,
+      `<text x="${x + 11}" y="${y + 156}" font-size="13" fill="${muted}">${escape(clip(age, 24))}</text>`,
       `</g>`,
     );
   });

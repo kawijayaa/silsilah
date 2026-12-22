@@ -65,6 +65,8 @@ Never allow the last active administrator to remove or demote themselves. Hostin
 
 ### Sign-in decision (confirmed requirement)
 
+> **Superseded in December 2026.** Each relative now has an individual account linked to their profile. People who share one phone may use a household account for up to five members. See the README for the current sign-in and recovery flow; the text below records the original plan.
+
 **Regular family members use one shared viewer login. Administrators use separate individual authentication.** The viewer page presents `Nama pengguna keluarga` and `Kata sandi`, with a show-password control and an optional `Ingat saya di perangkat pribadi` choice. There is no per-relative registration, email verification, Google requirement, or viewer approval list. The owner shares the credentials through the family’s existing communication channel.
 
 Use a dedicated Supabase Auth identity for shared read-only access. The server maps the family-facing username to that identity’s operator-controlled email address; family members do not need that email. Supabase manages password verification. Do not embed the shared password in source code, a public environment variable, or client JavaScript.

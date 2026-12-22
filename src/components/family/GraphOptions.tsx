@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { FAMILY_LINE_COLORS } from '@/lib/graph-colors';
 import { usePreferences } from '../Preferences';
 
 const PAN_STEP = 150;
@@ -43,7 +42,7 @@ export default function GraphOptions({
   onExport: (print: boolean) => void;
   onPan: (x: number, y: number) => void;
 }) {
-  const { t, dark } = usePreferences();
+  const { t } = usePreferences();
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -94,20 +93,20 @@ export default function GraphOptions({
         </Button>
         <ul className="graph-legend" aria-label={t('Keterangan garis')}>
           <li>
-            <span className="legend-colors" aria-hidden="true">
-              {FAMILY_LINE_COLORS.slice(0, 4).map((color) => (
-                <i key={color.light} style={{ background: dark ? color.dark : color.light }} />
-              ))}
-            </span>
-            {t('Satu warna untuk satu keluarga')}
-          </li>
-          <li>
             <i className="legend-parent" />
             {t('Orang tua & anak')}
           </li>
           <li>
             <i className="legend-partner" />
             {t('Pasangan')}
+          </li>
+          <li>
+            <i className="legend-care" />
+            {t('Wali')}
+          </li>
+          <li>
+            <i className="legend-selected" />
+            {t('Keluarga orang yang dipilih')}
           </li>
         </ul>
         {canLink && (

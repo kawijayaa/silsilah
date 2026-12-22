@@ -10,7 +10,7 @@ const topics = [
   ],
   [
     'Jelajahi silsilah',
-    'Klik kartu untuk membaca profil. Pilih Leluhur atau Keturunan untuk mempersempit silsilah.',
+    'Silsilah dibuka pada keluarga terdekat. Tekan tombol pada kartu, misalnya “3 anak”, untuk menambah kerabat. Pilih Daftar untuk membaca keluarga sebagai daftar.',
   ],
   [
     'Ganti orang acuan',

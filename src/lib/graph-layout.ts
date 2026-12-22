@@ -5,17 +5,15 @@ import {
   CONNECTION_MARGIN,
 } from './graph-lanes';
 import type { GraphResult } from './types';
+import { birthSequence } from './birth-order';
 import { referenceLayoutPriority } from './graph-priority';
 export type Point = { x: number; y: number };
-export function birthDateKey(dob: string) {
-  if (!dob) return '9999-99-99';
-  const [year, month = '00', day = '00'] = dob.split('-');
-  return `${year}-${month}-${day}`;
-}
-export const CARD_WIDTH = 320,
-  CARD_HEIGHT = 200;
+export { birthDateKey } from './birth-order';
+/** Two cards and the gap between them fit a 390px phone at full size. */
+export const CARD_WIDTH = 172,
+  CARD_HEIGHT = 172;
 export const COLUMN_GAP = 24,
-  ROW_GAP = 120;
+  ROW_GAP = 88;
 const GAP = COLUMN_GAP,
   ROW_HEIGHT = CARD_HEIGHT + ROW_GAP;
 
@@ -314,12 +312,7 @@ export function layoutFullTree(
     representatives = new Map(graph.people.map((p) => [p.id, p.id]));
   // Parse dates and collate IDs once. Repeated alignment/cohort comparisons
   // should only compare numbers, including on large trees with equal years.
-  const birthDates = new Map(graph.people.map((person) => [person.id, birthDateKey(person.dob)]));
-  const orderedMembers = [...people.keys()].sort((a, b) => {
-    const first = birthDates.get(a)!,
-      second = birthDates.get(b)!;
-    return first < second ? -1 : first > second ? 1 : a.localeCompare(b);
-  });
+  const orderedMembers = [...people.keys()].sort(birthSequence(graph));
   const memberOrder = new Map(orderedMembers.map((id, index) => [id, index]));
   const compareMembers = (a: string, b: string) => memberOrder.get(a)! - memberOrder.get(b)!;
   const root = (id: string): string => {

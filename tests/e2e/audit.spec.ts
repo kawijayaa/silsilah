@@ -178,7 +178,9 @@ for (const theme of ['light', 'dark'])
       await snapshot(page, info, 'requests');
       await page.goto(`/permintaan/${pending.id}`);
       await expect(page.locator('.app-shell:visible .profile-requests')).toHaveCount(1);
-      await expect(page.locator('.app-shell:visible .profile-requests')).toContainText('Usulan');
+      await expect(page.locator('.app-shell:visible .profile-requests')).toContainText(
+        'Yang diminta',
+      );
       await snapshot(page, info, 'request-detail');
       await page.getByRole('button', { name: 'Tolak', exact: true }).click();
       await expect(page.getByLabel('Alasan penolakan', { exact: true })).toBeVisible();
