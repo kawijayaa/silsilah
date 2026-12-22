@@ -1,5 +1,5 @@
 'use client';
-// Adapted from https://github.com/sujjeee/shadcn-image-cropper
+// Inspired by https://github.com/sujjeee/shadcn-image-cropper, since rewritten on react-image-crop.
 import ReactCrop, { centerCrop, makeAspectCrop, type PercentCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import { Button } from './ui/button';

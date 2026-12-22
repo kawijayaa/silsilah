@@ -63,7 +63,7 @@ Common in-laws and step-relatives have named relationships rather than arrow-onl
 
 Children are centred on the midpoint of their parents using the actual child cards, rather than the width of child-and-spouse groups. Couples remain adjacent, including when the spouse is older than the child. Relationship labels include step-siblings, co-parents-in-law, grandparent/grandchild in-laws, great-aunts/uncles, great-nieces/nephews and cousins once/twice removed, with Indonesian and English translations. Short established names are preferred where unambiguous (for example, Putra/Putri and Ipar).
 
-Photo cropping uses an adaptation of [Sujjeee’s shadcn image cropper](https://github.com/sujjeee/shadcn-image-cropper) with react-image-crop, square selection handles, keyboard position/zoom controls, localized labels, discard confirmation and 600×600 WebP output. The profile editor shares the member-details photo URL and uses a shadcn avatar fallback for failed image loads.
+Photo cropping is built on react-image-crop, inspired by [Sujjeee’s shadcn image cropper](https://github.com/sujjeee/shadcn-image-cropper), with square selection handles, keyboard position/zoom controls, localized labels, discard confirmation and 600×600 WebP output. The profile editor shares the member-details photo URL and uses a shadcn avatar fallback for failed image loads.
 
 Member details show age, or age at death for deceased members. Partial dates produce age ranges; missing death dates do not produce a current age for deceased members. Graph cards include the death year when recorded. Detail photos are 144px, editor photos 96px, and graph portraits 38px. Graph cards are 172×172px, so two fit side by side on a phone, with 16px names. Graph spacing uses 24px between cards and at least 88px between generations, expanding for crowded connections, preserving couple adjacency and child centring.
 
@@ -100,6 +100,5 @@ Browser tests run on port 3100 using `.data/e2e`, independently of development d
 See [UI_UX_AUDIT.md](../UI_UX_AUDIT.md) for the findings, fixes, coverage and local performance measurements. Run `npx playwright test --config playwright.audit.config.ts` for the desktop/mobile and light/dark screenshot walkthrough using only the isolated fictional demo. Run browser suites sequentially; they share port 3100. Performance regression tests are included in `npm test`.
 
 - [GRAPH_SORTING.md](../GRAPH_SORTING.md): how the tree is sorted and placed
-- [SECURITY-REVIEW.md](../SECURITY-REVIEW.md): review of access to family data
 - [USER_TESTING_AUDIT.md](USER_TESTING_AUDIT.md): what was changed after user testing
 - [PLAN.md](../PLAN.md): the original plan; parts of it are out of date
