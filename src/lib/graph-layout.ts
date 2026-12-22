@@ -68,6 +68,239 @@ function cyclicUnits(edges: Map<string, Set<string>>) {
   }
   return result;
 }
+function coParentPairs(
+  graph: Pick<GraphResult, 'parents' | 'partners'>,
+  people: Map<string, unknown>,
+) {
+  // Two parents of one child sit side by side like a couple, even when no
+  // partnership is recorded; otherwise they compete for the same space above
+  // their child and end up far apart.
+  const partnered = new Set(
+    graph.partners.flatMap((link) => [`${link.a}|${link.b}`, `${link.b}|${link.a}`]),
+  );
+  const parentsByChild = new Map<string, Set<string>>();
+  for (const link of graph.parents)
+    if (link.type !== 'guardian' && people.has(link.parent) && people.has(link.child))
+      parentsByChild.set(
+        link.child,
+        (parentsByChild.get(link.child) || new Set()).add(link.parent),
+      );
+  const coParents = new Map<string, { a: string; b: string }>();
+  for (const parents of parentsByChild.values()) {
+    if (parents.size !== 2) continue;
+    const [a, b] = [...parents].sort();
+    if (!partnered.has(`${a}|${b}`)) coParents.set(`${a}|${b}`, { a, b });
+  }
+  return [...coParents.values()];
+}
+/** Groups members into units and ranks parents above children; null when that is cyclic. */
+function generations(
+  graph: Pick<GraphResult, 'people'>,
+  lineage: GraphResult['parents'],
+  groupOf: (id: string) => string,
+) {
+  const groups = new Map<string, string[]>();
+  for (const p of graph.people) {
+    const group = groupOf(p.id),
+      members = groups.get(group);
+    if (members) members.push(p.id);
+    else groups.set(group, [p.id]);
+  }
+  const edges = new Map<string, Set<string>>(),
+    degrees = new Map([...groups.keys()].map((id) => [id, 0]));
+  for (const link of lineage) {
+    const a = groupOf(link.parent),
+      b = groupOf(link.child);
+    if (a === b) return null;
+    let children = edges.get(a);
+    if (!children) {
+      children = new Set();
+      edges.set(a, children);
+    }
+    if (!children.has(b)) {
+      children.add(b);
+      degrees.set(b, degrees.get(b)! + 1);
+    }
+  }
+  const rank = new Map([...groups.keys()].map((id) => [id, 0])),
+    queue = [...groups.keys()].filter((id) => degrees.get(id) === 0);
+  for (let i = 0; i < queue.length; i++)
+    for (const child of edges.get(queue[i]) || []) {
+      rank.set(child, Math.max(rank.get(child)!, (rank.get(queue[i]) || 0) + 1));
+      degrees.set(child, degrees.get(child)! - 1);
+      if (degrees.get(child) === 0) queue.push(child);
+    }
+  return queue.length === groups.size ? { groups, edges, rank } : null;
+}
+function alignSiblingRanks({ groups, edges, rank }: NonNullable<ReturnType<typeof generations>>) {
+  // Give siblings the same generation even when one spouse has a deeper
+  // recorded ancestry. Keep these rank groups separate from couple/card units.
+  const rankRepresentatives = new Map([...groups.keys()].map((id) => [id, id]));
+  const rankRoot = (id: string): string => {
+    let current = id;
+    while (rankRepresentatives.get(current) !== current)
+      current = rankRepresentatives.get(current)!;
+    while (id !== current) {
+      const next = rankRepresentatives.get(id)!;
+      rankRepresentatives.set(id, current);
+      id = next;
+    }
+    return current;
+  };
+  for (const children of edges.values()) {
+    const ids = [...children];
+    for (let index = 1; index < ids.length; index++)
+      rankRepresentatives.set(rankRoot(ids[index]), rankRoot(ids[0]));
+  }
+  const rankEdges = new Map<string, Set<string>>();
+  const rankDegrees = new Map([...groups.keys()].map((id) => [rankRoot(id), 0]));
+  let validSiblingRanks = true;
+  for (const [parent, children] of edges)
+    for (const child of children) {
+      const a = rankRoot(parent),
+        b = rankRoot(child);
+      if (a === b) {
+        validSiblingRanks = false;
+        continue;
+      }
+      const descendants = rankEdges.get(a) || new Set<string>();
+      if (!descendants.has(b)) rankDegrees.set(b, rankDegrees.get(b)! + 1);
+      descendants.add(b);
+      rankEdges.set(a, descendants);
+    }
+  const rankQueue = [...rankDegrees.keys()].filter((id) => rankDegrees.get(id) === 0);
+  const siblingRank = new Map([...rankDegrees.keys()].map((id) => [id, 0]));
+  for (let index = 0; index < rankQueue.length; index++)
+    for (const child of rankEdges.get(rankQueue[index]) || []) {
+      siblingRank.set(
+        child,
+        Math.max(siblingRank.get(child)!, siblingRank.get(rankQueue[index])! + 1),
+      );
+      rankDegrees.set(child, rankDegrees.get(child)! - 1);
+      if (rankDegrees.get(child) === 0) rankQueue.push(child);
+    }
+  if (validSiblingRanks && rankQueue.length === rankDegrees.size) {
+    for (const id of [...rankQueue].reverse()) {
+      const children = [...(rankEdges.get(id) || [])];
+      if (children.length)
+        siblingRank.set(id, Math.min(...children.map((child) => siblingRank.get(child)!)) - 1);
+    }
+    for (const id of groups.keys()) rank.set(id, siblingRank.get(rankRoot(id))!);
+  } else {
+    // Inter-generation marriages can make sibling equality impossible. Keep
+    // valid parent-before-child ranks rather than flattening an ancestry cycle.
+    for (const id of [...groups.keys()].sort((a, b) => rank.get(b)! - rank.get(a)!)) {
+      const descendants = [...(edges.get(id) || [])];
+      if (descendants.length)
+        rank.set(id, Math.min(...descendants.map((child) => rank.get(child)!)) - 1);
+    }
+  }
+}
+function orderPartners(
+  groups: Map<string, string[]>,
+  people: Map<string, GraphResult['people'][number]>,
+  partners: { a: string; b: string }[],
+  compareMembers: (a: string, b: string) => number,
+  memberPriority: Map<string, number>,
+) {
+  // A remarried member sits between former/current partners when the partnership
+  // component is a path. Sorting every spouse by DOB alone can hide a connection
+  // behind the intervening person's card.
+  const partnerNeighbors = new Map<string, Set<string>>();
+  for (const link of partners)
+    if (people.has(link.a) && people.has(link.b)) {
+      const a = partnerNeighbors.get(link.a) || new Set<string>(),
+        b = partnerNeighbors.get(link.b) || new Set<string>();
+      a.add(link.b);
+      b.add(link.a);
+      partnerNeighbors.set(link.a, a);
+      partnerNeighbors.set(link.b, b);
+    }
+  for (const [id, members] of groups)
+    if (members.length > 2) {
+      const endpoints = members
+        .filter((member) => partnerNeighbors.get(member)?.size === 1)
+        .sort(compareMembers);
+      if (
+        endpoints.length !== 2 ||
+        members.some((member) => (partnerNeighbors.get(member)?.size || 0) > 2)
+      ) {
+        // More than two partners cannot all be adjacent to one shared member.
+        // Put the busiest member in the middle to shorten the longest links;
+        // reference proximity and birthdays resolve equal-degree choices.
+        const hub = [...members].sort(
+          (a, b) =>
+            (partnerNeighbors.get(b)?.size || 0) - (partnerNeighbors.get(a)?.size || 0) ||
+            (memberPriority.get(b) || 1) - (memberPriority.get(a) || 1) ||
+            compareMembers(a, b),
+        )[0];
+        const ordered = members.filter((member) => member !== hub);
+        ordered.splice(Math.floor(members.length / 2), 0, hub);
+        groups.set(id, ordered);
+        continue;
+      }
+      const ordered: string[] = [],
+        seen = new Set<string>();
+      let next: string | undefined = endpoints[0];
+      while (next && !seen.has(next)) {
+        ordered.push(next);
+        seen.add(next);
+        next = [...(partnerNeighbors.get(next) || [])].find((member) => !seen.has(member));
+      }
+      if (ordered.length === members.length) groups.set(id, ordered);
+    }
+  // Partners read man on the left, woman on the right where possible. Flipping a
+  // whole unit keeps remarriage chains and hubs adjacent; unrecorded or same
+  // gender pairs keep the birthday order.
+  const gender = (id: string) => people.get(id)?.gender;
+  for (const [id, members] of groups) {
+    let balance = 0;
+    for (let index = 1; index < members.length; index++) {
+      const left = members[index - 1],
+        right = members[index];
+      if (!partnerNeighbors.get(left)?.has(right)) continue;
+      if (gender(left) === 'male' && gender(right) === 'female') balance++;
+      if (gender(left) === 'female' && gender(right) === 'male') balance--;
+    }
+    if (balance < 0) groups.set(id, [...members].reverse());
+  }
+}
+function reserveLanes(
+  positions: Map<string, Point>,
+  routingGraph: Pick<GraphResult, 'parents' | 'partners'>,
+) {
+  // Reserve readable lanes instead of squeezing every relationship into a fixed gap.
+  // Lanes are planned on the final geometry, which can need more lanes than the
+  // provisional evenly spaced rows did; widen any short gap until it all fits.
+  const rowYs = [...new Set([...positions.values()].map((point) => point.y))].sort((a, b) => a - b);
+  const rowOf = new Map(rowYs.map((y, index) => [y, index]));
+  const members = [...positions.values()].map((point) => [point, rowOf.get(point.y)!] as const);
+  const needed = rowYs.map(() => 0);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const lanes = routedLanes(
+      { ...routingGraph, parents: routingConnections(routingGraph, positions) },
+      positions,
+      CARD_WIDTH,
+      CARD_HEIGHT,
+    );
+    let grew = false;
+    lanes.rows.forEach((y, index) => {
+      const count = lanes.gapLaneCounts.get(y) || 0;
+      if (count > needed[index]) {
+        needed[index] = count;
+        grew = true;
+      }
+    });
+    if (!grew) break;
+    let top = 0;
+    const vertical = needed.map((count, index) => {
+      if (index)
+        top += CARD_HEIGHT + Math.max(ROW_GAP, 2 * CONNECTION_MARGIN + count * CONNECTION_LANE_GAP);
+      return top;
+    });
+    for (const [point, index] of members) point.y = vertical[index];
+  }
+}
 /** A deterministic full-tree layout with grouped partners and family branches.
  * All records receive a position. Secondary parents remain edges in the graph.
  * If grouping partners would introduce a cycle, use separate cards instead.
@@ -99,26 +332,7 @@ export function layoutFullTree(
     }
     return current;
   };
-  // Two parents of one child sit side by side like a couple, even when no
-  // partnership is recorded; otherwise they compete for the same space above
-  // their child and end up far apart.
-  const partnered = new Set(
-    graph.partners.flatMap((link) => [`${link.a}|${link.b}`, `${link.b}|${link.a}`]),
-  );
-  const parentsByChild = new Map<string, Set<string>>();
-  for (const link of graph.parents)
-    if (link.type !== 'guardian' && people.has(link.parent) && people.has(link.child))
-      parentsByChild.set(
-        link.child,
-        (parentsByChild.get(link.child) || new Set()).add(link.parent),
-      );
-  const coParents = new Map<string, { a: string; b: string }>();
-  for (const parents of parentsByChild.values()) {
-    if (parents.size !== 2) continue;
-    const [a, b] = [...parents].sort();
-    if (!partnered.has(`${a}|${b}`)) coParents.set(`${a}|${b}`, { a, b });
-  }
-  const placementPartners = [...graph.partners, ...coParents.values()];
+  const placementPartners = [...graph.partners, ...coParentPairs(graph, people)];
   for (const link of placementPartners) {
     if (people.has(link.a) && people.has(link.b)) representatives.set(root(link.b), root(link.a));
   }
@@ -154,42 +368,8 @@ export function layoutFullTree(
     lineage.push(link);
     addPlacementEdge(link.parent, link.child);
   }
-  function generations(groupOf: (id: string) => string) {
-    const groups = new Map<string, string[]>();
-    for (const p of graph.people) {
-      const group = groupOf(p.id),
-        members = groups.get(group);
-      if (members) members.push(p.id);
-      else groups.set(group, [p.id]);
-    }
-    const edges = new Map<string, Set<string>>(),
-      degrees = new Map([...groups.keys()].map((id) => [id, 0]));
-    for (const link of lineage) {
-      const a = groupOf(link.parent),
-        b = groupOf(link.child);
-      if (a === b) return null;
-      let children = edges.get(a);
-      if (!children) {
-        children = new Set();
-        edges.set(a, children);
-      }
-      if (!children.has(b)) {
-        children.add(b);
-        degrees.set(b, degrees.get(b)! + 1);
-      }
-    }
-    const rank = new Map([...groups.keys()].map((id) => [id, 0])),
-      queue = [...groups.keys()].filter((id) => degrees.get(id) === 0);
-    for (let i = 0; i < queue.length; i++)
-      for (const child of edges.get(queue[i]) || []) {
-        rank.set(child, Math.max(rank.get(child)!, (rank.get(queue[i]) || 0) + 1));
-        degrees.set(child, degrees.get(child)! - 1);
-        if (degrees.get(child) === 0) queue.push(child);
-      }
-    return queue.length === groups.size ? { groups, edges, rank } : null;
-  }
   let groupOf = root,
-    projected = generations(groupOf);
+    projected = generations(graph, lineage, groupOf);
   if (!projected) {
     // Only dissolve partnership components participating in an ancestry cycle.
     // One inter-generation marriage must not split every unrelated couple.
@@ -202,7 +382,7 @@ export function layoutFullTree(
     }
     const cyclic = cyclicUnits(edges);
     groupOf = (id) => (cyclic.has(root(id)) ? id : root(id));
-    projected = generations(groupOf);
+    projected = generations(graph, lineage, groupOf);
   }
   if (!projected) {
     const origin = reference && people.has(reference) ? memberOrder.get(reference)! : 0;
@@ -219,68 +399,7 @@ export function layoutFullTree(
     ]),
   );
   const blockPriority = (ids: string[]) => Math.max(...ids.map((id) => groupPriority.get(id)!));
-  // Give siblings the same generation even when one spouse has a deeper
-  // recorded ancestry. Keep these rank groups separate from couple/card units.
-  const rankRepresentatives = new Map([...groups.keys()].map((id) => [id, id]));
-  const rankRoot = (id: string): string => {
-    let current = id;
-    while (rankRepresentatives.get(current) !== current)
-      current = rankRepresentatives.get(current)!;
-    while (id !== current) {
-      const next = rankRepresentatives.get(id)!;
-      rankRepresentatives.set(id, current);
-      id = next;
-    }
-    return current;
-  };
-  for (const children of projected.edges.values()) {
-    const ids = [...children];
-    for (let index = 1; index < ids.length; index++)
-      rankRepresentatives.set(rankRoot(ids[index]), rankRoot(ids[0]));
-  }
-  const rankEdges = new Map<string, Set<string>>();
-  const rankDegrees = new Map([...groups.keys()].map((id) => [rankRoot(id), 0]));
-  let validSiblingRanks = true;
-  for (const [parent, children] of projected.edges)
-    for (const child of children) {
-      const a = rankRoot(parent),
-        b = rankRoot(child);
-      if (a === b) {
-        validSiblingRanks = false;
-        continue;
-      }
-      const descendants = rankEdges.get(a) || new Set<string>();
-      if (!descendants.has(b)) rankDegrees.set(b, rankDegrees.get(b)! + 1);
-      descendants.add(b);
-      rankEdges.set(a, descendants);
-    }
-  const rankQueue = [...rankDegrees.keys()].filter((id) => rankDegrees.get(id) === 0);
-  const siblingRank = new Map([...rankDegrees.keys()].map((id) => [id, 0]));
-  for (let index = 0; index < rankQueue.length; index++)
-    for (const child of rankEdges.get(rankQueue[index]) || []) {
-      siblingRank.set(
-        child,
-        Math.max(siblingRank.get(child)!, siblingRank.get(rankQueue[index])! + 1),
-      );
-      rankDegrees.set(child, rankDegrees.get(child)! - 1);
-      if (rankDegrees.get(child) === 0) rankQueue.push(child);
-    }
-  if (validSiblingRanks && rankQueue.length === rankDegrees.size) {
-    for (const id of [...rankQueue].reverse()) {
-      const children = [...(rankEdges.get(id) || [])];
-      if (children.length)
-        siblingRank.set(id, Math.min(...children.map((child) => siblingRank.get(child)!)) - 1);
-    }
-    for (const id of groups.keys()) rank.set(id, siblingRank.get(rankRoot(id))!);
-  } else {
-    // Inter-generation marriages can make sibling equality impossible. Keep
-    // valid parent-before-child ranks rather than flattening an ancestry cycle.
-    for (const id of [...groups.keys()].sort((a, b) => rank.get(b)! - rank.get(a)!)) {
-      const descendants = [...(projected.edges.get(id) || [])];
-      if (descendants.length)
-        rank.set(id, Math.min(...descendants.map((child) => rank.get(child)!)) - 1);
-    }
-  }
+  alignSiblingRanks(projected);
   const lineCounts = new Map<string, number>();
   for (const link of lineage) {
     const key = `${groupOf(link.parent)}|${groupOf(link.child)}`;
@@ -377,67 +496,7 @@ export function layoutFullTree(
     for (const members of cohorts.values()) members.sort(compareSiblings);
     return cohorts;
   };
-  // A remarried member sits between former/current partners when the partnership
-  // component is a path. Sorting every spouse by DOB alone can hide a connection
-  // behind the intervening person's card.
-  const partnerNeighbors = new Map<string, Set<string>>();
-  for (const link of placementPartners)
-    if (people.has(link.a) && people.has(link.b)) {
-      const a = partnerNeighbors.get(link.a) || new Set<string>(),
-        b = partnerNeighbors.get(link.b) || new Set<string>();
-      a.add(link.b);
-      b.add(link.a);
-      partnerNeighbors.set(link.a, a);
-      partnerNeighbors.set(link.b, b);
-    }
-  for (const [id, members] of groups)
-    if (members.length > 2) {
-      const endpoints = members
-        .filter((member) => partnerNeighbors.get(member)?.size === 1)
-        .sort(compareMembers);
-      if (
-        endpoints.length !== 2 ||
-        members.some((member) => (partnerNeighbors.get(member)?.size || 0) > 2)
-      ) {
-        // More than two partners cannot all be adjacent to one shared member.
-        // Put the busiest member in the middle to shorten the longest links;
-        // reference proximity and birthdays resolve equal-degree choices.
-        const hub = [...members].sort(
-          (a, b) =>
-            (partnerNeighbors.get(b)?.size || 0) - (partnerNeighbors.get(a)?.size || 0) ||
-            (memberPriority.get(b) || 1) - (memberPriority.get(a) || 1) ||
-            compareMembers(a, b),
-        )[0];
-        const ordered = members.filter((member) => member !== hub);
-        ordered.splice(Math.floor(members.length / 2), 0, hub);
-        groups.set(id, ordered);
-        continue;
-      }
-      const ordered: string[] = [],
-        seen = new Set<string>();
-      let next: string | undefined = endpoints[0];
-      while (next && !seen.has(next)) {
-        ordered.push(next);
-        seen.add(next);
-        next = [...(partnerNeighbors.get(next) || [])].find((member) => !seen.has(member));
-      }
-      if (ordered.length === members.length) groups.set(id, ordered);
-    }
-  // Partners read man on the left, woman on the right where possible. Flipping a
-  // whole unit keeps remarriage chains and hubs adjacent; unrecorded or same
-  // gender pairs keep the birthday order.
-  const gender = (id: string) => people.get(id)?.gender;
-  for (const [id, members] of groups) {
-    let balance = 0;
-    for (let index = 1; index < members.length; index++) {
-      const left = members[index - 1],
-        right = members[index];
-      if (!partnerNeighbors.get(left)?.has(right)) continue;
-      if (gender(left) === 'male' && gender(right) === 'female') balance++;
-      if (gender(left) === 'female' && gender(right) === 'male') balance--;
-    }
-    if (balance < 0) groups.set(id, [...members].reverse());
-  }
+  orderPartners(groups, people, placementPartners, compareMembers, memberPriority);
   const unitWidth = (id: string) => groups.get(id)!.length * (CARD_WIDTH + GAP) - GAP;
   // Reserve descendants' space in their ancestors' slots. A couple with three
   // children needs that children's width even though its own cards are narrower.
@@ -575,7 +634,7 @@ export function layoutFullTree(
     for (const y of orderedRows) {
       const cohorts = siblingCohorts(rows.get(y)!);
       const blocks = [...cohorts]
-        .map(([owner, ids]) => {
+        .map(([, ids]) => {
           ids.sort(compareSiblings);
           let width = 0;
           const offsets = ids.map((id) => {
@@ -693,86 +752,8 @@ export function layoutFullTree(
   // record order leaves, so routing ties resolve the same way for any order.
   const origin = reference ? (positions.get(reference)?.x ?? 0) : 0;
   for (const point of positions.values()) point.x = Math.round((point.x - origin) * 1000) / 1000;
-  // Reserve readable lanes instead of squeezing every relationship into a fixed gap.
-  // Lanes are planned on the final geometry, which can need more lanes than the
-  // provisional evenly spaced rows did; widen any short gap until it all fits.
-  const routingGraph = { parents: routingParents, partners: graph.partners };
-  const rowYs = [...new Set([...positions.values()].map((point) => point.y))].sort((a, b) => a - b);
-  const rowOf = new Map(rowYs.map((y, index) => [y, index]));
-  const members = [...positions.values()].map((point) => [point, rowOf.get(point.y)!] as const);
-  const needed = rowYs.map(() => 0);
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const lanes = routedLanes(
-      { ...routingGraph, parents: routingConnections(routingGraph, positions) },
-      positions,
-      CARD_WIDTH,
-      CARD_HEIGHT,
-    );
-    let grew = false;
-    lanes.rows.forEach((y, index) => {
-      const count = lanes.gapLaneCounts.get(y) || 0;
-      if (count > needed[index]) {
-        needed[index] = count;
-        grew = true;
-      }
-    });
-    if (!grew) break;
-    let top = 0;
-    const vertical = needed.map((count, index) => {
-      if (index)
-        top += CARD_HEIGHT + Math.max(ROW_GAP, 2 * CONNECTION_MARGIN + count * CONNECTION_LANE_GAP);
-      return top;
-    });
-    for (const [point, index] of members) point.y = vertical[index];
-  }
+  reserveLanes(positions, { parents: routingParents, partners: graph.partners });
   return positions;
-}
-
-export function orderByBirthDate(
-  people: Pick<GraphResult['people'][number], 'id' | 'dob'>[],
-  positions: Map<string, Point>,
-  partners: GraphResult['partners'] = [],
-) {
-  const dates = new Map(people.map((p) => [p.id, birthDateKey(p.dob)]));
-  const rows = new Map<number, string[]>();
-  for (const [id, point] of positions) {
-    const row = rows.get(point.y) || [];
-    row.push(id);
-    rows.set(point.y, row);
-  }
-  const result = new Map(positions);
-  for (const ids of rows.values()) {
-    const members = new Set(ids);
-    const groups = new Map(ids.map((id) => [id, id]));
-    const root = (id: string): string => {
-      let current = id;
-      while (groups.get(current) !== current) current = groups.get(current)!;
-      return current;
-    };
-    for (const pair of partners) {
-      if (members.has(pair.a) && members.has(pair.b)) groups.set(root(pair.b), root(pair.a));
-    }
-    const compare = (a: string, b: string) =>
-      (dates.get(a) || '').localeCompare(dates.get(b) || '') || a.localeCompare(b);
-    const units = new Map<string, string[]>();
-    for (const id of ids) {
-      const unit = root(id);
-      const unitMembers = units.get(unit) || [];
-      unitMembers.push(id);
-      units.set(unit, unitMembers);
-    }
-    const ordered = [...units.values()]
-      .map((unit) => unit.sort(compare))
-      .sort((a, b) => compare(a[0], b[0]))
-      .flat();
-    const slots = ids.map((id) => positions.get(id)!.x);
-    const left =
-      (Math.min(...slots) + Math.max(...slots) - (ids.length - 1) * (CARD_WIDTH + GAP)) / 2;
-    ordered.forEach((id, i) =>
-      result.set(id, { x: left + i * (CARD_WIDTH + GAP), y: positions.get(id)!.y }),
-    );
-  }
-  return result;
 }
 
 /** Cost of a parent line passing one row of cards, against siblings sitting on different rows. */
