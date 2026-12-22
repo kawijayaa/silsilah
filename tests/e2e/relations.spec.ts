@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const origin = 'http://127.0.0.1:3100';
 const admin = (page: Page) =>
-  page.request.post('/api/auth', {
+  page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -12,7 +12,7 @@ test('picking one person answers at once, survives a refresh, and Back undoes it
   page,
 }) => {
   await admin(page);
-  await page.goto('/?tool=relations&ref=naufal');
+  await page.goto('/?halaman=hubungan&acuan=naufal');
   const search = page.getByRole('combobox', { name: 'Cari anggota keluarga…' });
   await search.fill('Rizky');
   const option = page.locator('.relation-question [role=option]').first();
@@ -22,7 +22,7 @@ test('picking one person answers at once, survives a refresh, and Back undoes it
   await expect(answer(page).getByRole('heading', { level: 2 })).toHaveText('Paman (adik ibu)');
   await expect(answer(page)).toContainText('Sebaliknya, Naufal Aditya adalah keponakan');
   await expect(answer(page).locator('.relation-node.start')).toContainText('Naufal Aditya');
-  await expect(page).toHaveURL(/tool=relations.*with=rizky/);
+  await expect(page).toHaveURL(/halaman=hubungan.*dengan=rizky/);
   await page.reload();
   await expect(answer(page).getByRole('heading', { level: 2 })).toHaveText('Paman (adik ibu)');
   await search.fill('Alya');
@@ -39,7 +39,7 @@ test('picking one person answers at once, survives a refresh, and Back undoes it
 
 test('a profile links to the drawing, which opens profiles and the tree', async ({ page }) => {
   await admin(page);
-  await page.goto('/?target=siti&ref=naufal');
+  await page.goto('/?fokus=siti&acuan=naufal');
   await page.getByRole('combobox', { name: 'Cari nama atau nama panggilan…' }).fill('Alya');
   await page.locator('.workspace-search [role=option]').first().click();
   const profile = page.getByRole('complementary', { name: 'Profil anggota', exact: true });
@@ -55,7 +55,7 @@ test('a profile links to the drawing, which opens profiles and the tree', async 
 
 test('changing who it is worked out from keeps the other person', async ({ page }) => {
   await admin(page);
-  await page.goto('/?tool=relations&ref=naufal&with=rizky');
+  await page.goto('/?halaman=hubungan&acuan=naufal&dengan=rizky');
   await expect(answer(page)).toBeVisible();
   await page.getByRole('button', { name: 'Ganti orang acuan', exact: true }).click();
   await page.getByRole('combobox', { name: 'Cari orang acuan…' }).fill('Siti');
@@ -68,17 +68,26 @@ test('a shared answer asks for a sign-in first, then opens in full on a phone', 
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.goto('/?tool=relations&ref=naufal&with=alya');
-  await expect(page).toHaveURL(/\/masuk\?next=/);
+  await page.goto('/?halaman=hubungan&acuan=naufal&dengan=alya');
+  await expect(page).toHaveURL(/\/masuk\?lanjut=/);
   await page.getByLabel('Nama pengguna', { exact: true }).fill('admin');
   await page.getByLabel('Kata sandi', { exact: true }).fill('admin12345');
   await page.getByRole('button', { name: 'Masuk', exact: true }).click();
   await expect(answer(page).getByRole('heading', { level: 2 })).toHaveText('Sepupu pertama');
   const whatsapp = answer(page).getByRole('link', { name: 'Kirim lewat WhatsApp' });
   expect(decodeURIComponent((await whatsapp.getAttribute('href'))!)).toContain(
-    '/?tool=relations&ref=naufal&with=alya',
+    '/?halaman=hubungan&acuan=naufal&dengan=alya',
   );
   const drawing = page.locator('.relation-drawing-scroll');
   expect(await drawing.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('links shared under the old English addresses still open the same view', async ({ page }) => {
+  await admin(page);
+  await page.goto('/?tool=relations&ref=naufal&with=alya');
+  await expect(answer(page).getByRole('heading', { level: 2 })).toHaveText('Sepupu pertama');
+  await expect(page).toHaveURL(/halaman=hubungan&acuan=naufal&dengan=alya/);
+  await page.goto('/?target=siti&mode=list');
+  await expect(page.locator('.family-list')).toBeVisible();
 });

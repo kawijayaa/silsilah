@@ -54,7 +54,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
         httpOnly: true,
         secure: secureCookie(req),
         sameSite: 'strict',
-        path: '/api/passkeys',
+        path: '/api/kunci-sandi',
         maxAge: CHALLENGE_MS / 1000,
       });
       return res;
@@ -63,7 +63,11 @@ export const POST = withRequestData(async (req: NextRequest) => {
     const takeChallenge = (purpose: string) =>
       unseal<Challenge>(purpose, req.cookies.get(CHALLENGE_COOKIE)?.value);
     const clear = (res: ReturnType<typeof json>) => {
-      res.cookies.set(CHALLENGE_COOKIE, '', { httpOnly: true, path: '/api/passkeys', maxAge: 0 });
+      res.cookies.set(CHALLENGE_COOKIE, '', {
+        httpOnly: true,
+        path: '/api/kunci-sandi',
+        maxAge: 0,
+      });
       return res;
     };
 
@@ -236,7 +240,11 @@ export const POST = withRequestData(async (req: NextRequest) => {
     const res = errorResponse(e);
     // A failed attempt also consumes the challenge; the client simply asks for a new one.
     if (verifying)
-      res.cookies.set(CHALLENGE_COOKIE, '', { httpOnly: true, path: '/api/passkeys', maxAge: 0 });
+      res.cookies.set(CHALLENGE_COOKIE, '', {
+        httpOnly: true,
+        path: '/api/kunci-sandi',
+        maxAge: 0,
+      });
     return res;
   }
 });

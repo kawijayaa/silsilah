@@ -78,7 +78,7 @@ export default function ProfilePanel({
     setProfile(null);
     setLoadError('');
     api<Profile>(
-      `/api/family?kind=profile&id=${encodeURIComponent(id)}&ref=${encodeURIComponent(reference?.id || '')}`,
+      `/api/keluarga?jenis=profil&id=${encodeURIComponent(id)}&acuan=${encodeURIComponent(reference?.id || '')}`,
       { signal: controller.signal },
     )
       .then((result) => {
@@ -265,7 +265,7 @@ export default function ProfilePanel({
                   </>
                 ) : (
                   <Button asChild variant="outline" className="w-full">
-                    <a href={`/usulan?of=${encodeURIComponent(person.id)}`}>
+                    <a href={`/usulan?kerabat=${encodeURIComponent(person.id)}`}>
                       <UserPlus size={16} />
                       {t('Ajukan anggota baru')}
                     </a>

@@ -8,12 +8,12 @@ test('large partnership groups route around cards and keep reference siblings in
   await context.addCookies([
     { name: 'silsilah_locale', value: 'id', url: 'http://127.0.0.1:3100' },
   ]);
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { username: 'admin', password: 'admin12345' },
   });
   await page.route(
-    (url) => url.pathname === '/api/family' && !url.searchParams.has('kind'),
+    (url) => url.pathname === '/api/keluarga' && !url.searchParams.has('jenis'),
     async (route) => {
       const response = await route.fetch();
       const graph: GraphResult = await response.json();
@@ -67,7 +67,7 @@ test('large partnership groups route around cards and keep reference siblings in
     },
   );
   await page.setViewportSize({ width: 1800, height: 1000 });
-  await page.goto('/?target=siti&mode=all');
+  await page.goto('/?fokus=siti&tampilan=semua');
   await expect(page.locator('.member-card.reference')).toContainText('Siti');
   await expect(page.locator('.graph-loading')).toHaveCount(0);
   await page.getByRole('button', { name: 'Sesuaikan tampilan', exact: true }).click();
@@ -178,7 +178,7 @@ test('fictional extended family exercises ancestry routing, profiles, photos and
   await context.addCookies([
     { name: 'silsilah_locale', value: 'id', url: 'http://127.0.0.1:3100' },
   ]);
-  const login = await page.request.post('/api/auth', {
+  const login = await page.request.post('/api/sesi', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -186,15 +186,17 @@ test('fictional extended family exercises ancestry routing, profiles, photos and
   expect((await context.cookies()).some((cookie) => cookie.name === 'silsilah_demo_session')).toBe(
     true,
   );
-  const metadata = await (await page.request.get('/api/family?kind=meta')).json();
+  const metadata = await (await page.request.get('/api/keluarga?jenis=info')).json();
   expect(metadata.storage).toBe('Penyimpanan lokal');
   expect(metadata.count).toBeGreaterThan(300);
   expect(metadata.branches).toHaveLength(9);
-  const graph = await (await page.request.get('/api/family?focus=adi&ref=siti&mode=all')).json();
+  const graph = await (
+    await page.request.get('/api/keluarga?fokus=adi&acuan=siti&tampilan=semua')
+  ).json();
   expect(graph.shown).toBe(metadata.count);
   expect(graph.parents.filter((edge: { child: string }) => edge.child === 'adi')).toHaveLength(2);
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto('/?target=adi&mode=all');
+  await page.goto('/?fokus=adi&tampilan=semua');
   await expect(
     page.getByRole('button', { name: 'Buka profil Aditya Pratama', exact: true }),
   ).toBeVisible();
@@ -271,7 +273,9 @@ test('fictional extended family exercises ancestry routing, profiles, photos and
   await expect
     .poll(async () => {
       const filtered = await (
-        await page.request.get('/api/family?focus=adi&ref=siti&mode=all&branch=demo-branch-0')
+        await page.request.get(
+          '/api/keluarga?fokus=adi&acuan=siti&tampilan=semua&cabang=demo-branch-0',
+        )
       ).json();
       return filtered.shown;
     })
@@ -286,16 +290,16 @@ test('family users discover cousins and similar ages; connections can be filtere
   await context.addCookies([
     { name: 'silsilah_locale', value: 'id', url: 'http://127.0.0.1:3100' },
   ]);
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { username: 'keluarga', password: 'keluarga123' },
   });
-  await page.request.patch('/api/auth', {
+  await page.request.patch('/api/sesi', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { personId: 'naufal' },
   });
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto('/?target=naufal&mode=all');
+  await page.goto('/?fokus=naufal&tampilan=semua');
   await expect(page.locator('.family-tracer')).toHaveCount(0);
   const card = page.getByRole('button', { name: 'Buka profil Naufal Aditya', exact: true });
   await expect(card.locator('.member-age')).toContainText('tahun');
@@ -331,29 +335,35 @@ test('relationship queries stay private and similar age explains itself in Engli
   page,
   context,
 }) => {
-  const unauthenticated = await page.request.get('/api/family?kind=relation&a=siti&b=budi');
+  const unauthenticated = await page.request.get(
+    '/api/keluarga?jenis=hubungan&acuan=siti&dengan=budi',
+  );
   expect(unauthenticated.status()).toBe(401);
   await context.addCookies([
     { name: 'silsilah_locale', value: 'en', url: 'http://127.0.0.1:3100' },
     { name: 'silsilah_theme', value: 'dark', url: 'http://127.0.0.1:3100' },
   ]);
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { username: 'admin', password: 'admin12345' },
   });
-  expect((await page.request.get('/api/family?kind=relation&a=siti&b=nobody')).status()).toBe(404);
-  const people = await (await page.request.get('/api/family?kind=people&id=budi&id=nobody')).json();
+  expect(
+    (await page.request.get('/api/keluarga?jenis=hubungan&acuan=siti&dengan=nobody')).status(),
+  ).toBe(404);
+  const people = await (
+    await page.request.get('/api/keluarga?jenis=anggota&id=budi&id=nobody')
+  ).json();
   expect(people.people.map((person: { id: string }) => person.id)).toEqual(['budi']);
-  await page.goto('/?target=siti');
+  await page.goto('/?fokus=siti');
   await expect(
     page
       .getByRole('button', { name: 'Open profile of Siti Nurhaliza', exact: true })
       .locator('.member-age'),
   ).toContainText('years');
-  await page.goto('/?ref=hasan&mode=list');
+  await page.goto('/?acuan=hasan&tampilan=daftar');
   await page.getByRole('button', { name: 'Similar age', exact: true }).click();
   await expect(page.locator('.family-list-empty')).toContainText('Choose one who is living');
-  await page.goto('/?target=siti');
+  await page.goto('/?fokus=siti');
   await page
     .getByRole('combobox', { name: 'Search name or nickname…', exact: true })
     .fill('Hasan Wiratama');
@@ -375,7 +385,7 @@ test('cached member photos are revealed instead of staying transparent', async (
   await context.addCookies([
     { name: 'silsilah_locale', value: 'id', url: 'http://127.0.0.1:3100' },
   ]);
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -384,7 +394,7 @@ test('cached member photos are revealed instead of staying transparent', async (
   for (let attempt = 0; attempt < 3; attempt++) {
     await page.goto('/');
     await page.waitForSelector('.member-card');
-    await page.goto('/?tool=relations&ref=naufal&with=siti');
+    await page.goto('/?halaman=hubungan&acuan=naufal&dengan=siti');
     await expect(page.locator('.relationship-tool .avatar img').first()).toBeAttached();
     await expect(page.locator('.relationship-tool .avatar img:not(.loaded)')).toHaveCount(0);
   }

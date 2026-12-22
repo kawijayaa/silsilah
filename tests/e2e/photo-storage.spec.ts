@@ -7,7 +7,7 @@ test('stored photo editor uses the same working image URL as member details', as
   await context.addCookies([
     { name: 'silsilah_locale', value: 'id', url: 'http://127.0.0.1:3100' },
   ]);
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -18,7 +18,7 @@ test('stored photo editor uses the same working image URL as member details', as
   })
     .webp()
     .toBuffer();
-  await page.route('**/api/family?kind=profile*', async (route) => {
+  await page.route('**/api/keluarga?jenis=profil*', async (route) => {
     const response = await route.fetch(),
       data = await response.json();
     await route.fulfill({
@@ -26,8 +26,8 @@ test('stored photo editor uses the same working image URL as member details', as
       json: { ...data, person: { ...data.person, photo: reference } },
     });
   });
-  await page.route('**/api/photos?*', async (route) => {
-    expect(new URL(route.request().url()).searchParams.get('size')).toBe('profile');
+  await page.route('**/api/foto?*', async (route) => {
+    expect(new URL(route.request().url()).searchParams.get('ukuran')).toBe('besar');
     await route.fulfill({ contentType: 'image/webp', body: image });
   });
   await page.goto('/');

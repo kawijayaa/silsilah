@@ -10,7 +10,7 @@ test('graph cards fit long names, minimap renders, partners are straight, and dr
 }) => {
   expect(
     (
-      await page.request.post('/api/auth', {
+      await page.request.post('/api/sesi', {
         headers: { Origin: origin },
         data: { username: 'admin', password: 'admin12345' },
       })
@@ -62,9 +62,9 @@ test('graph cards fit long names, minimap renders, partners are straight, and dr
     .getByRole('button', { name: 'Buang', exact: true })
     .click();
   await expect(page.locator('.confirmation-modal')).toHaveCount(0);
-  const profile = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
+  const profile = await (await page.request.get('/api/keluarga?jenis=profil&id=siti')).json();
   const name = 'Abdurrahman '.repeat(10).trim();
-  const result = await page.request.post('/api/people', {
+  const result = await page.request.post('/api/anggota', {
     headers: { Origin: origin },
     data: {
       action: 'save',
@@ -104,7 +104,7 @@ test('settings leave the header uncluttered and the relationship panel in place'
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -122,7 +122,7 @@ test('settings leave the header uncluttered and the relationship panel in place'
 });
 
 test('main sidebar starts open and can be hidden without resetting the graph', async ({ page }) => {
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -144,7 +144,7 @@ test('main sidebar starts open and can be hidden without resetting the graph', a
 test('graph loading is prominent and fit entire tree includes virtualized members', async ({
   page,
 }) => {
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -153,13 +153,13 @@ test('graph loading is prominent and fit entire tree includes virtualized member
     release = resolve;
   });
   await page.route(
-    (url) => url.pathname === '/api/family' && !url.searchParams.has('kind'),
+    (url) => url.pathname === '/api/keluarga' && !url.searchParams.has('jenis'),
     async (route) => {
       await gate;
       await route.continue();
     },
   );
-  await page.goto('/?mode=all');
+  await page.goto('/?tampilan=semua');
   await expect(page.locator('.app-shell:visible .graph-loading-card')).toBeVisible();
   await expect(page.locator('.app-shell:visible .graph-loading-card')).toContainText(
     'Memuat silsilah…',
@@ -171,7 +171,7 @@ test('graph loading is prominent and fit entire tree includes virtualized member
   release();
   await expect(page.locator('.graph-loading')).toHaveCount(0);
   await expect(page.locator('.react-flow__node').first()).toBeVisible();
-  const data = await (await page.request.get('/api/family')).json();
+  const data = await (await page.request.get('/api/keluarga')).json();
   const visibleBefore = await page.locator('.react-flow__node').count();
   expect(visibleBefore).toBeLessThan(data.shown);
   await page.getByRole('button', { name: 'Sesuaikan tampilan', exact: true }).click();
@@ -187,11 +187,11 @@ test('invalid education is rejected by the API and profiles retain all requested
   page,
 }) => {
   const headers = { Origin: origin };
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers,
     data: { username: 'admin', password: 'admin12345' },
   });
-  const original = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
+  const original = await (await page.request.get('/api/keluarga?jenis=profil&id=siti')).json();
   const education = [
     {
       institution: 'Sekolah Uji',
@@ -219,7 +219,7 @@ test('invalid education is rejected by the API and profiles retain all requested
     },
   ];
   for (const invalid of [{ startYear: '19' }, { startYear: '1994', endYear: '1990' }]) {
-    const denied = await page.request.post('/api/people', {
+    const denied = await page.request.post('/api/anggota', {
       headers,
       data: {
         action: 'save',
@@ -230,7 +230,7 @@ test('invalid education is rejected by the API and profiles retain all requested
   }
   const name = `Profil Lengkap ${Date.now()}`;
   const alias = `Alias ${Date.now()}`;
-  const result = await page.request.post('/api/people', {
+  const result = await page.request.post('/api/anggota', {
     headers,
     data: {
       action: 'save',
@@ -249,7 +249,9 @@ test('invalid education is rejected by the API and profiles retain all requested
   });
   expect(result.ok()).toBe(true);
   const member = await result.json();
-  const stored = await (await page.request.get(`/api/family?kind=profile&id=${member.id}`)).json();
+  const stored = await (
+    await page.request.get(`/api/keluarga?jenis=profil&id=${member.id}`)
+  ).json();
   expect(stored.person.education.map((record: { level: string }) => record.level)).toEqual([
     'S2',
     'S1',
@@ -281,7 +283,7 @@ test('invalid education is rejected by the API and profiles retain all requested
 test('outside clicks protect unfinished relationships while X closes directly', async ({
   page,
 }) => {
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -314,7 +316,7 @@ test('mobile tree menu starts collapsed with a summary, reopens without losing f
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -364,7 +366,7 @@ test('mobile navigation scrim covers the screen and closes the drawer on any out
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -386,7 +388,7 @@ test('member cards keep extreme names, nicknames and labels inside the card on s
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -398,7 +400,7 @@ test('member cards keep extreme names, nicknames and labels inside the card on s
   ];
   let variant = 0;
   await page.route(
-    (url) => url.pathname === '/api/family' && !url.searchParams.has('kind'),
+    (url) => url.pathname === '/api/keluarga' && !url.searchParams.has('jenis'),
     async (route) => {
       const response = await route.fetch();
       const graph = await response.json();
@@ -449,11 +451,11 @@ test('the tree opens on close family, grows from a card without losing it, and f
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
-  await page.goto('/?ref=adi&target=adi');
+  await page.goto('/?acuan=adi&fokus=adi');
   const view = (name: string) => page.getByRole('button', { name, exact: true });
   await expect(view('Keluarga saya')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.member-card.reference')).toBeVisible();
@@ -479,17 +481,17 @@ test('the tree opens on close family, grows from a card without losing it, and f
   const status = page.locator('.tree-info [role="status"]');
   const before = await status.textContent();
   await more.click();
-  await expect(page).toHaveURL(/open=up%3Asiti/);
+  await expect(page).toHaveURL(/buka=atas%3Asiti/);
   await expect(status).not.toHaveText(before!);
   await expect.poll(() => inside('siti')).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Ringkas lagi', exact: true }).click();
   await expect(status).toHaveText(before!);
-  await expect(page).not.toHaveURL(/open=/);
+  await expect(page).not.toHaveURL(/buka=/);
   await view('Seluruh keluarga').click();
-  await expect(page).toHaveURL(/mode=all/);
+  await expect(page).toHaveURL(/tampilan=semua/);
   await view('Daftar').click();
-  await expect(page).toHaveURL(/mode=list/);
+  await expect(page).toHaveURL(/tampilan=daftar/);
   await expect(page.locator('.react-flow')).toHaveCount(0);
 
   // The list shows everyone at once: closest family first, nothing to unfold.

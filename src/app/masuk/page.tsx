@@ -6,9 +6,11 @@ export const dynamic = 'force-dynamic';
 export default async function SignIn({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string | string[] }>;
+  searchParams: Promise<{ lanjut?: string | string[]; next?: string | string[] }>;
 }) {
-  const next = safeNextPath((await searchParams).next);
+  // `next` is what this was called before addresses were in Indonesian.
+  const { lanjut, next: old } = await searchParams;
+  const next = safeNextPath(lanjut ?? old);
   let configured = true;
   try {
     config();

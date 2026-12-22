@@ -43,7 +43,7 @@ export default function MyAccess() {
   }, []);
   useEffect(() => {
     let stale = false;
-    api<Overview>('/api/my-access')
+    api<Overview>('/api/akses-saya')
       .then((result) => {
         if (!stale) setOverview(result);
       })
@@ -68,7 +68,7 @@ export default function MyAccess() {
     }
   }
   const act = <T,>(action: string, id?: string) =>
-    api<T>('/api/my-access', { method: 'POST', body: JSON.stringify({ action, id }) });
+    api<T>('/api/akses-saya', { method: 'POST', body: JSON.stringify({ action, id }) });
   if (!overview)
     return error ? (
       <div className="error" role="alert">

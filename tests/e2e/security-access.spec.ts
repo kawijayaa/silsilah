@@ -9,20 +9,12 @@ test('anonymous and tampered sessions cannot read protected endpoints or pages',
   request,
 }) => {
   const endpoints = [
-    ...[
-      'graph',
-      'search',
-      'profile',
-      'photo',
-      'relation',
-      'relatives',
-      'meta',
-      'archived',
-      'export',
-    ].map((kind) => `/api/family?kind=${kind}&id=siti`),
-    '/api/photos?photo=storage:profiles/' + 'a'.repeat(64) + '.webp',
-    '/api/accounts',
-    '/api/profile-requests',
+    ...['silsilah', 'cari', 'profil', 'foto', 'hubungan', 'info', 'arsip', 'ekspor'].map(
+      (kind) => `/api/keluarga?jenis=${kind}&id=siti`,
+    ),
+    '/api/foto?foto=storage:profiles/' + 'a'.repeat(64) + '.webp',
+    '/api/akun',
+    '/api/permintaan',
   ];
   for (const Cookie of ['', 'silsilah_session=eyJyb2xlIjoiYWRtaW4ifQ.invalid']) {
     for (const endpoint of endpoints) {
@@ -37,7 +29,7 @@ test('anonymous and tampered sessions cannot read protected endpoints or pages',
       // A redirect after streaming begins is carried in the HTML/RSC payload.
       if (response.status() === 307) {
         expect(response.headers().location).toMatch(
-          endpoint === '/' ? /^\/masuk$/ : /^\/masuk\?next=%2F/,
+          endpoint === '/' ? /^\/masuk$/ : /^\/masuk\?lanjut=%2F/,
         );
       } else {
         expect(response.status(), endpoint).toBe(200);
@@ -54,30 +46,20 @@ test('anonymous and tampered sessions cannot read protected endpoints or pages',
 test('family sessions cannot access administrator reads or mutations', async ({ request }) => {
   expect(
     (
-      await request.post('/api/auth', {
+      await request.post('/api/sesi', {
         headers,
         data: { username: 'keluarga', password: 'keluarga123' },
       })
     ).status(),
   ).toBe(200);
-  for (const endpoint of [
-    '/api/accounts',
-    '/api/family?kind=export',
-    '/api/family?kind=archived',
-  ]) {
+  for (const endpoint of ['/api/akun', '/api/keluarga?jenis=ekspor', '/api/keluarga?jenis=arsip']) {
     expect((await request.get(endpoint)).status(), endpoint).toBe(403);
   }
-  for (const endpoint of [
-    '/api/accounts',
-    '/api/people',
-    '/api/branches',
-    '/api/access',
-    '/api/import',
-  ]) {
+  for (const endpoint of ['/api/akun', '/api/anggota', '/api/cabang', '/api/akses', '/api/impor']) {
     expect((await request.post(endpoint, { headers, data: {} })).status(), endpoint).toBe(403);
   }
-  expect((await request.delete('/api/auth', { headers })).status()).toBe(200);
-  expect((await request.get('/api/family')).status()).toBe(401);
+  expect((await request.delete('/api/sesi', { headers })).status()).toBe(200);
+  expect((await request.get('/api/keluarga')).status()).toBe(401);
 });
 
 test('rotating forwarding headers cannot bypass login limits', async ({ request }) => {
@@ -89,9 +71,9 @@ test('rotating forwarding headers cannot bypass login limits', async ({ request 
   await rm(file, { force: true });
   try {
     for (let attempt = 0; attempt < 10; attempt++) {
-      expect((await request.post('/api/auth', { headers: blocked, data })).status()).toBe(401);
+      expect((await request.post('/api/sesi', { headers: blocked, data })).status()).toBe(401);
     }
-    const rejected = await request.post('/api/auth', {
+    const rejected = await request.post('/api/sesi', {
       headers: {
         ...headers,
         'X-Forwarded-For': '192.0.2.211',
@@ -104,7 +86,7 @@ test('rotating forwarding headers cannot bypass login limits', async ({ request 
     expect(rejected.headers()['cache-control']).toContain('no-store');
     expect(
       (
-        await request.post('/api/auth', {
+        await request.post('/api/sesi', {
           headers,
           data: { username: 'another-account', password: 'wrong' },
         })

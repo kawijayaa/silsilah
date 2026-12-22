@@ -21,7 +21,7 @@ test('profile photo is above fields, death date is persisted, education years ar
   await context.addCookies([
     { name: 'silsilah_locale', value: 'id', url: 'http://127.0.0.1:3100' },
   ]);
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -80,7 +80,7 @@ test('login preferences and credit sit below the form, and identity has no prefe
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: '/tmp/silsilah-login-refined-mobile.png', animations: 'disabled' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { username: 'keluarga', password: 'keluarga123' },
   });
@@ -98,11 +98,11 @@ test('collapsed navigation retains branding, roles translate, and tree controls 
   await context.addCookies([
     { name: 'silsilah_locale', value: 'id', url: 'http://127.0.0.1:3100' },
   ]);
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { username: 'keluarga', password: 'keluarga123' },
   });
-  await page.request.patch('/api/auth', {
+  await page.request.patch('/api/sesi', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { personId: 'siti' },
   });
@@ -150,7 +150,7 @@ test('shadcn controls support calendar keyboard dismissal and reduced motion', a
   await context.addCookies([
     { name: 'silsilah_locale', value: 'id', url: 'http://127.0.0.1:3100' },
   ]);
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { username: 'admin', password: 'admin12345' },
   });

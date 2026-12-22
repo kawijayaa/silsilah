@@ -4,15 +4,15 @@ The graph uses a deterministic, reference-aware layout. Family structure takes p
 
 ## Views
 
-| View                 | URL                | Shows                                                                                                                                                          |
-| -------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Keluarga saya**    | none (the default) | The focused person, their parents, partners, siblings and children, plus the other parent of each shown child. A partner's own ancestry stays hidden.          |
-| **Satu cabang**      | `mode=branch`      | A branch's founders and their descendants with partners, or the focused person's most distant ancestor when no branch is chosen. Partners' ancestry is hidden. |
-| **Daftar**           | `mode=list`        | Everyone, one row each in a flat list: grouped by closeness to the reference person, by first letter, or by similar age.                                       |
-| **Seluruh keluarga** | `mode=all`         | Everyone, as a graph.                                                                                                                                          |
-| **Tampilan lain**    | `mode=nearby` etc. | Close family, ancestors or descendants by number of generations.                                                                                               |
+| View                 | URL                   | Shows                                                                                                                                                          |
+| -------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Keluarga saya**    | none (the default)    | The focused person, their parents, partners, siblings and children, plus the other parent of each shown child. A partner's own ancestry stays hidden.          |
+| **Satu cabang**      | `tampilan=cabang`     | A branch's founders and their descendants with partners, or the focused person's most distant ancestor when no branch is chosen. Partners' ancestry is hidden. |
+| **Daftar**           | `tampilan=daftar`     | Everyone, one row each in a flat list: grouped by closeness to the reference person, by first letter, or by similar age.                                       |
+| **Seluruh keluarga** | `tampilan=semua`      | Everyone, as a graph.                                                                                                                                          |
+| **Tampilan lain**    | `tampilan=dekat` etc. | Close family, ancestors or descendants by number of generations.                                                                                               |
 
-In the first two views a card with relatives left out carries a button such as “Orang tua Siti” or “3 anak”. The server sends only the counts. Each opened card adds an `open=up:<id>` or `open=down:<id>` parameter (at most 60), so Back and shared links work. The pressed card stays in place, except for the shortest pan that brings the new relatives into view. `/api/family` without a mode still returns everyone.
+In the first two views a card with relatives left out carries a button such as “Orang tua Siti” or “3 anak”. The server sends only the counts. Each opened card adds an `buka=atas:<id>` or `buka=bawah:<id>` parameter (at most 60), so Back and shared links work. The pressed card stays in place, except for the shortest pan that brings the new relatives into view. `/api/keluarga` without a mode still returns everyone.
 
 ## Reference-person priority
 

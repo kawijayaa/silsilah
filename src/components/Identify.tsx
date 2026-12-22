@@ -23,7 +23,7 @@ export default function Identify({
     setBusy(true);
     setError('');
     try {
-      await api('/api/auth', { method: 'PATCH', body: JSON.stringify({ personId: person.id }) });
+      await api('/api/sesi', { method: 'PATCH', body: JSON.stringify({ personId: person.id }) });
       window.location.href = safeNextPath(next) || '/';
     } catch (e) {
       setError((e as Error).message);
@@ -73,7 +73,7 @@ export default function Identify({
           size="text"
           onClick={async () => {
             try {
-              await api('/api/auth', { method: 'DELETE' });
+              await api('/api/sesi', { method: 'DELETE' });
               window.location.href = '/masuk';
             } catch (e) {
               setError((e as Error).message);

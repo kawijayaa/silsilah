@@ -34,13 +34,13 @@ export const GET = withRequestData(async (req: NextRequest) => {
             !!r.suggestion ||
             canRequestProfileChange(session, r.personId))),
     );
-    if (req.nextUrl.searchParams.get('summary') === '1')
+    if (req.nextUrl.searchParams.get('jumlah') === '1')
       return json({ pending: requests.filter((r) => r.status === 'pending').length });
     const id = req.nextUrl.searchParams.get('id');
     if (id && !requests.some((r) => r.id === id))
       throw new HttpError(404, 'Permintaan tidak ditemukan.');
-    const compact = req.nextUrl.searchParams.get('compact') === '1';
-    const person = req.nextUrl.searchParams.get('person');
+    const compact = req.nextUrl.searchParams.get('ringkas') === '1';
+    const person = req.nextUrl.searchParams.get('anggota');
     return json({
       ...(session.role === 'admin' ? { autoApprove: !!f.autoApproveRequests } : {}),
       requests: requests

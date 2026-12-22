@@ -1,7 +1,12 @@
 import { expect, test } from 'vitest';
 import { safeNextPath, signInPath } from '../src/lib/next-path';
 test('returns only to pages of this site after signing in', () => {
-  for (const path of ['/', '/kelola/akun', '/?target=siti&mode=ancestors', '/usulan?of=a%2Cb'])
+  for (const path of [
+    '/',
+    '/kelola/akun',
+    '/?fokus=siti&tampilan=leluhur',
+    '/usulan?kerabat=a%2Cb',
+  ])
     expect(safeNextPath(path)).toBe(path);
   for (const value of [
     undefined,
@@ -13,14 +18,14 @@ test('returns only to pages of this site after signing in', () => {
     '/\\evil.invalid',
     '/\t/evil.invalid',
     '/x/..//evil.invalid',
-    '/api/auth',
+    '/api/sesi',
     '/%61pi/auth',
-    '/x/../api/auth',
-    '/masuk?next=/',
+    '/x/../api/sesi',
+    '/masuk?lanjut=/',
     '/%',
   ])
     expect(safeNextPath(value)).toBe('');
   expect(signInPath('/')).toBe('/masuk');
   expect(signInPath('//evil.invalid')).toBe('/masuk');
-  expect(signInPath('/permintaan/a?b=1')).toBe('/masuk?next=%2Fpermintaan%2Fa%3Fb%3D1');
+  expect(signInPath('/permintaan/a?b=1')).toBe('/masuk?lanjut=%2Fpermintaan%2Fa%3Fb%3D1');
 });

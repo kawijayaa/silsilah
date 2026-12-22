@@ -74,7 +74,7 @@ export default function ImportPanel({
     setBusy(true);
     setError('');
     try {
-      const result = await api<Preview>('/api/import', {
+      const result = await api<Preview>('/api/impor', {
         method: 'POST',
         body: JSON.stringify({ action, mode, data, revision: preview?.revision }),
       });

@@ -41,8 +41,8 @@ async function candidates(branch: string) {
 export const GET = withRequestData(async (req: NextRequest) => {
   try {
     const session = await authorized(true);
-    if (req.nextUrl.searchParams.get('kind') === 'candidates')
-      return json({ people: await candidates(req.nextUrl.searchParams.get('branch') || '') });
+    if (req.nextUrl.searchParams.get('jenis') === 'calon')
+      return json({ people: await candidates(req.nextUrl.searchParams.get('cabang') || '') });
     const c = config();
     const names = new Map((await readFamily()).people.map((person) => [person.id, person.name]));
     return json({

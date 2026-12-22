@@ -1,4 +1,5 @@
 import { canChooseIdentity } from '@/lib/member-access';
+import { modeFromWord, openedFromWord } from '@/lib/addresses';
 import { relationAnswer } from '@/lib/relation-answer';
 import { canSeeContacts, withoutContacts } from '@/lib/privacy';
 import { familyMeta } from '@/lib/family-meta';
@@ -8,7 +9,7 @@ import { NextRequest } from 'next/server';
 import { authorized, errorResponse, HttpError, json } from '@/lib/http';
 import { readFamily } from '@/lib/store';
 import { findMatches } from '@/lib/name-match';
-import { summary, type ParentLink, type Partnership, type Summary } from '@/lib/types';
+import { summary, type Gender, type ParentLink, type Partnership, type Summary } from '@/lib/types';
 import { translate } from '@/lib/i18n';
 import { graphDepth, Kinship, searchPeople } from '@/lib/kinship';
 import { expandableMode, MAX_EXPANSIONS, treeSelection } from '@/lib/tree-view';
@@ -21,16 +22,16 @@ export const GET = withRequestData(async (req: NextRequest) => {
     const session = await authorized(),
       f = await readFamily();
     const q = req.nextUrl.searchParams,
-      kind = q.get('kind') || 'graph',
+      kind = q.get('jenis'),
       active = f.people.filter((p) => !p.archived);
     const byId = new Map(active.map((p) => [p.id, p]));
-    if (kind === 'search') {
-      const query = (q.get('q') || '').slice(0, 120),
-        offset = Math.max(0, Math.min(100000, Number(q.get('offset')) || 0)),
+    if (kind === 'cari') {
+      const query = (q.get('kata') || '').slice(0, 120),
+        offset = Math.max(0, Math.min(100000, Number(q.get('mulai')) || 0)),
         results = searchPeople(
           active
             .filter(
-              (person) => q.get('scope') !== 'identity' || canChooseIdentity(session, person.id),
+              (person) => q.get('untuk') !== 'identitas' || canChooseIdentity(session, person.id),
             )
             .map(summary),
           query,
@@ -38,7 +39,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
       // Many relatives share a name, and their parents are what tells them apart. Someone
       // still choosing who they are only needs their own name.
       const page: (Summary & { parents?: string[] })[] = results.slice(offset, offset + 20);
-      if (q.get('scope') !== 'identity')
+      if (q.get('untuk') !== 'identitas')
         for (const person of page)
           person.parents = f.parents
             .filter((link) => link.child === person.id && link.type !== 'guardian')
@@ -50,23 +51,23 @@ export const GET = withRequestData(async (req: NextRequest) => {
         revision: f.revision,
       });
     }
-    if (kind === 'matches') {
+    if (kind === 'mirip') {
       // Checked while a new member's name is being typed, before a second record exists.
-      const gender = q.get('gender');
+      const gender = { 'laki-laki': 'male', perempuan: 'female' }[q.get('kelamin') || ''];
       return json({
         matches: findMatches(
           f,
           {
-            name: (q.get('q') || '').slice(0, 120),
-            dob: (q.get('dob') || '').slice(0, 10),
-            dobApprox: q.get('approx') === '1',
-            gender: gender === 'male' || gender === 'female' ? gender : 'unknown',
+            name: (q.get('kata') || '').slice(0, 120),
+            dob: (q.get('lahir') || '').slice(0, 10),
+            dobApprox: q.get('perkiraan') === '1',
+            gender: (gender as Gender | undefined) || 'unknown',
           },
-          q.getAll('not').slice(0, 5),
+          q.getAll('kecuali').slice(0, 5),
         ).map(({ person, ...ties }) => ({ person: summary(person), ...ties })),
       });
     }
-    if (kind === 'people') {
+    if (kind === 'anggota') {
       // Names for people this device remembers, in the order it asked for them.
       return json({
         people: [...new Set(q.getAll('id').slice(0, 12))].flatMap((id) => {
@@ -75,10 +76,10 @@ export const GET = withRequestData(async (req: NextRequest) => {
         }),
       });
     }
-    if (kind === 'profile') {
+    if (kind === 'profil') {
       const p = active.find((p) => p.id === q.get('id'));
       if (!p) throw new HttpError(404, 'Anggota tidak ditemukan.');
-      const ref = q.get('ref') || session.personId || '',
+      const ref = q.get('acuan') || session.personId || '',
         kinship = new Kinship(f);
       const relative = <T extends ParentLink | Partnership>(link: T, id: string) => {
         const other = byId.get(id);
@@ -99,11 +100,11 @@ export const GET = withRequestData(async (req: NextRequest) => {
         partners,
       });
     }
-    if (kind === 'photo') {
+    if (kind === 'foto') {
       const p = active.find((p) => p.id === q.get('id'));
       if (!p?.photo) throw new HttpError(404, 'Foto belum tersedia.');
       if (isStoredPhoto(p.photo)) {
-        return await storedPhotoResponse(p.photo, q.get('size') === 'thumbnail', req.headers);
+        return await storedPhotoResponse(p.photo, q.get('ukuran') === 'kecil', req.headers);
       }
       const match = p.photo.match(/^data:image\/(webp|png|jpeg);base64,(.+)$/);
       if (!match) throw new HttpError(404, 'Foto tidak tersedia.');
@@ -121,9 +122,9 @@ export const GET = withRequestData(async (req: NextRequest) => {
         headers,
       });
     }
-    if (kind === 'relation') {
-      const a = q.get('a') || '',
-        b = q.get('b') || '';
+    if (kind === 'hubungan') {
+      const a = q.get('acuan') || '',
+        b = q.get('dengan') || '';
       if (!active.some((p) => p.id === a) || !active.some((p) => p.id === b))
         throw new HttpError(404, 'Pilih dua anggota keluarga.');
       const result = relationAnswer(new Kinship(f), a, b);
@@ -134,17 +135,17 @@ export const GET = withRequestData(async (req: NextRequest) => {
         b: summary(active.find((p) => p.id === b)!),
       });
     }
-    if (kind === 'meta') return json(familyMeta(f, session, q.get('ref'), q.get('focus')));
-    if (kind === 'archived') {
+    if (kind === 'info') return json(familyMeta(f, session, q.get('acuan'), q.get('fokus')));
+    if (kind === 'arsip') {
       if (session.role !== 'admin') throw new HttpError(403, 'Hanya pengelola.');
       return json({ people: f.people.filter((p) => p.archived).map(summary) });
     }
-    if (kind === 'audit') {
+    if (kind === 'riwayat') {
       if (session.role !== 'admin') throw new HttpError(403, 'Hanya pengelola.');
-      const person = q.get('person'),
-        text = (q.get('q') || '').trim().toLocaleLowerCase('id-ID').slice(0, 120),
-        offset = Math.max(0, Math.min(100000, Number(q.get('offset')) || 0)),
-        limit = Math.max(1, Math.min(100, Number(q.get('limit')) || 50));
+      const person = q.get('anggota'),
+        text = (q.get('kata') || '').trim().toLocaleLowerCase('id-ID').slice(0, 120),
+        offset = Math.max(0, Math.min(100000, Number(q.get('mulai')) || 0)),
+        limit = Math.max(1, Math.min(100, Number(q.get('batas')) || 50));
       const entries = [...f.audit]
         .reverse()
         .filter(
@@ -161,7 +162,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
         offset,
       });
     }
-    if (kind === 'export') {
+    if (kind === 'ekspor') {
       if (session.role !== 'admin') throw new HttpError(403, 'Hanya pengelola.');
       return new Response(
         JSON.stringify(
@@ -186,13 +187,15 @@ export const GET = withRequestData(async (req: NextRequest) => {
       );
     }
     const start = familyMeta(f, session).startingPerson?.id || '';
-    const focus = q.get('focus') || start,
-      ref = q.get('ref') || start,
-      depth = graphDepth(q.get('depth')),
-      mode = q.get('mode') || 'all';
-    const extra = q.getAll('p').slice(0, 100);
-    const expand = expandableMode(mode) ? q.getAll('open').slice(0, MAX_EXPANSIONS) : [];
-    const branch = q.get('branch');
+    const focus = q.get('fokus') || start,
+      ref = q.get('acuan') || start,
+      depth = graphDepth(q.get('generasi')),
+      mode = modeFromWord(q.get('tampilan')) || 'all';
+    const extra = q.getAll('jalur').slice(0, 100);
+    const expand = expandableMode(mode)
+      ? q.getAll('buka').slice(0, MAX_EXPANSIONS).map(openedFromWord)
+      : [];
+    const branch = q.get('cabang');
     if (branch && !(f.branches || []).some((item) => item.id === branch))
       throw new HttpError(404, 'Cabang keluarga tidak ditemukan.');
     const key = JSON.stringify([

@@ -70,7 +70,7 @@ async function find(page: Page, name: string) {
 test('private reads, search, profiles, deep generations and relationship path', async ({
   page,
 }) => {
-  const anonymous = await page.request.get('/api/family?kind=search&q=Siti');
+  const anonymous = await page.request.get('/api/keluarga?jenis=cari&kata=Siti');
   expect(anonymous.status()).toBe(401);
   await login(page);
   await expect(page.locator('.member-card').first()).toBeVisible();
@@ -95,12 +95,12 @@ test('private reads, search, profiles, deep generations and relationship path', 
   await expect(page.getByRole('heading', { name: 'Paman (adik ayah)', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Lihat jalur di silsilah', exact: true }).click();
   await expect(page.locator('.member-card.highlighted').first()).toBeVisible();
-  const denied = await page.request.post('/api/people', {
+  const denied = await page.request.post('/api/anggota', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { action: 'archive', id: 'siti' },
   });
   expect(denied.status()).toBe(403);
-  const noOrigin = await page.request.post('/api/access', { data: { action: 'revoke' } });
+  const noOrigin = await page.request.post('/api/akses', { data: { action: 'revoke' } });
   expect(noOrigin.status()).toBe(403);
 });
 test('individual admin can add/edit, link, reject cycles, and archive/restore', async ({
@@ -159,7 +159,7 @@ test('individual admin can add/edit, link, reject cycles, and archive/restore', 
   await page.getByRole('button', { name: 'Simpan hubungan', exact: true }).click();
   await expect(page.locator('[role="dialog"] .link-form')).toHaveCount(0);
   await expect(page.locator('.generation-box').getByText('Putri', { exact: true })).toBeVisible();
-  const cycle = await page.request.post('/api/people', {
+  const cycle = await page.request.post('/api/anggota', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { action: 'link', from: 'siti', to: 'hasan', type: 'biological' },
   });
@@ -190,14 +190,14 @@ test('family sessions are independent and global revoke preserves admin', async 
   await login(pa, true);
   await p1.getByRole('button', { name: 'Keluar dari perangkat ini' }).click();
   await expect(p1).toHaveURL(/masuk/);
-  expect((await p2.request.get('/api/family?kind=meta')).status()).toBe(200);
-  const revoked = await pa.request.post('/api/access', {
+  expect((await p2.request.get('/api/keluarga?jenis=info')).status()).toBe(200);
+  const revoked = await pa.request.post('/api/akses', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { action: 'revoke' },
   });
   expect(revoked.ok()).toBe(true);
-  expect((await p2.request.get('/api/family?kind=meta')).status()).toBe(401);
-  expect((await pa.request.get('/api/family?kind=meta')).status()).toBe(200);
+  expect((await p2.request.get('/api/keluarga?jenis=info')).status()).toBe(401);
+  expect((await pa.request.get('/api/keluarga?jenis=info')).status()).toBe(200);
   await viewer1.close();
   await viewer2.close();
   await admin.close();
@@ -240,7 +240,7 @@ test('language and appearance persist, full tree filters, tools preserve graph, 
   );
   await page.getByRole('button', { name: 'Seluruh keluarga', exact: true }).click();
   await expect(page.locator('.react-flow__viewport')).toHaveCSS('transform', /matrix\(1, 0, 0, 1,/);
-  const full = await (await page.request.get('/api/family')).json();
+  const full = await (await page.request.get('/api/keluarga')).json();
   expect(full.shown).toBe(full.count);
   expect(full.shown).toBeGreaterThan(700);
   await expect(page.getByLabel('Jumlah generasi')).toHaveCount(0);
@@ -318,7 +318,7 @@ test('JSON import previews, applies atomically, rejects viewer and stale revisio
 }) => {
   await login(page, true);
   const headers = { Origin: 'http://127.0.0.1:3100' };
-  const backup = await (await page.request.get('/api/family?kind=export')).json();
+  const backup = await (await page.request.get('/api/keluarga?jenis=ekspor')).json();
   const suffix = Date.now(),
     personId = `json-${suffix}`,
     data = {
@@ -340,34 +340,34 @@ test('JSON import previews, applies atomically, rejects viewer and stale revisio
   await expect(card.locator('.import-preview')).toContainText(
     '1 anggota baru, 1 hubungan orang tua, 0 pasangan.',
   );
-  expect((await (await page.request.get(`/api/family?kind=search&q=${suffix}`)).json()).total).toBe(
-    0,
-  );
+  expect(
+    (await (await page.request.get(`/api/keluarga?jenis=cari&kata=${suffix}`)).json()).total,
+  ).toBe(0);
   await card.getByRole('button', { name: 'Terapkan impor', exact: true }).click();
   await expect(page.locator('.toast')).toContainText('Data keluarga berhasil diimpor.');
   try {
     expect(
-      (await (await page.request.get(`/api/family?kind=search&q=${suffix}`)).json()).total,
+      (await (await page.request.get(`/api/keluarga?jenis=cari&kata=${suffix}`)).json()).total,
     ).toBe(1);
-    const duplicate = await page.request.post('/api/import', {
+    const duplicate = await page.request.post('/api/impor', {
       headers,
       data: { action: 'preview', mode: 'merge', data },
     });
     expect(duplicate.status()).toBe(409);
     const staleData = { people: [{ id: `stale-${suffix}`, name: 'Stale' }] };
     const preview = await (
-      await page.request.post('/api/import', {
+      await page.request.post('/api/impor', {
         headers,
         data: { action: 'preview', mode: 'merge', data: staleData },
       })
     ).json();
-    await page.request.post('/api/people', { headers, data: { action: 'archive', id: personId } });
-    const stale = await page.request.post('/api/import', {
+    await page.request.post('/api/anggota', { headers, data: { action: 'archive', id: personId } });
+    const stale = await page.request.post('/api/impor', {
       headers,
       data: { action: 'apply', mode: 'merge', data: staleData, revision: preview.revision },
     });
     expect(stale.status()).toBe(409);
-    const broken = await page.request.post('/api/import', {
+    const broken = await page.request.post('/api/impor', {
       headers,
       data: {
         action: 'preview',
@@ -378,22 +378,22 @@ test('JSON import previews, applies atomically, rejects viewer and stale revisio
     expect(broken.status()).toBe(400);
   } finally {
     const preview = await (
-      await page.request.post('/api/import', {
+      await page.request.post('/api/impor', {
         headers,
         data: { action: 'preview', mode: 'replace', data: backup },
       })
     ).json();
-    const restore = await page.request.post('/api/import', {
+    const restore = await page.request.post('/api/impor', {
       headers,
       data: { action: 'apply', mode: 'replace', data: backup, revision: preview.revision },
     });
     expect(restore.status()).toBe(200);
   }
-  expect((await page.request.get('/api/family?kind=meta')).status()).toBe(200);
+  expect((await page.request.get('/api/keluarga?jenis=info')).status()).toBe(200);
   await page.getByRole('button', { name: 'Keluar dari perangkat ini' }).click();
   await expect(page).toHaveURL(/masuk/);
   await login(page);
-  const forbidden = await page.request.post('/api/import', {
+  const forbidden = await page.request.post('/api/impor', {
     headers,
     data: { action: 'preview', mode: 'merge', data },
   });
@@ -423,7 +423,7 @@ test('database accounts use family/admin roles, role changes revoke sessions, en
   await dialog.getByRole('option').filter({ hasText: 'Siti Nurhaliza' }).first().click();
   await dialog.getByRole('button', { name: 'Simpan akun', exact: true }).click();
   await expect(page.locator('.accounts-card')).toContainText(username);
-  const list = await (await page.request.get('/api/accounts')).json();
+  const list = await (await page.request.get('/api/akun')).json();
   const user = list.accounts.find((a: { username: string }) => a.username === username);
   expect(user.role).toBe('family');
   expect(user).not.toHaveProperty('password_hash');
@@ -441,21 +441,21 @@ test('database accounts use family/admin roles, role changes revoke sessions, en
       'data-target',
       'siti',
     );
-    expect((await relative.request.get('/api/accounts')).status()).toBe(403);
+    expect((await relative.request.get('/api/akun')).status()).toBe(403);
     expect(
       (
-        await relative.request.post('/api/people', {
+        await relative.request.post('/api/anggota', {
           headers,
           data: { action: 'archive', id: 'siti' },
         })
       ).status(),
     ).toBe(403);
     expect(
-      (await (await page.request.get('/api/accounts')).json()).accounts.find(
+      (await (await page.request.get('/api/akun')).json()).accounts.find(
         (a: { id: string }) => a.id === user.id,
       ).member_id,
     ).toBe('siti');
-    const promotion = await page.request.post('/api/accounts', {
+    const promotion = await page.request.post('/api/akun', {
       headers,
       data: {
         action: 'update',
@@ -467,15 +467,15 @@ test('database accounts use family/admin roles, role changes revoke sessions, en
       },
     });
     expect(promotion.status()).toBe(200);
-    expect((await relative.request.get('/api/family?kind=meta')).status()).toBe(401);
-    const adminLogin = await relative.request.post('/api/auth', {
+    expect((await relative.request.get('/api/keluarga?jenis=info')).status()).toBe(401);
+    const adminLogin = await relative.request.post('/api/sesi', {
       headers,
       data: { username, password: 'relative-password', role: 'admin' },
     });
     expect(adminLogin.status()).toBe(200);
-    expect((await relative.request.get('/api/accounts')).status()).toBe(200);
+    expect((await relative.request.get('/api/akun')).status()).toBe(200);
     const promoted = (await promotion.json()).account;
-    const disable = await page.request.post('/api/accounts', {
+    const disable = await page.request.post('/api/akun', {
       headers,
       data: {
         action: 'update',
@@ -486,16 +486,16 @@ test('database accounts use family/admin roles, role changes revoke sessions, en
       },
     });
     expect(disable.status()).toBe(200);
-    expect((await relative.request.get('/api/family?kind=meta')).status()).toBe(401);
+    expect((await relative.request.get('/api/keluarga?jenis=info')).status()).toBe(401);
     expect(
       (
-        await relative.request.post('/api/auth', {
+        await relative.request.post('/api/sesi', {
           headers,
           data: { username, password: 'relative-password', role: 'admin' },
         })
       ).status(),
     ).toBe(401);
-    const reserved = await page.request.post('/api/accounts', {
+    const reserved = await page.request.post('/api/akun', {
       headers,
       data: {
         action: 'create',
@@ -506,12 +506,12 @@ test('database accounts use family/admin roles, role changes revoke sessions, en
       },
     });
     expect(reserved.status()).toBe(409);
-    const editEnv = await page.request.post('/api/accounts', {
+    const editEnv = await page.request.post('/api/akun', {
       headers,
       data: { action: 'update', id: 'env-admin', version: 0, role: 'family', active: false },
     });
     expect(editEnv.status()).toBe(404);
-    expect((await page.request.get('/api/accounts')).status()).toBe(200);
+    expect((await page.request.get('/api/akun')).status()).toBe(200);
   } finally {
     await family.close();
   }
@@ -528,7 +528,7 @@ test('family requests profile edits and admin reviews without premature changes'
   await login(page);
   await login(admin, true);
   await find(page, 'Siti Nurhaliza');
-  const original = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
+  const original = await (await page.request.get('/api/keluarga?jenis=profil&id=siti')).json();
   await page.getByRole('button', { name: 'Ajukan perubahan profil', exact: true }).click();
   await page.getByLabel('Pekerjaan', { exact: true }).fill('Pekerjaan permintaan');
   await page.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
@@ -539,7 +539,7 @@ test('family requests profile edits and admin reviews without premature changes'
   await page.emulateMedia({ colorScheme: 'light' });
   await expectReadableFeedback(page.locator('.profile-panel .profile-feedback'));
   await expect(page.locator('.profile-panel .request-profile-details')).toHaveCount(0);
-  const pending = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
+  const pending = await (await page.request.get('/api/keluarga?jenis=profil&id=siti')).json();
   expect(pending.person.occupation).toBe(original.person.occupation);
   await page.getByRole('button', { name: 'Ajukan perubahan profil', exact: true }).click();
   await page.getByLabel('Pekerjaan', { exact: true }).fill('Permintaan duplikat');
@@ -562,25 +562,25 @@ test('family requests profile edits and admin reviews without premature changes'
     .getByRole('button', { name: 'Buang', exact: true })
     .click();
 
-  const requests = await (await page.request.get('/api/profile-requests')).json();
+  const requests = await (await page.request.get('/api/permintaan')).json();
   const request = requests.requests.find((r: { status: string }) => r.status === 'pending');
-  const compact = await (await page.request.get('/api/profile-requests?compact=1')).json();
+  const compact = await (await page.request.get('/api/permintaan?ringkas=1')).json();
   expect(compact.requests[0].before).toBeUndefined();
   expect(compact.requests[0].changes).toBeUndefined();
   expect(compact.requests[0].changedFields).toContain('occupation');
-  expect((await admin.request.get('/api/profile-requests?id=missing-request')).status()).toBe(404);
+  expect((await admin.request.get('/api/permintaan?id=missing-request')).status()).toBe(404);
   const familyDetail = await user.newPage();
   await familyDetail.goto(`/permintaan/${request.id}`);
   await expect(familyDetail).toHaveURL('http://127.0.0.1:3100/');
   await familyDetail.close();
-  const denied = await page.request.post('/api/profile-requests', {
+  const denied = await page.request.post('/api/permintaan', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { action: 'approve', id: request.id },
   });
   expect(denied.status()).toBe(403);
   // An account without assigned members may request changes to any profile; the stale
   // version proves the permission check passed without leaving a request behind.
-  const other = await page.request.post('/api/profile-requests', {
+  const other = await page.request.post('/api/permintaan', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { action: 'submit', id: 'budi', person: { ...original.person, version: 999999 } },
   });
@@ -623,7 +623,7 @@ test('family requests profile edits and admin reviews without premature changes'
     .getByRole('group', { name: 'Status permintaan' })
     .getByRole('button', { name: /^Menunggu tinjauan/ })
     .click();
-  const updated = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
+  const updated = await (await page.request.get('/api/keluarga?jenis=profil&id=siti')).json();
   expect(updated.person.occupation).toBe('Pekerjaan permintaan');
   await page.reload();
   await find(page, 'Siti Nurhaliza');
@@ -652,7 +652,7 @@ test('family requests profile edits and admin reviews without premature changes'
   await expect(admin.getByText('Permintaan ditolak.', { exact: true })).toBeVisible();
   await admin.getByRole('link', { name: 'Semua permintaan', exact: true }).click();
   await expect(admin.locator('.profile-request')).toHaveCount(0);
-  const unchanged = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
+  const unchanged = await (await page.request.get('/api/keluarga?jenis=profil&id=siti')).json();
   expect(unchanged.person.occupation).toBe('Pekerjaan permintaan');
   await page.reload();
   // The member is also told about the review, with its reason.
@@ -784,7 +784,7 @@ test('dedicated admin pages show loading feedback and protect unfinished edits',
     .getByRole('button', { name: 'Buang', exact: true })
     .click();
   await expect(page.locator('[role="dialog"]')).toHaveCount(0);
-  await page.route('**/api/accounts', async (route) => {
+  await page.route('**/api/akun', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500));
     await route.continue();
   });
@@ -805,9 +805,9 @@ test('dedicated admin pages show loading feedback and protect unfinished edits',
 
 test('member age, death year and larger photos display in both languages', async ({ page }) => {
   await login(page, true);
-  const profileResponse = await page.request.get('/api/family?kind=profile&id=siti&ref=siti');
+  const profileResponse = await page.request.get('/api/keluarga?jenis=profil&id=siti&acuan=siti');
   const { person } = await profileResponse.json();
-  const updated = await page.request.post('/api/people', {
+  const updated = await page.request.post('/api/anggota', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: {
       action: 'save',
@@ -834,15 +834,15 @@ test('member age, death year and larger photos display in both languages', async
   await page.getByRole('option').filter({ hasText: 'Siti Nurhaliza' }).first().click();
   await expect(page.locator('.profile-details')).toContainText('Age at death');
   await expect(page.locator('.profile-details')).toContainText('39 years');
-  await page.request.post('/api/people', {
+  await page.request.post('/api/anggota', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: {
       action: 'save',
       id: person.id,
       person: {
         ...person,
-        version: (await (await page.request.get('/api/family?kind=profile&id=siti')).json()).person
-          .version,
+        version: (await (await page.request.get('/api/keluarga?jenis=profil&id=siti')).json())
+          .person.version,
       },
     },
   });
@@ -853,19 +853,19 @@ test('member IDs with URL and list separators load in profiles and relationship 
 }) => {
   await login(page, true);
   const headers = { Origin: 'http://127.0.0.1:3100' };
-  const backup = await (await page.request.get('/api/family?kind=export')).json();
+  const backup = await (await page.request.get('/api/keluarga?jenis=ekspor')).json();
   const suffix = Date.now(),
     personId = `a,b&c #${suffix} +x`;
   const data = { people: [{ id: personId, name: `Pemisah Uji ${suffix}`, dob: '1950' }] };
   const preview = await (
-    await page.request.post('/api/import', {
+    await page.request.post('/api/impor', {
       headers,
       data: { action: 'preview', mode: 'merge', data },
     })
   ).json();
   expect(
     (
-      await page.request.post('/api/import', {
+      await page.request.post('/api/impor', {
         headers,
         data: { action: 'apply', mode: 'merge', data, revision: preview.revision },
       })
@@ -873,21 +873,23 @@ test('member IDs with URL and list separators load in profiles and relationship 
   ).toBe(200);
   try {
     const id = encodeURIComponent(personId);
-    const profile = await page.request.get(`/api/family?kind=profile&id=${id}`);
+    const profile = await page.request.get(`/api/keluarga?jenis=profil&id=${id}`);
     expect((await profile.json()).person.id).toBe(personId);
     // An unrelated member appears in a nearby view only through the traced path.
     const graph = await (
-      await page.request.get(`/api/family?focus=siti&ref=siti&mode=nearby&depth=1&p=siti&p=${id}`)
+      await page.request.get(
+        `/api/keluarga?fokus=siti&acuan=siti&tampilan=dekat&generasi=1&jalur=siti&jalur=${id}`,
+      )
     ).json();
     expect(graph.people.some((person: { id: string }) => person.id === personId)).toBe(true);
   } finally {
     const restorePreview = await (
-      await page.request.post('/api/import', {
+      await page.request.post('/api/impor', {
         headers,
         data: { action: 'preview', mode: 'replace', data: backup },
       })
     ).json();
-    const restore = await page.request.post('/api/import', {
+    const restore = await page.request.post('/api/impor', {
       headers,
       data: { action: 'apply', mode: 'replace', data: backup, revision: restorePreview.revision },
     });

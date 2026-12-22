@@ -79,7 +79,7 @@ describe('authoritative relationship and profile validation', () => {
 describe('origin checks behind a local Docker bind hostname', () => {
   it('accepts the browser-facing origin and rejects foreign origins or ports', () => {
     const request = (origin?: string) =>
-      new NextRequest('http://0.0.0.0:3000/api/auth', {
+      new NextRequest('http://0.0.0.0:3000/api/sesi', {
         headers: { host: 'localhost:3000', ...(origin ? { origin } : {}) },
       });
     expect(sameOrigin(request('http://localhost:3000'))).toBe(true);
@@ -107,19 +107,19 @@ it('request bodies stop being read once they exceed the route limit', async () =
       controller.enqueue(new TextEncoder().encode('x'.repeat(1024)));
     },
   });
-  const request = new NextRequest('http://localhost/api/auth', {
+  const request = new NextRequest('http://localhost/api/sesi', {
     method: 'POST',
     body: stream,
     duplex: 'half',
   });
   await expect(body(request, 3000)).rejects.toMatchObject({ status: 413 });
   expect(pulled).toBeLessThan(10);
-  const declared = new NextRequest('http://localhost/api/auth', {
+  const declared = new NextRequest('http://localhost/api/sesi', {
     method: 'POST',
     body: '{}',
     headers: { 'content-length': '999999' },
   });
   await expect(body(declared, 3000)).rejects.toMatchObject({ status: 413 });
-  const ok = new NextRequest('http://localhost/api/auth', { method: 'POST', body: '{"a":"é"}' });
+  const ok = new NextRequest('http://localhost/api/sesi', { method: 'POST', body: '{"a":"é"}' });
   await expect(body(ok, 3000)).resolves.toEqual({ a: 'é' });
 });

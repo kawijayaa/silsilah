@@ -16,5 +16,5 @@ export function safeNextPath(value: unknown): string {
 /** Sign-in URL that returns to `path` afterwards. */
 export function signInPath(path: string, step: '/masuk' | '/masuk/siapa' = '/masuk') {
   const next = safeNextPath(path);
-  return next && next !== '/' ? `${step}?next=${encodeURIComponent(next)}` : step;
+  return next && next !== '/' ? `${step}?lanjut=${encodeURIComponent(next)}` : step;
 }

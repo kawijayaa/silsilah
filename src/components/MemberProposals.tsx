@@ -61,7 +61,7 @@ export default function MemberProposals({
   useEffect(() => {
     let stale = false;
     setLoading(true);
-    api<{ requests: Proposal[] }>('/api/profile-requests?compact=1')
+    api<{ requests: Proposal[] }>('/api/permintaan?ringkas=1')
       .then((result) => {
         if (stale) return;
         setProposals(result.requests);

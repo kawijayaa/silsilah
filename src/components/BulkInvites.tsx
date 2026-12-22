@@ -23,7 +23,7 @@ export default function BulkInvites({ onClose }: { onClose: (created: boolean) =
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   useEffect(() => {
-    api<FamilyMeta>('/api/family?kind=meta', { silent: true })
+    api<FamilyMeta>('/api/keluarga?jenis=info', { silent: true })
       .then((meta) => setBranches(meta.branches))
       .catch(() => {});
   }, []);
@@ -32,9 +32,7 @@ export default function BulkInvites({ onClose }: { onClose: (created: boolean) =
     setPeople(null);
     setChosen([]);
     setError('');
-    api<{ people: Candidate[] }>(
-      `/api/accounts?kind=candidates&branch=${encodeURIComponent(branch)}`,
-    )
+    api<{ people: Candidate[] }>(`/api/akun?jenis=calon&cabang=${encodeURIComponent(branch)}`)
       .then((result) => {
         if (!stale) setPeople(result.people);
       })
@@ -49,7 +47,7 @@ export default function BulkInvites({ onClose }: { onClose: (created: boolean) =
     setBusy(true);
     setError('');
     try {
-      const result = await api<{ invites: Invite[] }>('/api/accounts', {
+      const result = await api<{ invites: Invite[] }>('/api/akun', {
         method: 'POST',
         body: JSON.stringify({ action: 'bulk', personIds: chosen }),
       });

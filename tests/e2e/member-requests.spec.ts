@@ -21,8 +21,11 @@ async function openProfile(page: Page, name: string) {
   await page.getByRole('option').filter({ hasText: name }).first().click();
 }
 const search = async (page: Page, name: string) =>
-  (await (await page.request.get(`/api/family?kind=search&q=${encodeURIComponent(name)}`)).json())
-    .people as { id: string; name: string }[];
+  (
+    await (
+      await page.request.get(`/api/keluarga?jenis=cari&kata=${encodeURIComponent(name)}`)
+    ).json()
+  ).people as { id: string; name: string }[];
 
 test('family proposes a relative on any profile, and only approval adds them', async ({
   page,
@@ -35,7 +38,7 @@ test('family proposes a relative on any profile, and only approval adds them', a
   await openProfile(page, 'Budi');
   await expect(page.getByRole('button', { name: 'Tambah anak', exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: 'Ajukan anggota baru', exact: true }).click();
-  await expect(page).toHaveURL(/\/usulan\?of=/);
+  await expect(page).toHaveURL(/\/usulan\?kerabat=/);
   // The page is just the list plus a button; the profile link opens the form with Budi filled in.
   await expect(page.locator('.proposal-input-row')).toHaveCount(0);
   const form = page.locator('[role="dialog"]').filter({ hasText: 'Ajukan anggota baru' });
@@ -79,7 +82,7 @@ test('family proposes a relative on any profile, and only approval adds them', a
   const admin = await context.newPage();
   expect(
     (
-      await admin.request.post('/api/auth', {
+      await admin.request.post('/api/sesi', {
         headers: { Origin: origin },
         data: { username: 'admin', password: 'admin12345' },
       })
@@ -98,27 +101,27 @@ test('family proposes a relative on any profile, and only approval adds them', a
   const [member] = await search(admin, name);
   expect(member.name).toBe(name);
   const created = await (
-    await admin.request.get(`/api/family?kind=profile&id=${member.id}`)
+    await admin.request.get(`/api/keluarga?jenis=profil&id=${member.id}`)
   ).json();
   expect(created.person.occupation).toBe('Guru permintaan');
   expect(created.links.map((e: { person: { name: string } }) => e.person.name).join()).toContain(
     'Aminah',
   );
   const profile = await (
-    await admin.request.get(`/api/family?kind=profile&id=${member.id}`)
+    await admin.request.get(`/api/keluarga?jenis=profil&id=${member.id}`)
   ).json();
   expect(profile.links.map((e: { person: { name: string } }) => e.person.name).join()).toContain(
     'Budi',
   );
 
   // Leave nothing pending for later tests that expect an empty review queue.
-  const pending = await (await admin.request.get('/api/profile-requests?compact=1')).json();
+  const pending = await (await admin.request.get('/api/permintaan?ringkas=1')).json();
   const leftover = pending.requests.find(
     (request: { personName: string }) => request.personName === partner,
   );
   expect(
     (
-      await admin.request.post('/api/profile-requests', {
+      await admin.request.post('/api/permintaan', {
         headers: { Origin: origin },
         data: { action: 'reject', id: leftover.id, reason: 'Contoh penolakan' },
       })
@@ -140,7 +143,7 @@ test('family proposes a relative on any profile, and only approval adds them', a
 test('admins name both parents when adding a child, with the partner suggested', async ({
   page,
 }) => {
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -155,14 +158,16 @@ test('admins name both parents when adding a child, with the partner suggested',
   await dialog.getByRole('button', { name: 'Simpan profil', exact: true }).click();
   await expect(page.getByText('Anggota baru ditambahkan.', { exact: true })).toBeVisible();
   const [member] = await search(page, name);
-  const profile = await (await page.request.get(`/api/family?kind=profile&id=${member.id}`)).json();
+  const profile = await (
+    await page.request.get(`/api/keluarga?jenis=profil&id=${member.id}`)
+  ).json();
   const parents = profile.links.map((e: { person: { name: string } }) => e.person.name).join();
   expect(parents).toContain('Siti');
   expect(parents).toContain('Aditya');
 });
 
 test('admins keep direct adding and are sent away from the proposals page', async ({ page }) => {
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -171,11 +176,11 @@ test('admins keep direct adding and are sent away from the proposals page', asyn
 });
 
 test('the find relationship panel follows the graph reference person', async ({ page }) => {
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
-  await page.goto('/?tool=relations');
+  await page.goto('/?halaman=hubungan');
   const panel = page.locator('.workspace-panel');
   await expect(panel).toBeVisible();
   await page.locator('.reference-select').click();
@@ -194,19 +199,19 @@ test('new member proposals are refused for admins and hidden from anonymous read
   };
   expect(
     (
-      await page.request.post('/api/profile-requests', {
+      await page.request.post('/api/permintaan', {
         headers: { Origin: origin },
         data: proposal,
       })
     ).status(),
   ).toBe(401);
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
   expect(
     (
-      await page.request.post('/api/profile-requests', {
+      await page.request.post('/api/permintaan', {
         headers: { Origin: origin },
         data: proposal,
       })
@@ -221,7 +226,7 @@ test('automatic approval applies family requests as soon as they are sent', asyn
   const context = await browser.newContext();
   await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
   const admin = await context.newPage();
-  await admin.request.post('/api/auth', {
+  await admin.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -248,7 +253,7 @@ test('automatic approval applies family requests as soon as they are sent', asyn
     expect((await search(page, name)).map((p) => p.name)).toEqual([name]);
   } finally {
     // Later tests expect requests to wait for review again.
-    await admin.request.post('/api/profile-requests', {
+    await admin.request.post('/api/permintaan', {
       headers: { Origin: origin },
       data: { action: 'settings', autoApprove: false },
     });
@@ -273,7 +278,7 @@ test('a relative corrects someone, adds several people, and links one already re
   await expect(fix).toHaveCount(0);
 
   // Two siblings in a row: the shared parents are filled in from the profile.
-  await page.goto('/usulan?of=siti');
+  await page.goto('/usulan?kerabat=siti');
   const form = page.locator('[role="dialog"]').filter({ hasText: 'Ajukan anggota baru' });
   await form.getByLabel('Hubungan', { exact: true }).selectOption('sibling');
   await expect(form.getByRole('checkbox', { name: /Rahmat/ })).toBeChecked();
@@ -297,7 +302,7 @@ test('a relative corrects someone, adds several people, and links one already re
   const context = await browser.newContext();
   await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
   const admin = await context.newPage();
-  await admin.request.post('/api/auth', {
+  await admin.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -313,11 +318,11 @@ test('a relative corrects someone, adds several people, and links one already re
   await admin.getByLabel('Tempat lahir', { exact: true }).fill(`Kabupaten ${stamp}`);
   await admin.getByRole('button', { name: 'Simpan & setujui', exact: true }).click();
   await expect(admin.getByText('Permintaan disetujui.', { exact: true })).toBeVisible();
-  const rani = await (await admin.request.get('/api/family?kind=profile&id=rani')).json();
+  const rani = await (await admin.request.get('/api/keluarga?jenis=profil&id=rani')).json();
   expect(rani.person.birthplace).toBe(`Kabupaten ${stamp}`);
-  const { requests } = await (await admin.request.get('/api/profile-requests?compact=1')).json();
+  const { requests } = await (await admin.request.get('/api/permintaan?ringkas=1')).json();
   for (const request of requests.filter((r: { status: string }) => r.status === 'pending'))
-    await admin.request.post('/api/profile-requests', {
+    await admin.request.post('/api/permintaan', {
       headers: { Origin: origin },
       data: { action: 'reject', id: request.id, reason: 'Uji selesai' },
     });

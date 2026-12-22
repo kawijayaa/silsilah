@@ -1,5 +1,14 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import {
+  modeFromWord,
+  modeWord,
+  openedFromWord,
+  openedWord,
+  RELATIONS_PAGE,
+  upgradeAddress,
+  viewAddress,
+} from '@/lib/addresses';
 import type { FamilyMeta } from '@/lib/family-meta';
 import type { GraphResult, Summary } from '@/lib/types';
 import { api } from '../shared';
@@ -16,7 +25,7 @@ export type InitialTreeView = {
 };
 const DEFAULT_DEPTH = 2;
 const metaUrl = (ref?: string | null, focus?: string | null) =>
-  `/api/family?kind=meta&ref=${encodeURIComponent(ref || '')}&focus=${encodeURIComponent(focus || '')}`;
+  `/api/keluarga?jenis=info&acuan=${encodeURIComponent(ref || '')}&fokus=${encodeURIComponent(focus || '')}`;
 
 /** The tree's view (who, which mode, how deep), its URL and the graph it shows. */
 export function useTreeView({
@@ -79,17 +88,17 @@ export function useTreeView({
   // Keep the visible view in the URL so Back undoes navigation and links can be
   // shared. The entry the page opened with keeps its URL and stores its view in
   // the history state instead.
-  const params = new URLSearchParams();
-  if (page === 'relations') params.set('tool', 'relations');
-  if (page === 'relations' && compared) params.set('with', compared);
-  if (focus) params.set('target', focus.id);
-  if (reference) params.set('ref', reference.id);
-  // "My family" is where the tree opens, so it needs no parameters of its own.
-  if (mode !== 'family') params.set('mode', mode);
-  if (hasDepth(mode)) params.set('depth', String(depth));
-  if (branchId) params.set('branch', branchId);
-  for (const key of opened) params.append('open', key);
-  const query = params.toString();
+  const query = viewAddress({
+    relations: page === 'relations',
+    compared,
+    focus: focus?.id,
+    reference: reference?.id,
+    // "My family" is where the tree opens, so it needs no parameters of its own.
+    mode: mode === 'family' ? undefined : mode,
+    depth: hasDepth(mode) ? depth : undefined,
+    branch: branchId,
+    opened,
+  }).toString();
   const lastQuery = useRef<string | null>(null);
   useEffect(() => {
     if (!enabled || query === lastQuery.current) return;
@@ -106,34 +115,35 @@ export function useTreeView({
       const search =
         (event.state as { silsilahView?: string } | null)?.silsilahView ??
         window.location.search.slice(1);
-      const next = new URLSearchParams(search);
+      const address = new URLSearchParams(search);
+      const next = upgradeAddress(address) || address;
       try {
-        const meta = await api<FamilyMeta>(metaUrl(next.get('ref'), next.get('target')));
+        const meta = await api<FamilyMeta>(metaUrl(next.get('acuan'), next.get('fokus')));
         if (current !== latest) return;
         const nextReference = meta.referencePerson || meta.startingPerson;
         const nextFocus = meta.focusPerson || nextReference;
-        const nextMode = toTreeMode(next.get('mode'), {
-          depth: next.has('depth'),
-          branch: next.has('branch'),
+        const nextMode = toTreeMode(modeFromWord(next.get('tampilan')), {
+          depth: next.has('generasi'),
+          branch: next.has('cabang'),
         });
-        const nextOpened = next.getAll('open');
-        const nextDepth = next.has('depth')
-          ? Math.max(0, Math.min(6, Number(next.get('depth')) || 0))
+        const nextOpened = next.getAll('buka').map(openedFromWord);
+        const nextDepth = next.has('generasi')
+          ? Math.max(0, Math.min(6, Number(next.get('generasi')) || 0))
           : DEFAULT_DEPTH;
-        const nextBranch = next.get('branch') || '';
-        const nextPage = next.get('tool') === 'relations' ? 'relations' : 'tree';
-        const nextCompared = (nextPage === 'relations' && next.get('with')) || '';
+        const nextBranch = next.get('cabang') || '';
+        const nextPage = next.get('halaman') === RELATIONS_PAGE ? 'relations' : 'tree';
+        const nextCompared = (nextPage === 'relations' && next.get('dengan')) || '';
         // Record the restored view so the URL effect does not add a new entry.
-        const restored = new URLSearchParams();
-        if (nextPage === 'relations') restored.set('tool', 'relations');
-        if (nextCompared) restored.set('with', nextCompared);
-        if (nextFocus) restored.set('target', nextFocus.id);
-        if (nextReference) restored.set('ref', nextReference.id);
-        if (nextMode !== 'family') restored.set('mode', nextMode);
-        if (hasDepth(nextMode)) restored.set('depth', String(nextDepth));
-        if (nextBranch) restored.set('branch', nextBranch);
-        for (const key of nextOpened) restored.append('open', key);
-        lastQuery.current = restored.toString();
+        lastQuery.current = viewAddress({
+          relations: nextPage === 'relations',
+          compared: nextCompared,
+          focus: nextFocus?.id,
+          reference: nextReference?.id,
+          mode: nextMode === 'family' ? undefined : nextMode,
+          depth: hasDepth(nextMode) ? nextDepth : undefined,
+          branch: nextBranch,
+          opened: nextOpened,
+        }).toString();
         setReference(nextReference);
         setFocus(nextFocus);
         setMode(nextMode);
@@ -191,15 +201,15 @@ export function useTreeView({
     setBusy(true);
     setError('');
     const search = new URLSearchParams({
-      focus: focus?.id || '',
-      ref: reference?.id || '',
-      mode: graphMode,
-      depth: String(depth),
-      branch: branchId,
+      fokus: focus?.id || '',
+      acuan: reference?.id || '',
+      tampilan: modeWord(graphMode),
+      generasi: String(depth),
+      cabang: branchId,
     });
-    for (const key of opened) search.append('open', key);
-    for (const id of path) search.append('p', id);
-    api<GraphResult>(`/api/family?${search}`, { signal: controller.signal })
+    for (const key of opened) search.append('buka', openedWord(key));
+    for (const id of path) search.append('jalur', id);
+    api<GraphResult>(`/api/keluarga?${search}`, { signal: controller.signal })
       .then((result) => {
         if (controller.signal.aborted) return;
         setGraph(result);

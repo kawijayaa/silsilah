@@ -3,14 +3,14 @@ const origin = 'http://127.0.0.1:3100';
 const headers = { Origin: origin };
 test.beforeEach(async ({ page, context }) => {
   await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
-  const login = await page.request.post('/api/auth', {
+  const login = await page.request.post('/api/sesi', {
     headers,
     data: { username: 'admin', password: 'admin12345' },
   });
   expect(login.ok()).toBe(true);
 });
 async function passwordlessAccount(request: APIRequestContext) {
-  const created = await request.post('/api/accounts', {
+  const created = await request.post('/api/akun', {
     headers,
     data: {
       action: 'create',
@@ -23,7 +23,7 @@ async function passwordlessAccount(request: APIRequestContext) {
   return (await created.json()).account as { id: string; username: string };
 }
 async function invite(request: APIRequestContext, accountId: string) {
-  const response = await request.post('/api/devices', {
+  const response = await request.post('/api/perangkat', {
     headers,
     data: { action: 'invite', accountId },
   });
@@ -42,7 +42,7 @@ test('a device invite signs in once without a password and can be revoked on its
 }) => {
   const account = await passwordlessAccount(page.request);
   // Passwordless accounts cannot be signed into with any password.
-  const guess = await page.request.post('/api/auth', {
+  const guess = await page.request.post('/api/sesi', {
     headers,
     data: { username: account.username, password: 'anything-at-all' },
   });
@@ -59,7 +59,7 @@ test('a device invite signs in once without a password and can be revoked on its
     await phone.getByRole('button', { name: 'Masuk sebagai Siti Nurhaliza' }).click();
     // This browser has no screen lock, so the fingerprint offer is skipped.
     await expect(phone).toHaveURL(`${origin}/`);
-    expect((await phone.request.get('/api/family?kind=meta')).ok()).toBe(true);
+    expect((await phone.request.get('/api/keluarga?jenis=info')).ok()).toBe(true);
 
     const reuse = await other.newPage();
     await reuse.goto(`/masuk/undangan#${token}`);
@@ -67,26 +67,26 @@ test('a device invite signs in once without a password and can be revoked on its
       reuse.getByRole('heading', { name: 'Undangan tidak dapat digunakan' }),
     ).toBeVisible();
 
-    const overview = await (await page.request.get(`/api/devices?account=${account.id}`)).json();
+    const overview = await (await page.request.get(`/api/perangkat?akun=${account.id}`)).json();
     expect(overview.devices).toHaveLength(1);
     expect(overview.invite).toBeNull();
     // Family sessions cannot manage devices.
-    expect((await phone.request.get(`/api/devices?account=${account.id}`)).status()).toBe(403);
+    expect((await phone.request.get(`/api/perangkat?akun=${account.id}`)).status()).toBe(403);
     expect(
       (
-        await phone.request.post('/api/devices', {
+        await phone.request.post('/api/perangkat', {
           headers,
           data: { action: 'invite', accountId: account.id },
         })
       ).status(),
     ).toBe(403);
 
-    const revoked = await page.request.post('/api/devices', {
+    const revoked = await page.request.post('/api/perangkat', {
       headers,
       data: { action: 'revoke', accountId: account.id, id: overview.devices[0].id },
     });
     expect(revoked.ok()).toBe(true);
-    expect((await phone.request.get('/api/family?kind=meta')).status()).toBe(401);
+    expect((await phone.request.get('/api/keluarga?jenis=info')).status()).toBe(401);
     await phone.goto('/');
     await expect(phone).toHaveURL(/\/masuk$/);
   } finally {
@@ -119,7 +119,7 @@ test('a passkey added after an invite signs the device back in', async ({ page, 
     await phone.getByRole('button', { name: 'Masuk sebagai Siti Nurhaliza' }).click();
     await phone.getByRole('button', { name: 'Ya, gunakan sidik jari' }).click();
     await expect(phone).toHaveURL(`${local}/`);
-    const overview = await (await page.request.get(`/api/devices?account=${account.id}`)).json();
+    const overview = await (await page.request.get(`/api/perangkat?akun=${account.id}`)).json();
     expect(overview.passkeys).toHaveLength(1);
     expect(overview.devices[0].method).toBe('passkey');
 
@@ -129,20 +129,20 @@ test('a passkey added after an invite signs the device back in', async ({ page, 
     await phone.goto(`${local}/masuk`);
     await phone.getByRole('button', { name: 'Masuk dengan sidik jari atau wajah' }).click();
     await expect(phone).toHaveURL(`${local}/`);
-    expect((await phone.request.get(`${local}/api/family?kind=meta`)).ok()).toBe(true);
+    expect((await phone.request.get(`${local}/api/keluarga?jenis=info`)).ok()).toBe(true);
 
     // Removing the passkey and the device leaves no way back in without a new invite.
     // Leave the app first: its own 401 redirect would race the navigation below.
     await phone.goto('about:blank');
-    await page.request.post('/api/devices', {
+    await page.request.post('/api/perangkat', {
       headers,
       data: { action: 'delete-passkey', accountId: account.id, id: overview.passkeys[0].id },
     });
-    await page.request.post('/api/devices', {
+    await page.request.post('/api/perangkat', {
       headers,
       data: { action: 'revoke-all', accountId: account.id },
     });
-    expect((await phone.request.get(`${local}/api/family?kind=meta`)).status()).toBe(401);
+    expect((await phone.request.get(`${local}/api/keluarga?jenis=info`)).status()).toBe(401);
     await phone.goto(`${local}/masuk`);
     await phone.getByRole('button', { name: 'Masuk dengan sidik jari atau wajah' }).click();
     await expect(phone.getByRole('alert')).toBeVisible();
@@ -157,23 +157,23 @@ test('password re-checks confirm only the signed-in account and are rate limited
 }) => {
   const shared = await newContext(browser);
   try {
-    await shared.request.post(`${origin}/api/auth`, {
+    await shared.request.post(`${origin}/api/sesi`, {
       headers,
       data: { username: 'keluarga', password: 'keluarga123' },
     });
-    const wrong = await shared.request.post(`${origin}/api/auth/reauth`, {
+    const wrong = await shared.request.post(`${origin}/api/sesi/konfirmasi`, {
       headers,
       data: { password: 'admin12345' },
     });
     expect(wrong.status()).toBe(401);
-    const right = await shared.request.post(`${origin}/api/auth/reauth`, {
+    const right = await shared.request.post(`${origin}/api/sesi/konfirmasi`, {
       headers,
       data: { password: 'keluarga123' },
     });
     expect(right.ok()).toBe(true);
     const anonymous = await (
       await newContext(browser)
-    ).request.post(`${origin}/api/auth/reauth`, {
+    ).request.post(`${origin}/api/sesi/konfirmasi`, {
       headers,
       data: { password: 'keluarga123' },
     });
@@ -189,7 +189,7 @@ test('an admin account adds its own passkey and signs in with it to a short admi
 }) => {
   const local = 'http://localhost:3100';
   const username = `keeper-${Date.now()}`;
-  const created = await page.request.post('/api/accounts', {
+  const created = await page.request.post('/api/akun', {
     headers,
     data: { action: 'create', username, password: 'keeper-password', role: 'admin' },
   });
@@ -212,7 +212,7 @@ test('an admin account adds its own passkey and signs in with it to a short admi
     });
     expect(
       (
-        await tab.request.post(`${local}/api/auth`, {
+        await tab.request.post(`${local}/api/sesi`, {
           headers: { Origin: local },
           data: { username, password: 'keeper-password' },
         })
@@ -227,7 +227,7 @@ test('an admin account adds its own passkey and signs in with it to a short admi
     await expect(dialog.locator('.account-row')).toHaveCount(1);
 
     // Editing the admin account keeps its passkey.
-    const edited = await page.request.post('/api/accounts', {
+    const edited = await page.request.post('/api/akun', {
       headers,
       data: { action: 'update', id: account.id, version: account.version, role: 'admin' },
     });
@@ -239,18 +239,18 @@ test('an admin account adds its own passkey and signs in with it to a short admi
     await tab.goto(`${local}/masuk`);
     await tab.getByRole('button', { name: 'Masuk dengan sidik jari atau wajah' }).click();
     await expect(tab).toHaveURL(`${local}/`);
-    expect((await (await tab.request.get(`${local}/api/family?kind=meta`)).json()).role).toBe(
+    expect((await (await tab.request.get(`${local}/api/keluarga?jenis=info`)).json()).role).toBe(
       'admin',
     );
     await expect(tab.locator('.account-name strong')).toHaveText(username);
     const cookie = (await laptop.cookies(local)).find((c) => c.name === 'silsilah_session')!;
     expect(cookie.expires).toBe(-1);
-    const overview = await (await page.request.get(`/api/devices?account=${account.id}`)).json();
+    const overview = await (await page.request.get(`/api/perangkat?akun=${account.id}`)).json();
     expect(overview.passkeys).toHaveLength(1);
     expect(overview.devices).toHaveLength(0);
 
     // Changing the role drops passkeys that were set up for the admin role.
-    const demoted = await page.request.post('/api/accounts', {
+    const demoted = await page.request.post('/api/akun', {
       headers,
       data: {
         action: 'update',
@@ -261,15 +261,15 @@ test('an admin account adds its own passkey and signs in with it to a short admi
     });
     expect(demoted.ok()).toBe(true);
     expect(
-      (await (await page.request.get(`/api/devices?account=${account.id}`)).json()).passkeys,
+      (await (await page.request.get(`/api/perangkat?akun=${account.id}`)).json()).passkeys,
     ).toHaveLength(0);
   } finally {
     await laptop.close();
-    const current = (await (await page.request.get('/api/accounts')).json()).accounts.find(
+    const current = (await (await page.request.get('/api/akun')).json()).accounts.find(
       (user: { id: string }) => user.id === account.id,
     );
     if (current)
-      await page.request.delete('/api/accounts', {
+      await page.request.delete('/api/akun', {
         headers,
         data: { id: current.id, version: current.version },
       });
@@ -281,7 +281,7 @@ test('a locked-out relative gets back in with a printed code or a trusted helper
   browser,
 }) => {
   const elder = await passwordlessAccount(page.request);
-  const created = await page.request.post('/api/accounts', {
+  const created = await page.request.post('/api/akun', {
     headers,
     data: {
       action: 'create',
@@ -344,13 +344,13 @@ test('a locked-out relative gets back in with a printed code or a trusted helper
       .getByRole('button', { name: 'Keluarkan', exact: true })
       .click();
     await expect(first.getByText('Perangkat dikeluarkan.')).toBeVisible();
-    expect((await second.request.get('/api/family?kind=meta')).status()).toBe(401);
+    expect((await second.request.get('/api/keluarga?jenis=info')).status()).toBe(401);
   } finally {
     await phone.close();
     await helperPhone.close();
     await newPhone.close();
     for (const { id } of [elder, helper])
-      await page.request.delete('/api/accounts', {
+      await page.request.delete('/api/akun', {
         headers,
         data: { id, version: 1 },
       });

@@ -52,13 +52,13 @@ export default function AuditLog({
     setError('');
     try {
       const params = new URLSearchParams({
-        kind: 'audit',
-        offset: String(offset),
-        limit: String(pageSize),
+        jenis: 'riwayat',
+        mulai: String(offset),
+        batas: String(pageSize),
       });
-      if (person) params.set('person', person);
-      if (query.trim()) params.set('q', query.trim());
-      const result = await api<{ entries: AuditEntry[]; total: number }>(`/api/family?${params}`);
+      if (person) params.set('anggota', person);
+      if (query.trim()) params.set('kata', query.trim());
+      const result = await api<{ entries: AuditEntry[]; total: number }>(`/api/keluarga?${params}`);
       if (current !== sequence.current) return;
       setEntries((previous) => (offset ? [...previous, ...result.entries] : result.entries));
       setTotal(result.total);

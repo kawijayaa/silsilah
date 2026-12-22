@@ -9,6 +9,6 @@ export function photoPath(photo: string, thumbnail = false) {
 }
 export function photoSource(photo: string, size: 'profile' | 'thumbnail' = 'profile') {
   return isStoredPhoto(photo)
-    ? `/api/photos?photo=${encodeURIComponent(photo)}&size=${size}`
+    ? `/api/foto?foto=${encodeURIComponent(photo)}&ukuran=${size === 'thumbnail' ? 'kecil' : 'besar'}`
     : photo;
 }

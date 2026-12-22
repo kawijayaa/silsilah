@@ -4,7 +4,7 @@ test.beforeEach(async ({ page, context }) => {
   await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
   expect(
     (
-      await page.request.post('/api/auth', {
+      await page.request.post('/api/sesi', {
         headers: { Origin: origin },
         data: { username: 'admin', password: 'admin12345' },
       })

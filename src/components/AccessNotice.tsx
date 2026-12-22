@@ -35,7 +35,7 @@ export default function AccessNotice() {
   const { t, locale } = usePreferences();
   const [events, setEvents] = useState<AccessEventView[]>([]);
   useEffect(() => {
-    api<{ events: AccessEventView[] }>('/api/my-access?summary=1', { silent: true })
+    api<{ events: AccessEventView[] }>('/api/akses-saya?baru=1', { silent: true })
       .then((result) => setEvents(result.events))
       .catch(() => {});
   }, []);
@@ -68,7 +68,7 @@ export default function AccessNotice() {
           variant="outline"
           onClick={() => {
             setEvents([]);
-            api('/api/my-access', {
+            api('/api/akses-saya', {
               method: 'POST',
               body: JSON.stringify({ action: 'seen' }),
               silent: true,

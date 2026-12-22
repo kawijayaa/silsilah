@@ -63,7 +63,7 @@ export default function AccountManager({
     setEnding(true);
     setError('');
     try {
-      await api('/api/access', { method: 'POST', body: JSON.stringify({ action: 'revoke' }) });
+      await api('/api/akses', { method: 'POST', body: JSON.stringify({ action: 'revoke' }) });
       notify(t('Semua sesi keluarga diakhiri.'));
     } catch (e) {
       setError((e as Error).message);
@@ -83,7 +83,7 @@ export default function AccountManager({
     setDeleting(account.id);
     setError('');
     try {
-      await api('/api/accounts', {
+      await api('/api/akun', {
         method: 'DELETE',
         body: JSON.stringify({ id: account.id, version: account.version }),
       });
@@ -99,7 +99,7 @@ export default function AccountManager({
     let stale = false;
     setLoading(true);
     setError('');
-    api<{ accounts: AccountRow[]; currentUserId?: string }>('/api/accounts')
+    api<{ accounts: AccountRow[]; currentUserId?: string }>('/api/akun')
       .then((result) => {
         if (!stale) {
           setAccounts(result.accounts);
@@ -394,7 +394,7 @@ function AccountEditor({
       if (requested.current.has(id)) continue;
       requested.current.add(id);
       const pick = ({ id, name }: Summary) => ({ id, name });
-      api<ProfileRelations>('/api/family?kind=profile&id=' + encodeURIComponent(id), {
+      api<ProfileRelations>('/api/keluarga?jenis=profil&id=' + encodeURIComponent(id), {
         silent: true,
       })
         .then((profile) =>
@@ -444,7 +444,7 @@ function AccountEditor({
     setBusy(true);
     setError('');
     try {
-      const result = await api<{ account: PublicAccount }>('/api/accounts', {
+      const result = await api<{ account: PublicAccount }>('/api/akun', {
         method: 'POST',
         body: JSON.stringify({
           action: account ? 'update' : 'create',
@@ -648,7 +648,7 @@ export function MemberAccount({
     [error, setError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
-    api<{ accounts: PublicAccount[] }>('/api/accounts', { signal: controller.signal })
+    api<{ accounts: PublicAccount[] }>('/api/akun', { signal: controller.signal })
       .then((result) => {
         if (!controller.signal.aborted) setAccounts(result.accounts);
       })

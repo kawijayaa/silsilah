@@ -40,7 +40,7 @@ async function photoData(node: ExportNode['data'] & { id: string }) {
   if (!node.hasPhoto) return '';
   const url = node.photoRef
     ? photoSource(node.photoRef, 'thumbnail')
-    : `/api/family?kind=photo&id=${encodeURIComponent(node.id)}&v=${node.version}&size=thumbnail`;
+    : `/api/keluarga?jenis=foto&id=${encodeURIComponent(node.id)}&v=${node.version}&ukuran=kecil`;
   try {
     const response = await fetch(url, { cache: 'force-cache' });
     if (!response.ok) return '';

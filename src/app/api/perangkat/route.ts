@@ -39,7 +39,7 @@ async function accountFor(id: unknown, familyOnly: boolean) {
 export const GET = withRequestData(async (req: NextRequest) => {
   try {
     await authorized(true);
-    const account = await accountFor(req.nextUrl.searchParams.get('account'), false);
+    const account = await accountFor(req.nextUrl.searchParams.get('akun'), false);
     const [devices, passkeys, invites, code, helpers] = await Promise.all([
       listDevices(account.id),
       listPasskeys(account.id),

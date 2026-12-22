@@ -12,14 +12,14 @@ import { createAccount, findAccount, updateAccount } from '../src/lib/accounts';
 import { createDevice, listDevices } from '../src/lib/devices';
 import { normalizeRecoveryCode } from '../src/lib/recovery';
 import { mutateFamily, readFamily } from '../src/lib/store';
-import { POST as accounts, GET as accountList } from '../src/app/api/accounts/route';
-import { GET as family } from '../src/app/api/family/route';
-import { POST as devices } from '../src/app/api/devices/route';
-import { POST as invites } from '../src/app/api/invites/route';
-import { GET as myAccessGet, POST as myAccess } from '../src/app/api/my-access/route';
-import { POST as passkeys } from '../src/app/api/passkeys/route';
-import { POST as requests } from '../src/app/api/profile-requests/route';
-import { POST as recovery } from '../src/app/api/recovery/route';
+import { POST as accounts, GET as accountList } from '../src/app/api/akun/route';
+import { GET as family } from '../src/app/api/keluarga/route';
+import { POST as devices } from '../src/app/api/perangkat/route';
+import { POST as invites } from '../src/app/api/undangan/route';
+import { GET as myAccessGet, POST as myAccess } from '../src/app/api/akses-saya/route';
+import { POST as passkeys } from '../src/app/api/kunci-sandi/route';
+import { POST as requests } from '../src/app/api/permintaan/route';
+import { POST as recovery } from '../src/app/api/pemulihan/route';
 
 const origin = 'http://localhost:3000';
 let directory: string;
@@ -80,7 +80,7 @@ test('a recovery code is forgiving to type, works once, and tells the other devi
   expect((await post(recovery, { action: 'inspect', code: 'AAAA' })).status).toBe(410);
   // The old phone hears about it; the new one caused it.
   const summary = async () =>
-    (await (await myAccessGet(new NextRequest(`${origin}/api?summary=1`))).json()).events.map(
+    (await (await myAccessGet(new NextRequest(`${origin}/api?baru=1`))).json()).events.map(
       (event: { kind: string }) => event.kind,
     );
   signIn(elder.session);
@@ -167,7 +167,7 @@ test('an unlinked account can look but not propose', async () => {
   const { account, session } = await relative('viewer', ['siti']);
   await updateAccount((await findAccount(account.id))!, { member_ids: null }, false);
   signIn({ ...session, personId: 'siti' });
-  expect((await family(new NextRequest(`${origin}/api/family?kind=meta`))).status).toBe(200);
+  expect((await family(new NextRequest(`${origin}/api/keluarga?jenis=info`))).status).toBe(200);
   for (const target of [{ id: 'siti' }, { link: { of: 'siti', as: 'child' } }])
     expect(
       (await post(requests, { action: 'submit', ...target, person: { name: 'X', version: 1 } }))
@@ -200,7 +200,7 @@ test("children's contact details stay within the family's own accounts", async (
   });
   const parentLink = (await readFamily()).parents.find((link) => link.child === 'naufal')!;
   const profile = async () =>
-    (await family(new NextRequest(`${origin}/api/family?kind=profile&id=naufal`))).json();
+    (await family(new NextRequest(`${origin}/api/keluarga?jenis=profil&id=naufal`))).json();
   signIn((await relative('uncle', ['budi'])).session);
   const hidden = await profile();
   expect(hidden.contactsHidden).toBe(true);
@@ -220,7 +220,7 @@ test('family accounts need a member, stay small, and can be created in bulk', as
   expect((await create(ids.slice(0, 6))).status).toBe(400);
   const list = async () =>
     (
-      await (await accountList(new NextRequest(`${origin}/api/accounts?kind=candidates`))).json()
+      await (await accountList(new NextRequest(`${origin}/api/akun?jenis=calon`))).json()
     ).people.map((p: { id: string }) => p.id);
   expect(await list()).toContain('siti');
   const made = await post(accounts, { action: 'bulk', personIds: ['siti', 'adi'] });

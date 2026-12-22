@@ -39,9 +39,10 @@ export async function api<T = Record<string, unknown>>(
       return null;
     });
     if (!res.ok || data === null) {
-      if (res.status === 401 && !/^\/api\/(auth|passkeys|invites)\b/.test(url)) {
+      if (res.status === 401 && !/^\/api\/(sesi|kunci-sandi|undangan)\b/.test(url)) {
         const here = window.location.pathname + window.location.search;
-        window.location.href = here === '/' ? '/masuk' : `/masuk?next=${encodeURIComponent(here)}`;
+        window.location.href =
+          here === '/' ? '/masuk' : `/masuk?lanjut=${encodeURIComponent(here)}`;
       }
       throw Object.assign(
         new Error(
@@ -108,7 +109,7 @@ export function Avatar({
           src={
             person.photoRef
               ? photoSource(person.photoRef, size === 'large' ? 'profile' : 'thumbnail')
-              : `/api/family?kind=photo&id=${encodeURIComponent(person.id)}&v=${person.version}&size=${size === 'large' ? 'profile' : 'thumbnail'}`
+              : `/api/keluarga?jenis=foto&id=${encodeURIComponent(person.id)}&v=${person.version}&ukuran=${size === 'large' ? 'besar' : 'kecil'}`
           }
           loading="lazy"
           draggable={false}
@@ -185,7 +186,7 @@ export function Modal({
 /** The partner to suggest as a child's other parent: only an unambiguous current one. */
 export async function soleCurrentPartner(id: string) {
   const { partners } = await api<{ partners: { person: Summary; former: boolean }[] }>(
-    `/api/family?kind=profile&id=${encodeURIComponent(id)}`,
+    `/api/keluarga?jenis=profil&id=${encodeURIComponent(id)}`,
   );
   const current = partners.filter((partner) => !partner.former);
   return current.length === 1 ? current[0].person : null;
@@ -288,7 +289,7 @@ export function PersonPicker({
     const controller = new AbortController();
     const timer = setTimeout(() => {
       api<{ people: typeof results; total: number }>(
-        `/api/family?kind=search${scope ? '&scope=identity' : ''}&q=${encodeURIComponent(query)}`,
+        `/api/keluarga?jenis=cari${scope ? '&untuk=identitas' : ''}&kata=${encodeURIComponent(query)}`,
         { signal: controller.signal },
       )
         .then((r) => {

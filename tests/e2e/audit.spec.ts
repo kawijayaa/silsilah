@@ -49,25 +49,25 @@ for (const theme of ['light', 'dark'])
       await snapshot(page, info, 'login');
       await page.goto('/masuk/admin');
       await expect(page).toHaveURL(/\/masuk$/);
-      await page.request.post('/api/auth', {
+      await page.request.post('/api/sesi', {
         headers: { Origin: origin },
         data: { username: 'keluarga', password: 'keluarga123' },
       });
       await page.goto('/masuk/siapa');
       await expect(page.getByRole('heading', { name: 'Siapa Anda dalam keluarga?' })).toBeVisible();
       await snapshot(page, info, 'identify');
-      await page.request.patch('/api/auth', {
+      await page.request.patch('/api/sesi', {
         headers: { Origin: origin },
         data: { personId: 'siti' },
       });
-      const profile = await (await page.request.get('/api/family?kind=profile&id=siti')).json();
-      let pending = (await (await page.request.get('/api/profile-requests')).json()).requests.find(
+      const profile = await (await page.request.get('/api/keluarga?jenis=profil&id=siti')).json();
+      let pending = (await (await page.request.get('/api/permintaan')).json()).requests.find(
         (r: { status: string }) => r.status === 'pending',
       );
       if (!pending) {
         expect(
           (
-            await page.request.post('/api/profile-requests', {
+            await page.request.post('/api/permintaan', {
               headers: { Origin: origin },
               data: {
                 action: 'submit',
@@ -77,11 +77,11 @@ for (const theme of ['light', 'dark'])
             })
           ).ok(),
         ).toBe(true);
-        pending = (await (await page.request.get('/api/profile-requests')).json()).requests.find(
+        pending = (await (await page.request.get('/api/permintaan')).json()).requests.find(
           (r: { status: string }) => r.status === 'pending',
         );
       }
-      await page.goto('/?target=siti');
+      await page.goto('/?fokus=siti');
       await expect(
         page.getByRole('button', { name: 'Buka profil Siti Nurhaliza', exact: true }),
       ).toBeVisible();
@@ -149,7 +149,7 @@ for (const theme of ['light', 'dark'])
         )
         .toBe(true);
       await snapshot(page, info, 'discovery');
-      await page.request.post('/api/auth', {
+      await page.request.post('/api/sesi', {
         headers: { Origin: origin },
         data: { username: 'admin', password: 'admin12345' },
       });
@@ -185,7 +185,7 @@ for (const theme of ['light', 'dark'])
       await page.getByRole('button', { name: 'Tolak', exact: true }).click();
       await expect(page.getByLabel('Alasan penolakan', { exact: true })).toBeVisible();
       await snapshot(page, info, 'request-rejection');
-      await page.goto('/?target=siti');
+      await page.goto('/?fokus=siti');
       await page.getByRole('button', { name: 'Buka profil Siti Nurhaliza', exact: true }).click();
       await page.getByRole('button', { name: 'Edit profil', exact: true }).click();
       await snapshot(page, info, 'member-editor');

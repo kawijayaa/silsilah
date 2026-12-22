@@ -10,14 +10,17 @@ export const dynamic = 'force-dynamic';
 export default async function ProposalsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ of?: string | string[] }>;
+  searchParams: Promise<{ kerabat?: string | string[]; of?: string | string[] }>;
 }) {
-  const { of } = await searchParams;
+  // `of` is what this was called before addresses were in Indonesian.
+  const { kerabat, of = kerabat } = await searchParams;
   return withRequestData(async () => {
     const session = await getSession();
     if (!session)
       redirect(
-        signInPath(typeof of === 'string' ? `/usulan?of=${encodeURIComponent(of)}` : '/usulan'),
+        signInPath(
+          typeof of === 'string' ? `/usulan?kerabat=${encodeURIComponent(of)}` : '/usulan',
+        ),
       );
     // Admins add members directly and review proposals on /permintaan.
     if (session.role !== 'family') redirect('/permintaan');

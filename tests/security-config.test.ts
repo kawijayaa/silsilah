@@ -27,10 +27,10 @@ it('production rejects the published demo credentials', () => {
 it('production session cookies are Secure even behind TLS termination', async () => {
   const { secureCookie } = await import('../src/lib/auth');
   const { NextRequest } = await import('next/server');
-  const upstream = new NextRequest('http://internal:3000/api/auth');
+  const upstream = new NextRequest('http://internal:3000/api/sesi');
   vi.stubEnv('NODE_ENV', 'production');
   expect(secureCookie(upstream)).toBe(true);
   vi.stubEnv('NODE_ENV', 'development');
   expect(secureCookie(upstream)).toBe(false);
-  expect(secureCookie(new NextRequest('https://example.test/api/auth'))).toBe(true);
+  expect(secureCookie(new NextRequest('https://example.test/api/sesi'))).toBe(true);
 });

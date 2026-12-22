@@ -52,7 +52,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
       createdAt: created_at,
       seen: !!seen_at,
     }));
-    if (req.nextUrl.searchParams.get('summary') === '1')
+    if (req.nextUrl.searchParams.get('baru') === '1')
       return json({ events: events.filter((event) => !event.seen).slice(0, 5) });
     const names = new Map(
       (await readFamily()).people.filter((p) => !p.archived).map((p) => [p.id, p.name]),

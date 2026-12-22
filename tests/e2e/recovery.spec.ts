@@ -4,7 +4,7 @@ test.beforeEach(async ({ page, context }) => {
   await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
   expect(
     (
-      await page.request.post('/api/auth', {
+      await page.request.post('/api/sesi', {
         headers: { Origin: origin },
         data: { username: 'admin', password: 'admin12345' },
       })
@@ -17,7 +17,7 @@ test('saving an account preserves its member while the linked profile is unavail
   const username = `audit-${Date.now()}`;
   expect(
     (
-      await page.request.post('/api/accounts', {
+      await page.request.post('/api/akun', {
         headers: { Origin: origin },
         data: {
           action: 'create',
@@ -31,7 +31,7 @@ test('saving an account preserves its member while the linked profile is unavail
     ).ok(),
   ).toBe(true);
   await page.goto('/kelola/akun');
-  await page.route('**/api/family?kind=profile&id=siti', (route) =>
+  await page.route('**/api/keluarga?jenis=profil&id=siti', (route) =>
     route.fulfill({
       status: 503,
       json: { error: 'Profil sementara tidak tersedia.' },
@@ -42,7 +42,7 @@ test('saving an account preserves its member while the linked profile is unavail
   await page.getByRole('combobox', { name: 'Peran', exact: true }).selectOption('admin');
   await page.getByRole('button', { name: 'Simpan akun', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  const account = (await (await page.request.get('/api/accounts')).json()).accounts.find(
+  const account = (await (await page.request.get('/api/akun')).json()).accounts.find(
     (a: { username: string }) => a.username === username,
   );
   expect(account.member_id).toBe('siti');
@@ -50,7 +50,7 @@ test('saving an account preserves its member while the linked profile is unavail
 });
 test('failed account and request lists recover through their retry controls', async ({ page }) => {
   let fail = true;
-  await page.route('**/api/accounts', (route) =>
+  await page.route('**/api/akun', (route) =>
     fail
       ? route.fulfill({ status: 503, json: { error: 'Akun sementara tidak tersedia.' } })
       : route.continue(),
@@ -67,7 +67,7 @@ test('failed account and request lists recover through their retry controls', as
   await expect(page.locator('.accounts-card')).toContainText('admin');
   await expect(page.locator('.accounts-card [role="alert"]')).toHaveCount(0);
   fail = true;
-  await page.route('**/api/profile-requests?compact=1', (route) =>
+  await page.route('**/api/permintaan?ringkas=1', (route) =>
     fail
       ? route.fulfill({ status: 503, json: { error: 'Permintaan sementara tidak tersedia.' } })
       : route.continue(),
@@ -106,7 +106,7 @@ test('search removes obsolete results while fetching a new name and mobile navig
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route('**/api/family?kind=search&q=Adi', async (route) => {
+  await page.route('**/api/keluarga?jenis=cari&kata=Adi', async (route) => {
     await gate;
     await route.continue();
   });
@@ -138,7 +138,7 @@ test('an unavailable archive list offers retry instead of falsely claiming to be
   page,
 }) => {
   let fail = true;
-  await page.route('**/api/family?kind=archived', (route) =>
+  await page.route('**/api/keluarga?jenis=arsip', (route) =>
     fail
       ? route.fulfill({ status: 503, json: { error: 'Arsip sementara tidak tersedia.' } })
       : route.continue(),
@@ -185,9 +185,9 @@ test('accounts linked to archived members can be disabled and explicitly unlinke
   page,
 }) => {
   const headers = { Origin: origin };
-  const original = (await (await page.request.get('/api/family?kind=profile&id=siti')).json())
+  const original = (await (await page.request.get('/api/keluarga?jenis=profil&id=siti')).json())
     .person;
-  const created = await page.request.post('/api/people', {
+  const created = await page.request.post('/api/anggota', {
     headers,
     data: {
       action: 'save',
@@ -207,7 +207,7 @@ test('accounts linked to archived members can be disabled and explicitly unlinke
   const username = `archived-audit-${Date.now()}`;
   expect(
     (
-      await page.request.post('/api/accounts', {
+      await page.request.post('/api/akun', {
         headers,
         data: {
           action: 'create',
@@ -221,7 +221,7 @@ test('accounts linked to archived members can be disabled and explicitly unlinke
     ).ok(),
   ).toBe(true);
   expect(
-    (await page.request.post('/api/people', { headers, data: { action: 'archive', id } })).ok(),
+    (await page.request.post('/api/anggota', { headers, data: { action: 'archive', id } })).ok(),
   ).toBe(true);
   await page.goto('/kelola/akun');
   await page.getByRole('button', { name: `Edit akun ${username}`, exact: true }).click();
@@ -232,7 +232,7 @@ test('accounts linked to archived members can be disabled and explicitly unlinke
   await page.getByRole('button', { name: 'Simpan akun', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const loadAccount = async () =>
-    (await (await page.request.get('/api/accounts')).json()).accounts.find(
+    (await (await page.request.get('/api/akun')).json()).accounts.find(
       (a: { username: string }) => a.username === username,
     );
   expect((await loadAccount()).active).toBe(false);

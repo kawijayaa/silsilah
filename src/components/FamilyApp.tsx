@@ -52,7 +52,7 @@ const FamilyGraph = dynamic(() => import('./FamilyGraph'), {
 const shortName = (person: Summary) => person.nickname || person.name.split(' ')[0];
 const pageUrls: Record<Page, string> = {
   tree: '/',
-  relations: '/?tool=relations',
+  relations: '/?halaman=hubungan',
   manage: '/kelola',
   requests: '/permintaan',
   proposals: '/usulan',
@@ -153,11 +153,11 @@ export default function FamilyApp({
 
   useEffect(() => {
     // Rotates a personal device's session token; a no-op for password sessions.
-    void fetch('/api/auth/renew', { method: 'POST' }).catch(() => {});
+    void fetch('/api/sesi/perpanjang', { method: 'POST' }).catch(() => {});
   }, []);
   const loadPending = useCallback(
     () =>
-      api<{ pending: number }>('/api/profile-requests?summary=1', { silent: true })
+      api<{ pending: number }>('/api/permintaan?jumlah=1', { silent: true })
         .then((r) => setPendingRequests(r.pending))
         .catch(() => {}),
     [],
@@ -201,7 +201,7 @@ export default function FamilyApp({
   const showInTree = async (person: Summary) => {
     if (!(await confirmDiscard(!hasTree))) return;
     if (!hasTree) {
-      window.location.href = `/?target=${encodeURIComponent(person.id)}`;
+      window.location.href = `/?fokus=${encodeURIComponent(person.id)}`;
       return;
     }
     view.showPerson(person);
@@ -230,14 +230,14 @@ export default function FamilyApp({
   async function logout() {
     if (!(await confirmDiscard(true))) return;
     try {
-      await api('/api/auth', { method: 'DELETE' });
+      await api('/api/sesi', { method: 'DELETE' });
       window.location.href = '/masuk';
     } catch (e) {
       setActionError((e as Error).message);
     }
   }
   const setArchived = (id: string, archived: boolean) =>
-    api('/api/people', {
+    api('/api/anggota', {
       method: 'POST',
       body: JSON.stringify({ action: archived ? 'archive' : 'restore', id }),
     });
@@ -267,7 +267,7 @@ export default function FamilyApp({
     setActionError('');
     try {
       const { person } = await api<Profile>(
-        `/api/family?kind=profile&id=${encodeURIComponent(from)}`,
+        `/api/keluarga?jenis=profil&id=${encodeURIComponent(from)}`,
       );
       setEditor({ kind: 'link', person, other: graph?.people.find((p) => p.id === to) });
     } catch (e) {

@@ -1,4 +1,5 @@
 'use client';
+import { genderWord } from '@/lib/addresses';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -111,8 +112,8 @@ export default function ProfileRequests({
     try {
       const result = await api<{ requests: typeof requests; autoApprove?: boolean }>(
         requestId
-          ? `/api/profile-requests?id=${encodeURIComponent(requestId)}`
-          : `/api/profile-requests?compact=1${personId ? '&person=' + encodeURIComponent(personId) : ''}`,
+          ? `/api/permintaan?id=${encodeURIComponent(requestId)}`
+          : `/api/permintaan?ringkas=1${personId ? '&anggota=' + encodeURIComponent(personId) : ''}`,
         { silent },
       );
       if (sequence !== loadSequence.current) return;
@@ -143,14 +144,14 @@ export default function ProfileRequests({
     let stale = false;
     const { name, dob = '', dobApprox, gender = 'unknown' } = proposed.changes;
     const query = new URLSearchParams({
-      kind: 'matches',
-      q: name,
-      dob,
-      approx: dobApprox ? '1' : '',
-      gender,
-      not: proposed.link!.of,
+      jenis: 'mirip',
+      kata: name,
+      lahir: dob,
+      perkiraan: dobApprox ? '1' : '',
+      kelamin: genderWord(gender),
+      kecuali: proposed.link!.of,
     });
-    api<{ matches: Match[] }>(`/api/family?${query}`, { silent: true })
+    api<{ matches: Match[] }>(`/api/keluarga?${query}`, { silent: true })
       .then((result) => {
         if (!stale) setMatches(result.matches);
       })
@@ -175,7 +176,7 @@ export default function ProfileRequests({
     setError('');
     setSuccess('');
     try {
-      await api('/api/profile-requests', {
+      await api('/api/permintaan', {
         method: 'POST',
         body: JSON.stringify({ id, action, reason }),
       });
@@ -197,7 +198,7 @@ export default function ProfileRequests({
     setSuccess('');
     try {
       const result = await withFreshIdentity(() =>
-        api<{ autoApprove: boolean }>('/api/profile-requests', {
+        api<{ autoApprove: boolean }>('/api/permintaan', {
           method: 'POST',
           body: JSON.stringify({ action: 'settings', autoApprove: next }),
         }),
@@ -517,7 +518,7 @@ export default function ProfileRequests({
                     <li key={person.id}>
                       <Avatar person={person} size="small" />
                       <span>
-                        <a href={`/?person=${encodeURIComponent(person.id)}`}>{person.name}</a>
+                        <a href={`/?fokus=${encodeURIComponent(person.id)}`}>{person.name}</a>
                         <small>
                           {[
                             person.dob.slice(0, 4),

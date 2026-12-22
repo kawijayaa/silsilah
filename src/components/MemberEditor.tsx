@@ -1,4 +1,5 @@
 'use client';
+import { genderWord } from '@/lib/addresses';
 import { Avatar as PhotoAvatar, AvatarImage, AvatarFallback } from './ui/avatar';
 import { useEffect, useRef, useState } from 'react';
 import { photoSource } from '@/lib/photo-reference';
@@ -145,7 +146,7 @@ export default function MemberEditor({
   useEffect(() => {
     if (!propose) return;
     api<{ requests: { personId: string; personName: string; status: string; link?: object }[] }>(
-      '/api/profile-requests?compact=1',
+      '/api/permintaan?ringkas=1',
       { silent: true },
     )
       .then(({ requests }) =>
@@ -165,7 +166,7 @@ export default function MemberEditor({
     if (!linking || !of || (as !== 'sibling' && as !== 'parent')) return;
     let stale = false;
     api<{ links: { child: string; type: string; person: Summary }[] }>(
-      `/api/family?kind=profile&id=${encodeURIComponent(of.id)}`,
+      `/api/keluarga?jenis=profil&id=${encodeURIComponent(of.id)}`,
     )
       .then(({ links }) => {
         if (stale) return;
@@ -228,15 +229,15 @@ export default function MemberEditor({
   };
   const findMatches = async (signal?: AbortSignal) => {
     const query = new URLSearchParams({
-      kind: 'matches',
-      q: values.name.trim(),
-      dob: values.dob,
-      approx: values.dobApprox ? '1' : '',
-      gender: values.gender,
+      jenis: 'mirip',
+      kata: values.name.trim(),
+      lahir: values.dob,
+      perkiraan: values.dobApprox ? '1' : '',
+      kelamin: genderWord(values.gender),
     });
     for (const known of [of, coParent, ...(parents || [])])
-      if (known) query.append('not', known.id);
-    return (await api<{ matches: Match[] }>(`/api/family?${query}`, { signal, silent: true }))
+      if (known) query.append('kecuali', known.id);
+    return (await api<{ matches: Match[] }>(`/api/keluarga?${query}`, { signal, silent: true }))
       .matches;
   };
   useEffect(() => {
@@ -292,13 +293,13 @@ export default function MemberEditor({
       const joined = { id: joining.person.id, link: link() };
       const r = requestMode
         ? await withFreshIdentity(() =>
-            post<{ id: string; status: 'pending' }>('/api/profile-requests', {
+            post<{ id: string; status: 'pending' }>('/api/permintaan', {
               action: 'submit',
               ...joined,
               note,
             }),
           )
-        : await post<{ id: string; status?: undefined }>('/api/people', {
+        : await post<{ id: string; status?: undefined }>('/api/anggota', {
             action: 'connect',
             ...joined,
           });
@@ -395,7 +396,7 @@ export default function MemberEditor({
       };
       const send = () =>
         post<{ id: string; status?: 'pending' | 'approved' }>(
-          requestMode || review ? '/api/profile-requests' : '/api/people',
+          requestMode || review ? '/api/permintaan' : '/api/anggota',
           {
             action: review ? 'approve' : requestMode ? 'submit' : 'save',
             id: review || person?.id,

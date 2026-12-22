@@ -5,7 +5,7 @@ test.beforeEach(async ({ page, context }) => {
   await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
   expect(
     (
-      await page.request.post('/api/auth', {
+      await page.request.post('/api/sesi', {
         headers,
         data: { username: 'admin', password: 'admin12345' },
       })
@@ -18,7 +18,7 @@ test('single-assignment login skips the chooser, enforces identity and edits, an
   browser,
 }) => {
   const username = `single-${Date.now()}`;
-  const created = await page.request.post('/api/accounts', {
+  const created = await page.request.post('/api/akun', {
     headers,
     data: {
       action: 'create',
@@ -42,20 +42,20 @@ test('single-assignment login skips the chooser, enforces identity and edits, an
     await expect(family.locator('.graph-area')).toHaveAttribute('data-target', 'siti');
     await family.goto('/masuk/siapa');
     await expect(family).toHaveURL(origin + '/');
-    const graph = await (await family.request.get(origin + '/api/family')).json();
+    const graph = await (await family.request.get(origin + '/api/keluarga')).json();
     expect(graph.people.some((person: { id: string }) => person.id === 'adi')).toBe(true);
     const identities = await (
-      await family.request.get(origin + '/api/family?kind=search&scope=identity&q=')
+      await family.request.get(origin + '/api/keluarga?jenis=cari&untuk=identitas&kata=')
     ).json();
     expect(identities.people.map((person: { id: string }) => person.id)).toEqual(['siti']);
     expect(
       (
-        await family.request.patch(origin + '/api/auth', { headers, data: { personId: 'adi' } })
+        await family.request.patch(origin + '/api/sesi', { headers, data: { personId: 'adi' } })
       ).status(),
     ).toBe(403);
     expect(
       (
-        await family.request.post(origin + '/api/profile-requests', {
+        await family.request.post(origin + '/api/permintaan', {
           headers,
           data: { action: 'submit', id: 'adi', person: {} },
         })
@@ -63,22 +63,22 @@ test('single-assignment login skips the chooser, enforces identity and edits, an
     ).toBe(400);
     // Someone else's record: a change is only ever a suggestion for an admin.
     const { person: adi } = await (
-      await family.request.get(origin + '/api/family?kind=profile&id=adi')
+      await family.request.get(origin + '/api/keluarga?jenis=profil&id=adi')
     ).json();
     const suggested = await (
-      await family.request.post(origin + '/api/profile-requests', {
+      await family.request.post(origin + '/api/permintaan', {
         headers,
         data: { action: 'submit', id: 'adi', person: { ...adi, birthplace: 'Kota usulan' } },
       })
     ).json();
     expect(suggested.status).toBe('pending');
     expect(
-      (await (await family.request.get(origin + '/api/family?kind=profile&id=adi')).json()).person
+      (await (await family.request.get(origin + '/api/keluarga?jenis=profil&id=adi')).json()).person
         .birthplace,
     ).not.toBe('Kota usulan');
     expect(
       (
-        await page.request.post('/api/profile-requests', {
+        await page.request.post('/api/permintaan', {
           headers,
           data: { action: 'reject', id: suggested.requestId, reason: 'Uji selesai' },
         })
@@ -92,7 +92,7 @@ test('single-assignment login skips the chooser, enforces identity and edits, an
     ).toHaveCount(0);
     expect(
       (
-        await family.request.delete(origin + '/api/accounts', {
+        await family.request.delete(origin + '/api/akun', {
           headers,
           data: { id: account.id, version: account.version },
         })
@@ -105,7 +105,7 @@ test('single-assignment login skips the chooser, enforces identity and edits, an
       .getByRole('button', { name: 'Batal', exact: true })
       .click();
     expect(
-      (await (await page.request.get('/api/accounts')).json()).accounts.some(
+      (await (await page.request.get('/api/akun')).json()).accounts.some(
         (user: { id: string }) => user.id === account.id,
       ),
     ).toBe(true);
@@ -117,10 +117,10 @@ test('single-assignment login skips the chooser, enforces identity and edits, an
     await expect(
       page.getByRole('button', { name: `Hapus akun ${username}`, exact: true }),
     ).toHaveCount(0);
-    expect((await family.request.get(origin + '/api/family?kind=meta')).status()).toBe(401);
+    expect((await family.request.get(origin + '/api/keluarga?jenis=info')).status()).toBe(401);
     expect(
       (
-        await family.request.post(origin + '/api/auth', {
+        await family.request.post(origin + '/api/sesi', {
           headers,
           data: { username, password: 'assigned-password' },
         })
@@ -150,7 +150,7 @@ test('multiple assignments restrict the chooser and permit requests for any assi
   await expect(dialog.locator('.selected-account-member')).toHaveCount(2);
   await dialog.getByRole('button', { name: 'Simpan akun', exact: true }).click();
   await expect(page.locator('.accounts-card')).toContainText(username);
-  const account = (await (await page.request.get('/api/accounts')).json()).accounts.find(
+  const account = (await (await page.request.get('/api/akun')).json()).accounts.find(
     (user: { username: string }) => user.username === username,
   );
   expect(account.member_ids).toEqual(['siti', 'naufal']);
@@ -158,7 +158,7 @@ test('multiple assignments restrict the chooser and permit requests for any assi
   await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
   const family = await context.newPage();
   try {
-    const login = await family.request.post(origin + '/api/auth', {
+    const login = await family.request.post(origin + '/api/sesi', {
       headers,
       data: { username, password: 'assigned-password' },
     });
@@ -166,28 +166,28 @@ test('multiple assignments restrict the chooser and permit requests for any assi
     await family.goto('/masuk/siapa');
     await expect(family.getByRole('heading', { name: 'Siapa Anda dalam keluarga?' })).toBeVisible();
     const identities = await (
-      await family.request.get(origin + '/api/family?kind=search&scope=identity&q=')
+      await family.request.get(origin + '/api/keluarga?jenis=cari&untuk=identitas&kata=')
     ).json();
     expect(new Set(identities.people.map((person: { id: string }) => person.id))).toEqual(
       new Set(['siti', 'naufal']),
     );
     expect(
       (
-        await family.request.patch(origin + '/api/auth', { headers, data: { personId: 'siti' } })
+        await family.request.patch(origin + '/api/sesi', { headers, data: { personId: 'siti' } })
       ).ok(),
     ).toBe(true);
-    await family.goto('/?target=naufal');
+    await family.goto('/?fokus=naufal');
     await family.getByRole('button', { name: 'Buka profil Naufal Aditya', exact: true }).click();
     await expect(
       family.getByRole('button', { name: 'Ajukan perubahan profil', exact: true }),
     ).toBeVisible();
     const profile = (
-      await (await family.request.get(origin + '/api/family?kind=profile&id=naufal')).json()
+      await (await family.request.get(origin + '/api/keluarga?jenis=profil&id=naufal')).json()
     ).person;
     // No changes returns a domain validation error, rather than authorization denial.
     expect(
       (
-        await family.request.post(origin + '/api/profile-requests', {
+        await family.request.post(origin + '/api/permintaan', {
           headers,
           data: { action: 'submit', id: 'naufal', person: profile },
         })
@@ -195,10 +195,10 @@ test('multiple assignments restrict the chooser and permit requests for any assi
     ).toBe(400);
     expect(
       (
-        await family.request.patch(origin + '/api/auth', { headers, data: { personId: 'adi' } })
+        await family.request.patch(origin + '/api/sesi', { headers, data: { personId: 'adi' } })
       ).status(),
     ).toBe(403);
-    const changed = await page.request.post('/api/accounts', {
+    const changed = await page.request.post('/api/akun', {
       headers,
       data: {
         action: 'update',
@@ -209,16 +209,16 @@ test('multiple assignments restrict the chooser and permit requests for any assi
       },
     });
     expect(changed.ok()).toBe(true);
-    expect((await family.request.get(origin + '/api/family?kind=meta')).status()).toBe(401);
+    expect((await family.request.get(origin + '/api/keluarga?jenis=info')).status()).toBe(401);
     expect(
       (
-        await page.request.delete('/api/accounts', {
+        await page.request.delete('/api/akun', {
           headers,
           data: { id: 'env-admin', version: 0 },
         })
       ).status(),
     ).toBe(403);
-    const adminCreated = await page.request.post('/api/accounts', {
+    const adminCreated = await page.request.post('/api/akun', {
       headers,
       data: {
         action: 'create',
@@ -228,13 +228,13 @@ test('multiple assignments restrict the chooser and permit requests for any assi
       },
     });
     const admin = (await adminCreated.json()).account;
-    await family.request.post(origin + '/api/auth', {
+    await family.request.post(origin + '/api/sesi', {
       headers,
       data: { username: admin.username, password: 'assigned-password' },
     });
     expect(
       (
-        await family.request.delete(origin + '/api/accounts', {
+        await family.request.delete(origin + '/api/akun', {
           headers,
           data: { id: admin.id, version: admin.version },
         })
@@ -268,7 +268,7 @@ test('an admin creates an account from a member profile and gets a device invite
     await expect(devices.getByLabel('Tautan undangan', { exact: true })).toHaveValue(
       /\/masuk\/undangan#/,
     );
-    const account = (await (await page.request.get('/api/accounts')).json()).accounts.find(
+    const account = (await (await page.request.get('/api/akun')).json()).accounts.find(
       (user: { username: string }) => user.username === username,
     );
     expect(account).toMatchObject({ role: 'family', member_ids: ['naufal'], active: true });
@@ -280,11 +280,11 @@ test('an admin creates an account from a member profile and gets a device invite
     await expect(notice).toContainText('Anggota ini sudah memiliki akun:');
     await expect(notice).toContainText(username);
   } finally {
-    const account = (await (await page.request.get('/api/accounts')).json()).accounts.find(
+    const account = (await (await page.request.get('/api/akun')).json()).accounts.find(
       (user: { username: string }) => user.username === username,
     );
     if (account)
-      await page.request.delete('/api/accounts', {
+      await page.request.delete('/api/akun', {
         headers,
         data: { id: account.id, version: account.version },
       });

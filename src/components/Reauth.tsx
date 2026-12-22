@@ -44,7 +44,7 @@ export default function ReauthDialog() {
       setPassword('');
       setError('');
       setMethods(null);
-      api<{ passkeys: number; password: boolean }>('/api/passkeys')
+      api<{ passkeys: number; password: boolean }>('/api/kunci-sandi')
         .then(setMethods)
         .catch((e) => setError((e as Error).message));
     };
@@ -115,7 +115,7 @@ export default function ReauthDialog() {
             onSubmit={(event) => {
               event.preventDefault();
               void attempt(() =>
-                api('/api/auth/reauth', { method: 'POST', body: JSON.stringify({ password }) }),
+                api('/api/sesi/konfirmasi', { method: 'POST', body: JSON.stringify({ password }) }),
               );
             }}
           >

@@ -10,12 +10,12 @@ export const GET = withRequestData(async (request: NextRequest) => {
   try {
     const session = await authorized(),
       family = await readFamily();
-    const photo = request.nextUrl.searchParams.get('photo') || '';
+    const photo = request.nextUrl.searchParams.get('foto') || '';
     if (!isStoredPhoto(photo) || !canViewPhoto(family, session, photo))
       throw new HttpError(404, 'Foto tidak tersedia.');
     return await storedPhotoResponse(
       photo,
-      request.nextUrl.searchParams.get('size') === 'thumbnail',
+      request.nextUrl.searchParams.get('ukuran') === 'kecil',
       request.headers,
     );
   } catch (error) {

@@ -35,7 +35,7 @@ export default function LinkEditor({
     [dirty, setDirty] = useState(false),
     [removed, setRemoved] = useState<{ name: string; body: Record<string, string> } | null>(null);
   const load = () =>
-    api<Profile>(`/api/family?kind=profile&id=${encodeURIComponent(person.id)}`)
+    api<Profile>(`/api/keluarga?jenis=profil&id=${encodeURIComponent(person.id)}`)
       .then(setProfile)
       .catch((e) => setError(e.message));
   useEffect(() => {
@@ -46,7 +46,7 @@ export default function LinkEditor({
     setBusy(true);
     setError('');
     try {
-      await api('/api/people', {
+      await api('/api/anggota', {
         method: 'POST',
         body: JSON.stringify({
           action: 'link',
@@ -73,7 +73,7 @@ export default function LinkEditor({
     setError('');
     setRemoved(null);
     try {
-      await api('/api/people', {
+      await api('/api/anggota', {
         method: 'POST',
         body: JSON.stringify({ action: 'unlink', linkId: id }),
       });
@@ -104,7 +104,7 @@ export default function LinkEditor({
     setBusy(true);
     setError('');
     try {
-      await api('/api/people', {
+      await api('/api/anggota', {
         method: 'POST',
         body: JSON.stringify({
           action: 'married',
@@ -125,7 +125,7 @@ export default function LinkEditor({
     setBusy(true);
     setError('');
     try {
-      await api('/api/people', {
+      await api('/api/anggota', {
         method: 'POST',
         body: JSON.stringify({ action: 'link', ...removed.body }),
       });

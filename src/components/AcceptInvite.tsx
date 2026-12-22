@@ -47,7 +47,7 @@ export default function AcceptInvite({ recovery = false }: { recovery?: boolean 
       });
   }, []);
   function send<T>(action: 'inspect' | 'accept', secret: string) {
-    return api<T>(recovery ? '/api/recovery' : '/api/invites', {
+    return api<T>(recovery ? '/api/pemulihan' : '/api/undangan', {
       method: 'POST',
       body: JSON.stringify({ action, [recovery ? 'code' : 'token']: secret }),
     });

@@ -55,7 +55,7 @@ export default function DeviceAccess({
     });
   useEffect(() => {
     const controller = new AbortController();
-    api<Overview>('/api/devices?account=' + encodeURIComponent(account.id), {
+    api<Overview>('/api/perangkat?akun=' + encodeURIComponent(account.id), {
       signal: controller.signal,
     })
       .then((result) => {
@@ -71,7 +71,7 @@ export default function DeviceAccess({
     setError('');
     setNotice('');
     try {
-      const result = await api<{ token?: string; code?: string }>('/api/devices', {
+      const result = await api<{ token?: string; code?: string }>('/api/perangkat', {
         method: 'POST',
         body: JSON.stringify({ action, accountId: account.id, id, helperIds }),
       });
@@ -369,7 +369,7 @@ function Helpers({
     [failed, setFailed] = useState(false);
   useEffect(() => {
     let stale = false;
-    api<{ accounts: AccountOption[] }>('/api/accounts', { silent: true })
+    api<{ accounts: AccountOption[] }>('/api/akun', { silent: true })
       .then((result) => {
         if (stale) return;
         const usable = result.accounts.filter(

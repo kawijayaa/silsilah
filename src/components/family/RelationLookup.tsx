@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Network, X } from 'lucide-react';
+import { viewAddress } from '@/lib/addresses';
 import { Button } from '@/components/ui/button';
 import { namedRelationshipLabel } from '@/lib/i18n';
 import { explainPath } from '@/lib/relation-explain';
@@ -15,7 +16,7 @@ import type { RelationResult } from './types';
 
 /** Everything opens this address: refresh, Back, and relatives it is shared with. */
 export const relationUrl = (reference: string, other: string) =>
-  `/?${new URLSearchParams({ tool: 'relations', ref: reference, with: other })}`;
+  `/?${viewAddress({ relations: true, reference, compared: other })}`;
 
 /** One question, "who do you want to know about?", answered as soon as someone is picked. */
 export default function RelationLookup({
@@ -60,7 +61,7 @@ export default function RelationLookup({
     setResult((current) => (current?.a.id === from && current.b.id === other ? current : null));
     const controller = new AbortController();
     api<RelationResult>(
-      `/api/family?kind=relation&a=${encodeURIComponent(from)}&b=${encodeURIComponent(other)}`,
+      `/api/keluarga?jenis=hubungan&acuan=${encodeURIComponent(from)}&dengan=${encodeURIComponent(other)}`,
       { signal: controller.signal },
     )
       .then((found) => {
@@ -89,7 +90,7 @@ export default function RelationLookup({
     if (!ids.length) return setRecent([]);
     const controller = new AbortController();
     api<{ people: Summary[] }>(
-      `/api/family?kind=people&${ids.map((id) => `id=${encodeURIComponent(id)}`).join('&')}`,
+      `/api/keluarga?jenis=anggota&${ids.map((id) => `id=${encodeURIComponent(id)}`).join('&')}`,
       { signal: controller.signal, silent: true },
     )
       .then(({ people }) => {

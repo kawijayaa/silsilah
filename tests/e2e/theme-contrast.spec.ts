@@ -117,7 +117,7 @@ for (const theme of ['light', 'dark', 'system'] as const) {
       path: test.info().outputPath(`login-${theme}.png`),
       animations: 'disabled',
     });
-    const login = await page.request.post('/api/auth', {
+    const login = await page.request.post('/api/sesi', {
       headers: { Origin: 'http://127.0.0.1:3100' },
       data: { username: 'admin', password: 'admin12345' },
     });
@@ -179,11 +179,11 @@ test('text beneath a deceased member stands out and stays readable in both theme
 }) => {
   const origin = 'http://127.0.0.1:3100';
   await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
-  const graph = await (await page.request.get('/api/family?mode=all')).json();
+  const graph = await (await page.request.get('/api/keluarga?tampilan=semua')).json();
   const deceased = graph.people.find((person: { deceased: boolean }) => person.deceased);
   const living = graph.people.find((person: { deceased: boolean }) => !person.deceased);
   const measure = (selector: string) =>
@@ -213,7 +213,7 @@ test('text beneath a deceased member stands out and stays readable in both theme
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     for (const reference of [living.id, deceased.id]) {
-      await page.goto(`/?ref=${reference}&target=${deceased.id}`);
+      await page.goto(`/?acuan=${reference}&fokus=${deceased.id}`);
       const selector =
         reference === deceased.id ? '.member-card.deceased.reference' : '.member-card.deceased';
       await expect(page.locator(selector).first()).toBeVisible();

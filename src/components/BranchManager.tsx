@@ -40,7 +40,7 @@ export default function BranchManager({
     setBusy(true);
     setError('');
     try {
-      await api('/api/branches', {
+      await api('/api/cabang', {
         method: 'POST',
         body: JSON.stringify({ action: 'delete', id: branch.id, version: branch.version }),
       });
@@ -178,7 +178,7 @@ function BranchEditor({
     }
     setBusy(true);
     try {
-      await api('/api/branches', {
+      await api('/api/cabang', {
         method: 'POST',
         body: JSON.stringify({
           action: 'save',

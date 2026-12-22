@@ -28,7 +28,7 @@ export default function ReviewNotice({
   const [reviewed, setReviewed] = useState<ReviewedRequest[]>([]);
   useEffect(() => {
     let stale = false;
-    api<{ requests: ReviewedRequest[] }>('/api/profile-requests?compact=1', { silent: true })
+    api<{ requests: ReviewedRequest[] }>('/api/permintaan?ringkas=1', { silent: true })
       .then((result) => {
         if (stale) return;
         let seen = '';

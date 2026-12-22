@@ -8,7 +8,7 @@ test('admins create ancestry branches, graph filters and profile badges update, 
   await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
   expect(
     (
-      await page.request.post('/api/auth', {
+      await page.request.post('/api/sesi', {
         headers: { Origin: origin },
         data: { username: 'admin', password: 'admin12345' },
       })
@@ -23,7 +23,7 @@ test('admins create ancestry branches, graph filters and profile badges update, 
   await expect(page.getByLabel('Sertakan pasangan saat ini', { exact: true })).not.toBeChecked();
   await page.getByRole('button', { name: 'Simpan cabang', exact: true }).click();
   await expect(page.locator('.branch-row strong')).toHaveText('Keluarga Nurhaliza');
-  const meta = await (await page.request.get('/api/family?kind=meta')).json();
+  const meta = await (await page.request.get('/api/keluarga?jenis=info')).json();
   const branch = meta.branches.find((item: { name: string }) => item.name === 'Nurhaliza');
   await context.addCookies([{ name: 'silsilah_locale', value: 'en', url: origin }]);
   await page.reload();
@@ -31,12 +31,12 @@ test('admins create ancestry branches, graph filters and profile badges update, 
   await page.getByRole('button', { name: 'Edit branch Nurhaliza Family', exact: true }).click();
   await expect(page.getByLabel('Branch name', { exact: true })).toHaveValue('Nurhaliza');
   await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
-  const filtered = await (await page.request.get(`/api/family?branch=${branch.id}`)).json();
+  const filtered = await (await page.request.get(`/api/keluarga?cabang=${branch.id}`)).json();
   expect(filtered.people.map((person: { id: string }) => person.id)).toEqual(
     expect.arrayContaining(['siti', 'naufal', 'aisha']),
   );
   expect(filtered.people.map((person: { id: string }) => person.id)).not.toContain('adi');
-  await page.goto('/?mode=all');
+  await page.goto('/?tampilan=semua');
   await page.getByLabel('Cabang keluarga', { exact: true }).selectOption(branch.id);
   await expect(
     page.getByLabel('Cabang keluarga', { exact: true }).locator('option:checked'),
@@ -60,19 +60,19 @@ test('admins create ancestry branches, graph filters and profile badges update, 
   await page.getByLabel('Sertakan pasangan saat ini', { exact: true }).check();
   await page.getByRole('button', { name: 'Simpan cabang', exact: true }).click();
   await expect(page.locator('.branch-row')).toContainText(`${filtered.shown + 1} anggota aktif`);
-  const exported = await (await page.request.get('/api/family?kind=export')).json();
+  const exported = await (await page.request.get('/api/keluarga?jenis=ekspor')).json();
   expect(
     exported.branches.find((item: { id: string }) => item.id === branch.id).includeSpouses,
   ).toBe(true);
   const family = await browser.newContext();
   try {
-    await family.request.post(`${origin}/api/auth`, {
+    await family.request.post(`${origin}/api/sesi`, {
       headers: { Origin: origin },
       data: { username: 'keluarga', password: 'keluarga123' },
     });
     expect(
       (
-        await family.request.post(`${origin}/api/branches`, {
+        await family.request.post(`${origin}/api/cabang`, {
           headers: { Origin: origin },
           data: { action: 'delete', id: branch.id, version: 2 },
         })

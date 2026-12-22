@@ -62,7 +62,7 @@ export default function Login({
     setBusy(true);
     setError('');
     try {
-      const result = await api<{ role: 'admin' | 'family'; skipIdentity?: boolean }>('/api/auth', {
+      const result = await api<{ role: 'admin' | 'family'; skipIdentity?: boolean }>('/api/sesi', {
         method: 'POST',
         body: JSON.stringify({ username, password, remember }),
       });
@@ -123,7 +123,7 @@ export default function Login({
                   </p>
                 )
               ) : (
-                <form method="post" action="/api/auth" onSubmit={submit}>
+                <form method="post" action="/api/sesi" onSubmit={submit}>
                   <Label className="field">
                     <span>
                       {t('Nama pengguna')} <span className="required-mark" aria-hidden="true" />

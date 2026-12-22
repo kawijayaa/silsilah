@@ -214,7 +214,7 @@ function Backup() {
           setBusy(true);
           setError('');
           try {
-            await downloadJson('/api/family?kind=export', 'silsilah.json');
+            await downloadJson('/api/keluarga?jenis=ekspor', 'silsilah.json');
           } catch (e) {
             setError((e as Error).message);
           } finally {
@@ -254,7 +254,7 @@ function ArchivedMembers({
     const controller = new AbortController();
     setLoading(true);
     setError('');
-    api<{ people: Summary[] }>('/api/family?kind=archived', { signal: controller.signal })
+    api<{ people: Summary[] }>('/api/keluarga?jenis=arsip', { signal: controller.signal })
       .then((r) => {
         if (!controller.signal.aborted) setPeople(r.people);
       })
@@ -270,7 +270,10 @@ function ArchivedMembers({
     setRestoring(id);
     setError('');
     try {
-      await api('/api/people', { method: 'POST', body: JSON.stringify({ action: 'restore', id }) });
+      await api('/api/anggota', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'restore', id }),
+      });
       onRefresh();
       notify(t('Anggota dipulihkan.'));
     } catch (e) {

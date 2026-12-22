@@ -11,11 +11,11 @@ import { deviceSession, newSession, signSession } from '../src/lib/auth';
 import { createAccount } from '../src/lib/accounts';
 import { createDevice, deviceActive, findDevice } from '../src/lib/devices';
 import { mutateFamily, readFamily } from '../src/lib/store';
-import { GET as family } from '../src/app/api/family/route';
-import { POST as people } from '../src/app/api/people/route';
-import { POST as accounts } from '../src/app/api/accounts/route';
-import { DELETE as logout } from '../src/app/api/auth/route';
-import { POST as renew } from '../src/app/api/auth/renew/route';
+import { GET as family } from '../src/app/api/keluarga/route';
+import { POST as people } from '../src/app/api/anggota/route';
+import { POST as accounts } from '../src/app/api/akun/route';
+import { DELETE as logout } from '../src/app/api/sesi/route';
+import { POST as renew } from '../src/app/api/sesi/perpanjang/route';
 
 const origin = 'http://localhost:3000';
 let directory: string;
@@ -33,7 +33,7 @@ afterEach(async () => {
 });
 const signIn = (session: Session) => (jar.value = signSession(session));
 const read = async (query: string) =>
-  (await family(new NextRequest(`${origin}/api/family?${query}`))).json();
+  (await family(new NextRequest(`${origin}/api/keluarga?${query}`))).json();
 const request = (url: string, method: string, data?: object) =>
   new NextRequest(origin + url, {
     method,
@@ -53,12 +53,12 @@ async function phone() {
 
 test('depth 0 loads every generation while a missing depth stays at two', async () => {
   const shown = async (depth: string) =>
-    (await read(`focus=siti&ref=siti&mode=ancestors${depth}`)).people.map(
+    (await read(`fokus=siti&acuan=siti&tampilan=leluhur${depth}`)).people.map(
       (person: { id: string }) => person.id,
     );
   expect(await shown('')).not.toContain('hasan');
-  expect(await shown('&depth=0')).toContain('hasan');
-  expect(await shown('&depth=2')).toEqual(await shown(''));
+  expect(await shown('&generasi=0')).toContain('hasan');
+  expect(await shown('&generasi=2')).toEqual(await shown(''));
 });
 test('an empty family returns an empty tree and no starting person', async () => {
   await mutateFamily((f) => {
@@ -66,36 +66,36 @@ test('an empty family returns an empty tree and no starting person', async () =>
     f.parents = [];
     f.partners = [];
   });
-  for (const query of ['', 'focus=&ref=', 'focus=&ref=&mode=nearby&depth=0'])
+  for (const query of ['', 'fokus=&acuan=', 'fokus=&acuan=&tampilan=dekat&generasi=0'])
     expect(await read(query)).toMatchObject({ people: [], parents: [], count: 0, shown: 0 });
-  expect(await read('kind=meta&ref=&focus=')).toMatchObject({ startingPerson: null, count: 0 });
+  expect(await read('jenis=info&acuan=&fokus=')).toMatchObject({ startingPerson: null, count: 0 });
 });
 test('removing a relationship records both names, and history is searchable in English', async () => {
   const link = (await readFamily()).parents.find(
     (e) => e.parent === 'rahmat' && e.child === 'siti',
   )!;
-  await people(request('/api/people', 'POST', { action: 'unlink', linkId: link.id }));
-  const { entries } = await read('kind=audit&q=removed');
+  await people(request('/api/anggota', 'POST', { action: 'unlink', linkId: link.id }));
+  const { entries } = await read('jenis=riwayat&kata=removed');
   expect(entries[0]).toMatchObject({
     action: 'Menghapus hubungan Rahmat Wiratama → Siti Nurhaliza',
     person: 'siti',
   });
-  expect((await read('kind=audit&q=menghapus')).total).toBe(1);
+  expect((await read('jenis=riwayat&kata=menghapus')).total).toBe(1);
 });
 test('signing out revokes the device without rewriting the family record', async () => {
   const { device, session } = await phone();
   const { revision } = await readFamily();
   signIn(session);
-  expect((await logout(request('/api/auth', 'DELETE'))).status).toBe(200);
+  expect((await logout(request('/api/sesi', 'DELETE'))).status).toBe(200);
   expect(deviceActive((await findDevice(device.id))!)).toBe(false);
   expect((await readFamily()).revision).toBe(revision);
-  expect((await renew(request('/api/auth/renew', 'POST'))).status).toBe(401);
+  expect((await renew(request('/api/sesi/perpanjang', 'POST'))).status).toBe(401);
 });
 test('a password reset signs out devices; other account edits keep them', async () => {
   const { account, device } = await phone();
   const save = async (version: number, change: object) => {
     const response = await accounts(
-      request('/api/accounts', 'POST', {
+      request('/api/akun', 'POST', {
         action: 'update',
         id: account.id,
         version,

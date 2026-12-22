@@ -5,7 +5,7 @@ test.beforeEach(async ({ context }) => {
   await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
 });
 async function admin(page: Page) {
-  await page.request.post('/api/auth', {
+  await page.request.post('/api/sesi', {
     headers,
     data: { username: 'admin', password: 'admin12345' },
   });
@@ -19,17 +19,17 @@ async function openProfile(page: Page, name: string) {
 }
 /** Restores the family afterwards: these tests add and archive members. */
 async function withRestoredFamily(page: Page, run: () => Promise<void>) {
-  const backup = await (await page.request.get('/api/family?kind=export')).json();
+  const backup = await (await page.request.get('/api/keluarga?jenis=ekspor')).json();
   try {
     await run();
   } finally {
     const preview = await (
-      await page.request.post('/api/import', {
+      await page.request.post('/api/impor', {
         headers,
         data: { action: 'preview', mode: 'replace', data: backup },
       })
     ).json();
-    const restore = await page.request.post('/api/import', {
+    const restore = await page.request.post('/api/impor', {
       headers,
       data: { action: 'apply', mode: 'replace', data: backup, revision: preview.revision },
     });
@@ -45,10 +45,10 @@ test('the tree view lives in the URL: Back restores it and shared links open it'
   await expect(page.locator('.member-card').first()).toBeVisible();
   const otherViews = page.getByLabel('Tampilan lainnya', { exact: true });
   await otherViews.selectOption('ancestors');
-  await expect(page).toHaveURL(/mode=ancestors/);
-  await expect(page).toHaveURL(/depth=2/);
+  await expect(page).toHaveURL(/tampilan=leluhur/);
+  await expect(page).toHaveURL(/generasi=2/);
   await otherViews.selectOption('descendants');
-  await expect(page).toHaveURL(/mode=descendants/);
+  await expect(page).toHaveURL(/tampilan=keturunan/);
   await page.goBack();
   await expect(otherViews).toHaveValue('ancestors');
   // Going back past the first change returns to the view the page opened with.
@@ -60,7 +60,7 @@ test('the tree view lives in the URL: Back restores it and shared links open it'
   await page.goForward();
   await expect(otherViews).toHaveValue('ancestors');
   // A shared link restores the reference person and view.
-  await page.goto('/?ref=budi&target=budi&mode=nearby&depth=1');
+  await page.goto('/?acuan=budi&fokus=budi&tampilan=dekat&generasi=1');
   await expect(page.locator('.reference-select strong')).toHaveText(/Budi/);
   await expect(otherViews).toHaveValue('nearby');
   await expect(page.locator('.member-card.reference')).toContainText('Budi');
@@ -123,7 +123,7 @@ test('admins quick-add relatives, see duplicate warnings, undo archiving and rea
     expect(
       (
         await (
-          await page.request.get(`/api/family?kind=audit&q=${encodeURIComponent(name)}`)
+          await page.request.get(`/api/keluarga?jenis=riwayat&kata=${encodeURIComponent(name)}`)
         ).json()
       ).total,
     ).toBeGreaterThanOrEqual(3);
@@ -150,7 +150,7 @@ test('removed relationships can be restored from the relationship editor', async
 
 test('relationship paths explain each step in plain words', async ({ page }) => {
   await admin(page);
-  await page.goto('/?tool=relations');
+  await page.goto('/?halaman=hubungan');
   await page.getByRole('combobox', { name: 'Cari anggota keluarga…' }).fill('Budi');
   await page.getByRole('option').filter({ hasText: 'Budi Wiratama' }).click();
   const explanation = page.locator('.path-explanation');
@@ -201,16 +201,16 @@ test('members are told when an admin has reviewed their profile request', async 
     const member = await browser.newContext();
     await member.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
     const memberPage = await member.newPage();
-    await memberPage.request.post('/api/auth', {
+    await memberPage.request.post('/api/sesi', {
       headers,
       data: { username: 'keluarga', password: 'keluarga123' },
     });
-    await memberPage.request.patch('/api/auth', { headers, data: { personId: 'siti' } });
+    await memberPage.request.patch('/api/sesi', { headers, data: { personId: 'siti' } });
     const { person } = await (
-      await memberPage.request.get('/api/family?kind=profile&id=siti')
+      await memberPage.request.get('/api/keluarga?jenis=profil&id=siti')
     ).json();
     const { id: _id, archived: _archived, ...values } = person;
-    const submitted = await memberPage.request.post('/api/profile-requests', {
+    const submitted = await memberPage.request.post('/api/permintaan', {
       headers,
       data: {
         action: 'submit',
@@ -220,7 +220,7 @@ test('members are told when an admin has reviewed their profile request', async 
     });
     expect(submitted.status()).toBe(200);
     const { requestId } = await submitted.json();
-    const reviewed = await page.request.post('/api/profile-requests', {
+    const reviewed = await page.request.post('/api/permintaan', {
       headers,
       data: { action: 'reject', id: requestId, reason: 'Data pekerjaan perlu dicek.' },
     });
