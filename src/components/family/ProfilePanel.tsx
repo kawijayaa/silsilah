@@ -58,7 +58,7 @@ export default function ProfilePanel({
   onCreateAccount: (person: Person) => void;
   onArchive: (person: Person) => void;
 }) {
-  const { t } = usePreferences();
+  const { t, kin } = usePreferences();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loadError, setLoadError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -134,7 +134,9 @@ export default function ProfilePanel({
               reference &&
               namedRelationshipLabel(profile.relation.label) && (
                 <div className="generation-box">
-                  <strong>{t(profile.relation.label)}</strong>
+                  <strong>
+                    {kin(profile.relation.label, { ...profile.relation, gender: person.gender })}
+                  </strong>
                   <span>
                     {t('terhadap')} {reference.name}
                   </span>
@@ -183,7 +185,7 @@ export default function ProfilePanel({
                   <Button asChild variant="outline">
                     <a href={`/usulan?of=${encodeURIComponent(person.id)}`}>
                       <UserPlus size={16} />
-                      {t('Usulkan anggota baru')}
+                      {t('Ajukan anggota baru')}
                     </a>
                   </Button>
                 </div>
@@ -331,6 +333,9 @@ function ProfileDetails({ person, contactsHidden }: { person: Person; contactsHi
         {age && t(`${age.min === age.max ? age.min : `${age.min}–${age.max}`} tahun`)}
       </Field>
       <Field label={t('Tanggal lahir')}>{formatDisplayDate(person.dob, locale)}</Field>
+      <Field label={t('Urutan kelahiran')}>
+        {person.birthOrder && t(`Anak ke-${person.birthOrder}`)}
+      </Field>
       {person.deceased && (
         <Field label={t('Tanggal meninggal')}>
           {formatDisplayDate(person.dod || '', locale) || t('Belum dicatat')}

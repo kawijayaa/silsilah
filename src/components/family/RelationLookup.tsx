@@ -19,7 +19,7 @@ export default function RelationLookup({
   onProfile: (id: string) => void;
   onPath: (r: RelationResult) => void;
 }) {
-  const { t, locale } = usePreferences();
+  const { t, kin, locale } = usePreferences();
 
   const [a, setA] = useState<Summary | null>(reference),
     [b, setB] = useState<Summary | null>(null),
@@ -116,7 +116,13 @@ export default function RelationLookup({
       )}
       {result && (
         <article ref={resultElement} className="relation-result" aria-live="polite">
-          {relationName && <h2>{t(result.a.id === result.b.id ? 'Orang acuan' : relationName)}</h2>}
+          {relationName && (
+            <h2>
+              {result.a.id === result.b.id
+                ? t('Orang acuan')
+                : kin(relationName, { ...result, gender: result.b.gender })}
+            </h2>
+          )}
           <p>
             <strong>{result.b.name}</strong> {t('terhadap')} <strong>{result.a.name}</strong>
           </p>

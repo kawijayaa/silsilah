@@ -37,6 +37,11 @@ export const personSchema = z.object({
     (v) => !v || /^\d{4}(-\d{2}(-\d{2})?)?$/.test(v),
     'Tanggal lahir tidak valid.',
   ),
+  /** Absent stays absent, so saving older records never invents a change; empty clears it. */
+  birthOrder: z
+    .union([z.number().int().min(1).max(30), z.literal(''), z.null()])
+    .transform((value) => value || null)
+    .optional(),
   residence: text(),
   email: z
     .string()

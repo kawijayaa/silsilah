@@ -1,4 +1,4 @@
-import type { Family, Relation, Summary, Gender } from './types';
+import type { Family, Relation, Seniority, Summary, Gender } from './types';
 type Witness = { distance: number; path: string[]; adoptive: boolean; unspecified: boolean };
 function marriageLabel(steps: string[], gender: Gender) {
   const gendered = (male: string, female: string, neutral: string) =>
@@ -54,6 +54,12 @@ function marriageLabel(steps: string[], gender: Gender) {
       return undefined;
   }
 }
+/** Older or younger only when the recorded parts of both dates differ: 1960 against 1960-05 is open. */
+export function compareBirthDates(a: string, b: string): Seniority | undefined {
+  const length = Math.min(a.length, b.length);
+  const [x, y] = [a.slice(0, length), b.slice(0, length)];
+  return !length || x === y ? undefined : x < y ? 'older' : 'younger';
+}
 export class Kinship {
   people: Map<string, Family['people'][number]>;
   parents = new Map<string, Family['parents']>();
@@ -92,6 +98,35 @@ export class Kinship {
     return same(all) && links.flat().some((x) => x.type === 'unspecified')
       ? 'Saudara (jenis hubungan belum dicatat)'
       : 'Saudara seayah / seibu';
+  }
+  /** Whether `a` was born before `b`, or undefined when the records do not settle it. */
+  private bornBefore(a: string, b: string): Seniority | undefined {
+    const [x, y] = [this.people.get(a)!, this.people.get(b)!];
+    const byDate = compareBirthDates(x.dob, y.dob);
+    if (byDate || !x.birthOrder || !y.birthOrder || x.birthOrder === y.birthOrder) return byDate;
+    // Half-siblings may be counted separately, so birth order needs the same parents.
+    const parents = (id: string) => new Set((this.parents.get(id) || []).map((e) => e.parent));
+    const [p, q] = [parents(a), parents(b)];
+    if (!p.size || p.size !== q.size || [...p].some((id) => !q.has(id))) return undefined;
+    return x.birthOrder < y.birthOrder ? 'older' : 'younger';
+  }
+  /** Seniority for relations by marriage, following the sibling pair they come through. */
+  private marriageSeniority(steps: string[], path: string[]) {
+    switch (steps.join('/')) {
+      case 'orang tua/anak/pasangan':
+        return { seniority: this.bornBefore(path[2], path[0]) };
+      case 'pasangan/orang tua/anak':
+        return { seniority: this.bornBefore(path[3], path[1]) };
+      case 'orang tua/pasangan/anak':
+        return { seniority: this.bornBefore(path[3], path[0]) };
+      case 'orang tua/orang tua/anak/pasangan':
+        return {
+          seniority: this.bornBefore(path[3], path[1]),
+          via: this.people.get(path[1])!.gender,
+        };
+      default:
+        return {};
+    }
   }
   private routesFrom(from: string) {
     const cached = this.routes.get(from);
@@ -266,8 +301,21 @@ export class Kinship {
         else if (c.da !== c.db) label += `, berbeda ${Math.abs(c.da - c.db)} generasi`;
       }
       if (c.adoptive && label !== 'Saudara angkat') label += ' (melalui adopsi)';
+      // Siblings, aunts, uncles and same-generation cousins: compare the two siblings where
+      // the lines part. Equally close lines that disagree leave the question open.
+      let seniority: Seniority | undefined;
+      if (c.db >= 1 && (c.da === c.db || (c.da === 2 && c.db === 1))) {
+        const found = new Set(
+          candidates
+            .filter((x) => x.da === c.da && x.db === c.db && x.adoptive === c.adoptive)
+            .map((x) => this.bornBefore(x.path[x.da + 1], x.path[x.da - 1])),
+        );
+        if (found.size === 1) [seniority] = found;
+      }
       return {
         label,
+        ...(seniority ? { seniority } : {}),
+        ...(c.da === 2 && c.db === 1 ? { via: this.people.get(c.path[1])!.gender } : {}),
         level: c.da - c.db,
         levels,
         path: c.path,
@@ -307,6 +355,7 @@ export class Kinship {
       return {
         ...none,
         label,
+        ...this.marriageSeniority(steps, path),
         path,
         steps,
         basis: 'Hubungan melalui pasangan atau perwalian',

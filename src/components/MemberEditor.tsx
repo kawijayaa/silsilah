@@ -38,6 +38,7 @@ const shownFields = new Set([
   'nicknames',
   'dob',
   'dod',
+  'birthOrder',
   'residence',
   'occupation',
   'expertise',
@@ -90,6 +91,7 @@ export default function MemberEditor({
       gender: person?.gender || 'unknown',
       dob: person?.dob || '',
       dod: person?.dod || '',
+      birthOrder: person?.birthOrder ? String(person.birthOrder) : '',
       residence: person?.residence || '',
       email: person?.email || '',
       phone: person?.phone || '',
@@ -216,6 +218,7 @@ export default function MemberEditor({
       ];
       const entered = {
         ...values,
+        birthOrder: values.birthOrder ? Number(values.birthOrder) : '',
         nicknames: [...new Set([...tags(nicknameText), values.nickname].filter(Boolean))],
         expertise: tags(expertise),
         interests: tags(interests),
@@ -265,7 +268,7 @@ export default function MemberEditor({
     <Modal
       title={
         propose
-          ? t('Usulkan anggota baru')
+          ? t('Ajukan anggota baru')
           : person
             ? t(requestMode ? 'Ajukan perubahan profil' : 'Edit profil anggota')
             : quickAdd
@@ -451,6 +454,21 @@ export default function MemberEditor({
             error={errorFor('dob')}
             onChange={(value) => set('dob', value)}
           />
+          <Field label={t('Anak ke- (opsional)')} error={errorFor('birthOrder')}>
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={30}
+              step={1}
+              value={values.birthOrder}
+              onChange={(e) => set('birthOrder', e.target.value)}
+              aria-describedby="birth-order-help"
+            />
+            <small id="birth-order-help" className="muted">
+              {t('Urutan di antara saudara. Berguna jika tanggal lahir tidak diketahui.')}
+            </small>
+          </Field>
           <Field label={t('Jenis kelamin')}>
             <NativeSelect value={values.gender} onChange={(e) => set('gender', e.target.value)}>
               <option value="unknown">{t('Belum dicatat')}</option>

@@ -19,6 +19,8 @@ export type RelativeKind = keyof typeof relativeKinds;
 export type RelativeMatch = {
   person: Summary;
   relation: string;
+  seniority: Relation['seniority'];
+  via: Relation['via'];
   age: ReturnType<typeof memberAge>;
 };
 export type RelativeResults = { people: RelativeMatch[]; total: number; offset: number };
@@ -79,6 +81,8 @@ export function findRelatives(
     people.push({
       person: summary(person),
       relation: relation.label.includes(' → ') ? 'Kerabat' : relation.label,
+      seniority: relation.seniority,
+      via: relation.via,
       age,
     });
   }

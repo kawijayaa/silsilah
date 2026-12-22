@@ -44,6 +44,7 @@ export function normalizePerson(person: Person): Person {
   return {
     ...person,
     branchIds: [...new Set(person.branchIds || [])],
+    birthOrder: person.birthOrder ?? null,
     dod: person.deceased ? person.dod || '' : '',
     nicknames: [...new Set([...(person.nicknames || []), person.nickname].filter(Boolean))],
     email: person.email || '',

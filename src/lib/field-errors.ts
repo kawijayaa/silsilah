@@ -7,6 +7,7 @@ const fields: Record<string, string> = {
   gender: 'Pilih jenis kelamin.',
   dob: 'Tanggal lahir tidak valid.',
   dod: 'Tanggal meninggal tidak valid.',
+  birthOrder: 'Urutan kelahiran harus berupa angka 1 sampai 30.',
   residence: 'Domisili maksimal 300 karakter.',
   email: 'Alamat email tidak valid.',
   phone:

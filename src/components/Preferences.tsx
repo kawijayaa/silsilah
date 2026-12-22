@@ -6,6 +6,7 @@ import LoadingActivity from './activity';
 import ConfirmationDialog from './Confirmation';
 import ReauthDialog from './Reauth';
 import { translate, type Locale } from '@/lib/i18n';
+import { kinshipTerm, type KinshipDetail } from '@/lib/kinship-terms';
 export type Theme = 'system' | 'light' | 'dark';
 const Context = createContext({
   locale: 'id' as Locale,
@@ -56,7 +57,12 @@ export function PreferencesProvider({
 export function usePreferences() {
   const context = useContext(Context);
   const t = useCallback((text: string) => translate(text, context.locale), [context.locale]);
-  return { ...context, t };
+  /** A relationship label in the reader's language. */
+  const kin = useCallback(
+    (label: string, detail?: KinshipDetail) => kinshipTerm(label, detail, context.locale),
+    [context.locale],
+  );
+  return { ...context, t, kin };
 }
 export function PreferenceControls() {
   const { locale, theme, setLocale, setTheme, t } = usePreferences();

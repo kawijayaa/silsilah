@@ -40,6 +40,7 @@ const labels: Record<keyof ProfileValues, string> = {
   branchIds: 'Cabang keluarga',
   dob: 'Tanggal lahir',
   dod: 'Tanggal meninggal',
+  birthOrder: 'Urutan kelahiran',
   residence: 'Domisili saat ini',
   email: 'Email',
   phone: 'Telepon / WhatsApp',
@@ -166,6 +167,7 @@ export default function ProfileRequests({
   function value(key: keyof ProfileValues, v: unknown) {
     if (key === 'dob' || key === 'dod')
       return formatDisplayDate(String(v || ''), locale) || t('Belum dicatat');
+    if (key === 'birthOrder') return v ? t(`Anak ke-${v}`) : t('Belum dicatat');
     if (key === 'photo')
       return v ? (
         <img className="request-photo" src={photoSource(String(v))} alt={t('Foto')} />

@@ -20,7 +20,7 @@ export default function RelativeFinder({
   onProfile: (id: string) => void;
   onTree: (person: Summary) => void;
 }) {
-  const { t } = usePreferences();
+  const { t, kin } = usePreferences();
   const [person, setPerson] = useState(reference),
     [kind, setKind] = useState<RelativeKind>('cousins'),
     [years, setYears] = useState(5),
@@ -133,7 +133,7 @@ export default function RelativeFinder({
           <p role="status">{t(`${result.total} anggota ditemukan`)}</p>
           {!result.total && <p>{t('Tidak ada anggota yang cocok.')}</p>}
           <ul className="relative-results">
-            {result.people.map(({ person: match, relation, age }) => (
+            {result.people.map(({ person: match, relation, seniority, via, age }) => (
               <li key={match.id}>
                 <Button
                   variant="bare"
@@ -145,7 +145,7 @@ export default function RelativeFinder({
                   <span>
                     <strong>{match.name}</strong>
                     <small>
-                      {t(relation)}
+                      {kin(relation, { gender: match.gender, seniority, via })}
                       {age
                         ? ` · ${t(`${age.min === age.max ? age.min : `${age.min}–${age.max}`} tahun`)}`
                         : ''}

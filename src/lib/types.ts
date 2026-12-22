@@ -1,5 +1,7 @@
 import { isStoredPhoto } from './photo-reference';
 export type Gender = 'male' | 'female' | 'unknown';
+/** Whether someone comes before or after the person they are compared with. */
+export type Seniority = 'older' | 'younger';
 export type LinkType = 'biological' | 'adoptive' | 'unspecified' | 'guardian';
 export type Role = 'family' | 'admin';
 export interface Education {
@@ -25,6 +27,8 @@ export interface Person {
   branchIds?: string[];
   gender: Gender;
   dob: string;
+  /** Position among siblings ("anak ke-2"); orders siblings whose birth dates are unknown. */
+  birthOrder?: number | null;
   residence: string;
   email?: string;
   phone?: string;
@@ -96,6 +100,11 @@ export interface Relation {
   label: string;
   level: number | null;
   levels: number[];
+  /** Only when recorded dates or birth order settle it. For aunts, uncles and cousins this
+   * compares the siblings the two lines come from, not the two people themselves. */
+  seniority?: Seniority;
+  /** Gender of the parent an aunt or uncle is related through. */
+  via?: Gender;
   path: string[];
   steps: string[];
   basis: string;
@@ -108,6 +117,7 @@ export interface Summary {
   nicknames?: string[];
   branchIds?: string[];
   dob: string;
+  birthOrder?: number | null;
   dod?: string;
   residence: string;
   gender: Gender;
@@ -120,6 +130,12 @@ export interface GraphPerson extends Summary {
   generation: string;
   level: number | null;
   levels: number[];
+  /** Close relatives this view leaves out; only views that can grow report it. */
+  hidden?: { parents: number; partners: number; children: number };
+  /** Set on the second card of someone who married within the family (client only). */
+  repeatOf?: string;
+  seniority?: Seniority;
+  via?: Gender;
 }
 export interface GraphResult {
   people: GraphPerson[];
@@ -137,6 +153,7 @@ export const summary = (p: Person): Summary => ({
   nicknames: p.nicknames,
   branchIds: p.branchIds || [],
   dob: p.dob,
+  birthOrder: p.birthOrder,
   dod: p.dod,
   residence: p.residence,
   gender: p.gender,
