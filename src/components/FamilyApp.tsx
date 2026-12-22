@@ -11,7 +11,6 @@ import {
   Plus,
   Shrink,
   TreePine,
-  X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { FamilyMeta } from '@/lib/family-meta';
@@ -24,7 +23,8 @@ import FamilyList from './family/FamilyList';
 import HelpDialog from './family/HelpDialog';
 import LinkEditor from './family/LinkEditor';
 import ProfilePanel from './family/ProfilePanel';
-import RelationLookup from './family/RelationLookup';
+import { rememberPerson } from './family/recent-people';
+import RelationLookup, { relationUrl } from './family/RelationLookup';
 import ReviewNotice from './family/ReviewNotice';
 import Sidebar from './family/Sidebar';
 import ToastMessage from './family/ToastMessage';
@@ -39,7 +39,6 @@ import MemberProposals from './MemberProposals';
 import { usePreferences } from './Preferences';
 import ProfileRequests from './ProfileRequests';
 import { confirmDiscard } from './progress';
-import RelativeFinder from './RelativeFinder';
 import { api, Avatar, GraphLoading, Modal, PersonPicker } from './shared';
 
 const FamilyGraph = dynamic(() => import('./FamilyGraph'), {
@@ -123,11 +122,11 @@ export default function FamilyApp({
   const [menu, setMenu] = useState(false);
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const [mobile, setMobile] = useState(false);
-  const [relationTool, setRelationTool] = useState<'pair' | 'group'>('pair');
 
   const select = (id: string | null) => {
     setActionError('');
     setSelected(id);
+    if (id) rememberPerson(username, id);
   };
   const refresh = () => {
     setActionError('');
@@ -193,6 +192,8 @@ export default function FamilyApp({
       window.location.href = pageUrls[next];
       return;
     }
+    // From the menu this is a new question; Back still leads to the last answer.
+    view.compare('');
     setPage(next);
     setMenu(false);
     select(null);
@@ -207,6 +208,16 @@ export default function FamilyApp({
     // Asked for the tree, so leave the list.
     if (view.mode === 'list') view.changeMode('family');
     setPage('tree');
+    select(null);
+  };
+  const showRelation = async (person: Summary) => {
+    if (!reference || !(await confirmDiscard(!hasTree))) return;
+    if (!hasTree) {
+      window.location.href = relationUrl(reference.id, person.id);
+      return;
+    }
+    view.compare(person.id);
+    setPage('relations');
     select(null);
   };
   const makeReference = async (person: Summary) => {
@@ -497,53 +508,21 @@ export default function FamilyApp({
             </main>
           )}
           {page === 'relations' && (
-            <aside className="workspace-panel" aria-label={t('Cari hubungan')}>
-              <header className="tool-panel-heading">
-                <div className="segmented" role="group" aria-label={t('Jenis pencarian')}>
-                  {(
-                    [
-                      ['pair', 'Dua anggota'],
-                      ['group', 'Cari kerabat'],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <Button
-                      variant="bare"
-                      key={id}
-                      className={relationTool === id ? 'active' : ''}
-                      aria-pressed={relationTool === id}
-                      onClick={() => setRelationTool(id)}
-                    >
-                      {t(label)}
-                    </Button>
-                  ))}
-                </div>
-                <Button
-                  size="icon"
-                  variant="ghost"
-
-                  aria-label={t('Tutup panel')}
-                  onClick={async () => {
-                    if (await confirmDiscard()) setPage('tree');
-                  }}
-                >
-                  <X size={22} />
-                </Button>
-              </header>
-              {relationTool === 'group' ? (
-                reference && (
-                  <RelativeFinder reference={reference} onProfile={select} onTree={showInTree} />
-                )
-              ) : (
-                <RelationLookup
-                  reference={reference}
-                  onProfile={select}
-                  onPath={(result) => {
-                    view.showPath(result.a, result.path);
-                    setPage('tree');
-                  }}
-                />
-              )}
-            </aside>
+            <RelationLookup
+              reference={reference}
+              other={view.compared}
+              self={defaultPerson}
+              username={username}
+              revision={revision}
+              onOther={view.compare}
+              onReference={makeReference}
+              onProfile={select}
+              onPath={(result) => {
+                view.showPath(result.a, result.path);
+                setPage('tree');
+              }}
+              onClose={() => setPage('tree')}
+            />
           )}
         </div>
       </div>
@@ -562,6 +541,7 @@ export default function FamilyApp({
           onClose={() => select(null)}
           onSelect={select}
           onShowInTree={showInTree}
+          onShowRelation={showRelation}
           onUseReference={makeReference}
           onEdit={(person) => setEditor({ kind: 'member', person })}
           onSuggest={(person, contactsHidden) =>

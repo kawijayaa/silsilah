@@ -20,6 +20,10 @@
   gap: 12px;
   margin-bottom: 16px;
 }
+.family-list-tools > :has(select),
+.family-list-tools > select {
+  width: auto;
+}
 .family-list-tools input {
   flex: 1 1 260px;
   max-width: 460px;

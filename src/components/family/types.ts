@@ -1,4 +1,4 @@
-import type { ParentLink, Partnership, Person, Relation, Summary } from '@/lib/types';
+import type { ParentLink, Partnership, Person, RelationAnswer, Summary } from '@/lib/types';
 export type Page = 'tree' | 'relations' | 'manage' | 'requests' | 'proposals' | 'account';
 /** Pages with their own URL, reached by a full navigation and without the graph. */
 export const ownUrlPage = (page: Page) =>
@@ -7,11 +7,11 @@ export type Profile = {
   person: Person;
   /** A child's contact details, withheld from accounts outside the immediate family. */
   contactsHidden?: boolean;
-  relation: Relation;
+  relation: RelationAnswer;
   links: (ParentLink & { person: Summary })[];
   partners: (Partnership & { person: Summary })[];
 };
-export type RelationResult = Relation & { people: Summary[]; a: Summary; b: Summary };
+export type RelationResult = RelationAnswer & { people: Summary[]; a: Summary; b: Summary };
 export type Toast = { text: string; undo?: () => void };
 /** The four everyday views, then the ones for narrowing the tree by generation. */
 export const mainModes = ['family', 'branch', 'list', 'all'] as const;

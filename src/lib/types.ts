@@ -119,6 +119,20 @@ export interface Relation {
   basis: string;
   incomplete: boolean;
 }
+/** What one person is to another, ready for `kin()` to put into words. */
+export type RelationRole = { label: string; gender: Gender; seniority?: Seniority; via?: Gender };
+/** One stretch of a route that has a name of its own: `to` is `from`'s aunt. */
+export type RelationHop = RelationRole & { from: string; to: string; name: string };
+export interface RelationAnswer extends Relation {
+  /** The route in the fewest named stretches, starting at the reference person. */
+  hops: RelationHop[];
+  /** The ancestors two blood relatives share, nearest route first. */
+  meet: RelationHop[];
+  /** What each person on the path is to the reference person, where that has a name. */
+  roles: (RelationRole | null)[];
+  /** What the reference person is to the other one. */
+  reverse?: RelationRole;
+}
 export interface Summary {
   dobApprox?: boolean;
   id: string;

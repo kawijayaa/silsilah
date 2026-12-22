@@ -16,7 +16,10 @@ const topics = [
     'Ganti orang acuan',
     'Pilih “Jadikan acuan” pada profil. Sebutan hubungan di setiap kartu dihitung dari orang itu.',
   ],
-  ['Temukan hubungan', 'Pilih dua nama pada Cari hubungan untuk melihat hubungan dan jalurnya.'],
+  [
+    'Cari hubungan',
+    'Pilih seseorang pada Cari hubungan untuk melihat apa hubungannya dengan Anda. Jawabannya juga ada di setiap profil.',
+  ],
 ] as const;
 
 export default function HelpDialog({ onClose }: { onClose: () => void }) {

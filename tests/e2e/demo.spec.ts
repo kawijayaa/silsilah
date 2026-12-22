@@ -236,7 +236,8 @@ test('fictional extended family exercises ancestry routing, profiles, photos and
   await search.fill(unnamedRelation.name);
   await page.getByRole('option').filter({ hasText: unnamedRelation.name }).first().click();
   await expect(page.locator('.profile-details')).toBeVisible();
-  await expect(page.locator('.generation-box')).toHaveCount(0);
+  await expect(page.locator('.generation-box')).toContainText(' adalah ');
+  await expect(page.locator('.generation-box')).not.toContainText('→');
   await page.getByRole('button', { name: 'Tutup profil', exact: true }).click();
   const unnamedCard = page.getByRole('button', {
     name: `Buka profil ${unnamedRelation.name}`,
@@ -307,45 +308,30 @@ test('family users discover cousins and similar ages; connections can be filtere
   await toggle.uncheck();
   await expect.poll(() => page.locator('.react-flow__edge').count()).toBe(allConnections);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Cari hubungan', exact: true }).click();
-  await page.getByRole('button', { name: 'Cari kerabat', exact: true }).click();
-  const finder = page.locator('.relative-finder');
-  await expect(finder.locator('.chosen-person')).toContainText('Naufal Aditya');
-  await expect(finder.locator('.relative-results')).toContainText('Alya Wiratama');
-  await expect(finder.locator('.relative-results')).not.toContainText('Aisha Aditya');
-  await page.getByLabel('Cari kerabat', { exact: true }).selectOption('age');
-  await expect(page.getByLabel('Selisih usia maksimal')).toHaveValue('5');
-  await expect(finder.locator('.relative-results')).toContainText('tahun');
-  const firstName = await finder.locator('.relative-result-profile strong').first().textContent();
-  await finder.getByRole('button', { name: 'Berikutnya', exact: true }).click();
-  await expect(finder.locator('.relative-result-profile strong').first()).not.toHaveText(
-    firstName!,
-  );
-  await page.getByLabel('Selisih usia maksimal').selectOption('1');
-  await expect(finder.locator('.relative-results')).not.toContainText('Aisha Aditya');
-  const list = finder.locator('.relative-results li');
-  await expect(list.first()).toBeVisible();
-  await list
-    .first()
-    .getByRole('button', { name: /^Buka profil / })
-    .click();
+  await page.getByRole('button', { name: 'Daftar', exact: true }).click();
+  const list = page.locator('.family-list');
+  await list.getByRole('button', { name: 'Usia sebaya', exact: true }).click();
+  await expect(page.getByLabel('Selisih usia')).toHaveValue('5');
+  const rows = list.locator('[data-person]');
+  await expect(rows.first()).toBeVisible();
+  await expect(list).toContainText('Aisha Aditya');
+  const within5 = await rows.count();
+  await page.getByLabel('Selisih usia').selectOption('1');
+  await expect(list).not.toContainText('Aisha Aditya');
+  expect(await rows.count()).toBeLessThan(within5);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await rows.first().click();
   await expect(
     page.getByRole('complementary', { name: 'Profil anggota', exact: true }),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Tutup profil', exact: true }).click();
-  await page.screenshot({ path: 'test-results/relative-search.png', fullPage: true });
-  await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await list.first().getByRole('button', { name: 'Lihat di silsilah', exact: true }).click();
-  await expect(finder).toHaveCount(0);
-  await expect(page.locator('.graph-loading')).toHaveCount(0);
 });
 
-test('discovery validates private queries and supports English age labels', async ({
+test('relationship queries stay private and similar age explains itself in English', async ({
   page,
   context,
 }) => {
-  const unauthenticated = await page.request.get('/api/family?kind=relatives&ref=siti&filter=age');
+  const unauthenticated = await page.request.get('/api/family?kind=relation&a=siti&b=budi');
   expect(unauthenticated.status()).toBe(401);
   await context.addCookies([
     { name: 'silsilah_locale', value: 'en', url: 'http://127.0.0.1:3100' },
@@ -355,32 +341,19 @@ test('discovery validates private queries and supports English age labels', asyn
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { username: 'admin', password: 'admin12345' },
   });
-  expect(
-    (await page.request.get('/api/family?kind=relatives&ref=siti&filter=invalid')).status(),
-  ).toBe(400);
-  expect(
-    (await page.request.get('/api/family?kind=relatives&ref=siti&filter=age&years=-1')).status(),
-  ).toBe(400);
-  expect((await page.request.get('/api/family?kind=relatives&ref=hasan&filter=age')).status()).toBe(
-    400,
-  );
+  expect((await page.request.get('/api/family?kind=relation&a=siti&b=nobody')).status()).toBe(404);
+  const people = await (await page.request.get('/api/family?kind=people&id=budi&id=nobody')).json();
+  expect(people.people.map((person: { id: string }) => person.id)).toEqual(['budi']);
   await page.goto('/?target=siti');
   await expect(
     page
       .getByRole('button', { name: 'Open profile of Siti Nurhaliza', exact: true })
       .locator('.member-age'),
   ).toContainText('years');
-  await page.getByRole('button', { name: 'Find relationship', exact: true }).click();
-  await page.getByRole('button', { name: 'Find relatives', exact: true }).click();
-  await page.getByLabel('Find relatives', { exact: true }).selectOption('age');
-  await expect(page.locator('.relative-results')).toContainText('years');
-  await page
-    .getByRole('combobox', { name: 'Find a reference member…', exact: true })
-    .fill('Hasan Wiratama');
-  await page.getByRole('option').filter({ hasText: 'Hasan Wiratama' }).first().click();
-  await expect(page.locator('.relative-finder [role="alert"]')).toContainText(
-    'Choose a living member',
-  );
+  await page.goto('/?ref=hasan&mode=list');
+  await page.getByRole('button', { name: 'Similar age', exact: true }).click();
+  await expect(page.locator('.family-list-empty')).toContainText('Choose one who is living');
+  await page.goto('/?target=siti');
   await page
     .getByRole('combobox', { name: 'Search name or nickname…', exact: true })
     .fill('Hasan Wiratama');
@@ -411,7 +384,7 @@ test('cached member photos are revealed instead of staying transparent', async (
   for (let attempt = 0; attempt < 3; attempt++) {
     await page.goto('/');
     await page.waitForSelector('.member-card');
-    await page.goto('/?tool=relations');
+    await page.goto('/?tool=relations&ref=naufal&with=siti');
     await expect(page.locator('.relationship-tool .avatar img').first()).toBeAttached();
     await expect(page.locator('.relationship-tool .avatar img:not(.loaded)')).toHaveCount(0);
   }

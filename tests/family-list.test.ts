@@ -72,3 +72,44 @@ test('a row says whose child someone is, and otherwise whose partner', () => {
         false,
       );
 });
+test('the list by similar age groups living relatives, nearest in age first', () => {
+  const today = new Date('2026-10-06T12:00:00Z');
+  const make = (id: string, dob: string, deceased = false) => ({
+    ...demoFamily().people.find((p) => p.id === 'siti')!,
+    id,
+    name: id,
+    nickname: '',
+    dob,
+    deceased,
+    generation: 'Kerabat',
+    level: null,
+    levels: [],
+  });
+  const graph = {
+    people: [
+      make('me', '1986-10-06'),
+      make('same', '1986-10-06'),
+      make('older', '1982-10-06'),
+      make('oldest', '1981-10-06'),
+      make('younger', '1988-10-06'),
+      make('far', '1970-10-06'),
+      make('late', '1986-10-06', true),
+      make('unknown', ''),
+    ],
+    parents: [],
+    partners: [],
+  } as unknown as Parameters<typeof familySections>[0];
+  const ids = (years: number, reference = 'me') =>
+    familySections(graph, reference, 'age', years, today).map((section) => [
+      section.id,
+      section.people.map((person) => person.id),
+    ]);
+  expect(ids(5)).toEqual([
+    ['seumur', ['same']],
+    ['lebih-tua', ['older', 'oldest']],
+    ['lebih-muda', ['younger']],
+  ]);
+  expect(ids(1)).toEqual([['seumur', ['same']]]);
+  expect(ids(5, 'late')).toEqual([]);
+  expect(ids(5, 'unknown')).toEqual([]);
+});

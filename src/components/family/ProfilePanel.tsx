@@ -7,6 +7,7 @@ import { formatDisplayDate, memberAge } from '@/lib/dates';
 import type { FamilyMeta } from '@/lib/family-meta';
 import { formatFamilyName, namedRelationshipLabel } from '@/lib/i18n';
 import { canRequestProfileChange, canSuggest } from '@/lib/member-access';
+import { relationSentences } from '@/lib/relation-words';
 import { educationYears, sortEducation, whatsappNumber } from '@/lib/profile-fields';
 import { summary, type Person, type Role, type Summary } from '@/lib/types';
 import AuditLog from '../AuditLog';
@@ -37,6 +38,7 @@ export default function ProfilePanel({
   onClose,
   onSelect,
   onShowInTree,
+  onShowRelation,
   onUseReference,
   onEdit,
   onSuggest,
@@ -58,6 +60,7 @@ export default function ProfilePanel({
   onClose: () => void;
   onSelect: (id: string) => void;
   onShowInTree: (person: Summary) => void;
+  onShowRelation: (person: Summary) => void;
   onUseReference: (person: Summary) => void;
   onEdit: (person: Person) => void;
   onSuggest: (person: Person, contactsHidden: boolean) => void;
@@ -66,7 +69,7 @@ export default function ProfilePanel({
   onCreateAccount: (person: Person) => void;
   onArchive: (person: Person) => void;
 }) {
-  const { t, kin } = usePreferences();
+  const { t, kin, locale } = usePreferences();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loadError, setLoadError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -140,17 +143,41 @@ export default function ProfilePanel({
             {isReference ? (
               <p className="reference-note">{t('Orang acuan saat ini')}</p>
             ) : (
-              reference &&
-              namedRelationshipLabel(profile.relation.label) && (
+              reference && (
                 <div className="generation-box">
-                  <strong>
-                    {kin(profile.relation.label, { ...profile.relation, gender: person.gender })}
-                  </strong>
-                  <span>
-                    {t('terhadap')} {reference.name}
-                  </span>
+                  {namedRelationshipLabel(profile.relation.label) ? (
+                    <>
+                      <strong>
+                        {kin(profile.relation.label, {
+                          ...profile.relation,
+                          gender: person.gender,
+                        })}
+                      </strong>
+                      <span>
+                        {t('terhadap')} {reference.name}
+                      </span>
+                    </>
+                  ) : (
+                    <p>
+                      {relationSentences(
+                        profile.relation.hops,
+                        reference,
+                        ownPersonId,
+                        locale,
+                      ).join(' ')}
+                    </p>
+                  )}
                   {profile.relation.incomplete && (
                     <small>{t('Data hubungan belum lengkap.')}</small>
+                  )}
+                  {profile.relation.path.length > 0 && (
+                    <Button
+                      size="text"
+                      variant="link"
+                      onClick={() => onShowRelation(summary(person))}
+                    >
+                      {t('Lihat hubungannya')}
+                    </Button>
                   )}
                 </div>
               )

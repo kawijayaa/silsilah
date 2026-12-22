@@ -7,7 +7,7 @@ import { summary } from '../src/lib/types';
 import { layoutFullTree } from '../src/lib/graph-layout';
 import { parentRoutes } from '../src/lib/parent-routes';
 import { Kinship } from '../src/lib/kinship';
-import { findRelatives } from '../src/lib/relative-search';
+import { relationAnswer } from '../src/lib/relation-answer';
 import { cachedGraph } from '../src/lib/graph-cache';
 for (const size of ['realistic', '5000'])
   test(`graph processing and cached responses stay bounded for ${size} members`, () => {
@@ -51,7 +51,9 @@ for (const size of ['realistic', '5000'])
     expect(first).toBe(second);
     expect(first).not.toContain('data:image/');
     expect(computes).toBe(1);
-    measure('relativeSearch', () => findRelatives(family, 'siti', 'cousins'));
+    measure('relationAnswer', () =>
+      relationAnswer(new Kinship(family), 'siti', family.people.at(-1)!.id),
+    );
     benchmarks.push({
       members: family.people.length,
       bytes: Buffer.byteLength(first),
@@ -61,5 +63,5 @@ for (const size of ['realistic', '5000'])
     expect(times.layout).toBeLessThan(1000);
     expect(times.routes).toBeLessThan(size === 'realistic' ? 150 : 2000);
     expect(times.labels).toBeLessThan(2000);
-    expect(times.relativeSearch).toBeLessThan(2000);
+    expect(times.relationAnswer).toBeLessThan(2000);
   });

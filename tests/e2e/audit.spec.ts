@@ -132,10 +132,15 @@ for (const theme of ['light', 'dark'])
       if (mobile) await page.getByRole('button', { name: 'Buka navigasi', exact: true }).click();
       await page.getByRole('button', { name: 'Cari hubungan', exact: true }).click();
       await snapshot(page, info, 'relations');
-      await page.getByRole('button', { name: 'Cari kerabat', exact: true }).click();
-      await expect(page.locator('.relative-finder [role="status"]')).toContainText(
-        'anggota ditemukan',
-      );
+      await page
+        .getByRole('combobox', { name: 'Cari anggota keluarga…', exact: true })
+        .fill('Hasan Wiratama');
+      await page
+        .locator('.relation-question [role=option]')
+        .filter({ hasText: 'Hasan Wiratama' })
+        .first()
+        .click();
+      await expect(page.locator('.relation-drawing')).toBeVisible();
       await expect
         .poll(() =>
           page
@@ -143,11 +148,6 @@ for (const theme of ['light', 'dark'])
             .evaluate((panel) => panel.scrollWidth <= panel.clientWidth + 1),
         )
         .toBe(true);
-      const referenceAvatar = await page
-        .locator('.relative-finder .chosen-person .avatar')
-        .boundingBox();
-      expect(referenceAvatar).not.toBeNull();
-      expect(referenceAvatar!.width).toBeCloseTo(referenceAvatar!.height, 0);
       await snapshot(page, info, 'discovery');
       await page.request.post('/api/auth', {
         headers: { Origin: origin },

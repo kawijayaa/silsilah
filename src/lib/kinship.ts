@@ -1,4 +1,6 @@
 import type { Family, Relation, Seniority, Summary, Gender } from './types';
+/** Links that say who looks after someone, not who they descend from or married. */
+const guardianSteps = new Set(['wali', 'anak asuh']);
 type Witness = { distance: number; path: string[]; adoptive: boolean; unspecified: boolean };
 function marriageLabel(steps: string[], gender: Gender) {
   const gendered = (male: string, female: string, neutral: string) =>
@@ -65,6 +67,7 @@ export class Kinship {
   parents = new Map<string, Family['parents']>();
   cache = new Map<string, Map<string, Witness[]>>();
   private partners?: Set<string>;
+  private guardians?: Map<string, string>;
   private adjacency?: Map<string, { id: string; step: string }[]>;
   private routes = new Map<string, Map<string, { previous: string; step: string }>>();
   constructor(public family: Family) {
@@ -80,6 +83,17 @@ export class Kinship {
         if (!link.former) this.partners.add(`${link.a}|${link.b}`).add(`${link.b}|${link.a}`);
     }
     return this.partners.has(`${a}|${b}`);
+  }
+  private guardianStep(a: string, b: string) {
+    if (!this.guardians) {
+      this.guardians = new Map();
+      for (const link of this.family.parents)
+        if (link.type === 'guardian')
+          this.guardians
+            .set(`${link.child}|${link.parent}`, 'wali')
+            .set(`${link.parent}|${link.child}`, 'anak asuh');
+    }
+    return this.guardians.get(`${a}|${b}`);
   }
   /** Siblings who share a parent through links that are not all adoptive. */
   private siblingLabel(a: string, b: string) {
@@ -147,10 +161,12 @@ export class Kinship {
         push(link.child, link.parent, link.type === 'guardian' ? 'wali' : 'orang tua');
         push(link.parent, link.child, link.type === 'guardian' ? 'anak asuh' : 'anak');
       }
-      for (const link of this.family.partners) {
-        push(link.a, link.b, link.former ? 'mantan pasangan' : 'pasangan');
-        push(link.b, link.a, link.former ? 'mantan pasangan' : 'pasangan');
-      }
+      // Of two equally short routes, prefer the one through a current marriage.
+      for (const former of [false, true])
+        for (const link of this.family.partners.filter((x) => !!x.former === former)) {
+          push(link.a, link.b, former ? 'mantan pasangan' : 'pasangan');
+          push(link.b, link.a, former ? 'mantan pasangan' : 'pasangan');
+        }
       this.adjacency = adjacency;
     }
     // All graph labels share one reference. Traverse once, reconstruct only the
@@ -158,13 +174,21 @@ export class Kinship {
     const routes = new Map<string, { previous: string; step: string }>();
     const queue = [from],
       seen = new Set(queue);
-    for (let i = 0; i < queue.length; i++)
-      for (const neighbor of this.adjacency.get(queue[i]) || []) {
-        if (seen.has(neighbor.id)) continue;
+    const visit = (id: string, guardians: boolean) => {
+      for (const neighbor of this.adjacency!.get(id) || []) {
+        if (seen.has(neighbor.id) || guardianSteps.has(neighbor.step) !== guardians) continue;
         seen.add(neighbor.id);
-        routes.set(neighbor.id, { previous: queue[i], step: neighbor.step });
+        routes.set(neighbor.id, { previous: id, step: neighbor.step });
         queue.push(neighbor.id);
       }
+    };
+    // Follow family and marriage as far as they go; guardianship only reaches whoever is left.
+    let family = 0,
+      guardian = 0;
+    while (guardian < queue.length) {
+      for (; family < queue.length; family++) visit(queue[family], false);
+      for (const end = queue.length; guardian < end; guardian++) visit(queue[guardian], true);
+    }
     this.routes.set(from, routes);
     if (this.routes.size > 8) this.routes.delete(this.routes.keys().next().value!);
     return routes;
@@ -332,6 +356,15 @@ export class Kinship {
         incomplete: c.unspecified || [...aa.values(), ...bb.values()].some((ws) => ws.length >= 8),
       };
     }
+    const guardian = this.guardianStep(a, b);
+    if (guardian)
+      return {
+        ...none,
+        label: guardian === 'wali' ? 'Wali' : 'Anak asuh',
+        path: [a, b],
+        steps: [guardian],
+        basis: 'Hubungan melalui pasangan atau perwalian',
+      };
     const routes = this.routesFrom(a);
     if (routes.has(b)) {
       const path = [b],
@@ -347,14 +380,8 @@ export class Kinship {
       steps.reverse();
       const st = steps;
       const label =
-        st.length === 1
-          ? st[0] === 'pasangan'
-            ? 'Pasangan'
-            : st[0] === 'mantan pasangan'
-              ? 'Mantan pasangan'
-              : st[0] === 'wali'
-                ? 'Wali'
-                : 'Anak asuh'
+        st.length === 1 // Current partners and guardians were answered above.
+          ? 'Mantan pasangan'
           : marriageLabel(st, this.people.get(b)!.gender) || st.join(' → ');
       return {
         ...none,

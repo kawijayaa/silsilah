@@ -90,9 +90,8 @@ test('private reads, search, profiles, deep generations and relationship path', 
   ).toBeVisible();
   await page.getByRole('button', { name: 'Tutup profil', exact: true }).click();
   await page.getByRole('button', { name: 'Cari hubungan', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Cari anggota yang dibandingkan…' }).fill('Budi');
+  await page.getByRole('combobox', { name: 'Cari anggota keluarga…' }).fill('Budi');
   await page.getByRole('option').filter({ hasText: 'Budi Wiratama' }).click();
-  await page.getByRole('button', { name: 'Temukan hubungan', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Paman (adik ayah)', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Lihat jalur di silsilah', exact: true }).click();
   await expect(page.locator('.member-card.highlighted').first()).toBeVisible();
@@ -213,7 +212,7 @@ test('mobile search and relationships do not overflow', async ({ page }) => {
   await page.getByRole('button', { name: 'Tutup profil', exact: true }).click();
   await page.getByRole('button', { name: 'Buka navigasi' }).click();
   await page.getByRole('button', { name: 'Cari hubungan', exact: true }).click();
-  await expect(page.locator('.relations-section')).toBeVisible();
+  await expect(page.locator('.relationship-tool')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
@@ -275,7 +274,7 @@ test('language and appearance persist, full tree filters, tools preserve graph, 
   await expect(graph).toHaveAttribute('data-preserved', 'yes');
   await page.getByRole('button', { name: 'Close panel' }).click();
   await page.getByRole('button', { name: 'Find relationship', exact: true }).click();
-  await expect(page.locator('.chosen-person').first()).toContainText('Siti Nurhaliza');
+  await expect(page.locator('.tool-panel-heading')).toContainText('Siti Nurhaliza');
   await page.getByRole('button', { name: 'Close panel' }).click();
   await page.locator('.reference-select').click();
   await page.getByRole('dialog').getByRole('combobox').fill('Hasan Wiratama');
@@ -311,7 +310,7 @@ test('family login chooses own profile and uses it for the graph and relations a
   await page.reload();
   await expect(page.locator('.graph-area[data-target]')).toHaveAttribute('data-target', 'budi');
   await page.getByRole('button', { name: 'Cari hubungan', exact: true }).click();
-  await expect(page.locator('.chosen-person').first()).toContainText('Budi Wiratama');
+  await expect(page.locator('.tool-panel-heading')).toContainText('Budi Wiratama (Anda)');
 });
 
 test('JSON import previews, applies atomically, rejects viewer and stale revision, and restores exported data', async ({

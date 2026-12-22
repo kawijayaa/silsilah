@@ -1,180 +1,294 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, ArrowRight, Network } from 'lucide-react';
+import { Network, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { namedRelationshipLabel } from '@/lib/i18n';
-import { explainPath, stepTerm } from '@/lib/relation-explain';
+import { explainPath } from '@/lib/relation-explain';
+import { relationPhrase, relationSentences, reverseSentence } from '@/lib/relation-words';
 import type { Summary } from '@/lib/types';
 import { usePreferences } from '../Preferences';
-import { useProgress } from '../progress';
-import RelationMemberPicker from '../RelationMemberPicker';
-import { api, Avatar } from '../shared';
+import { LinkActions } from '../ShareLink';
+import { api, Avatar, Loading, PersonPicker } from '../shared';
+import { recentPeople, rememberPerson } from './recent-people';
+import RelationDrawing from './RelationDrawing';
 import type { RelationResult } from './types';
+
+/** Everything opens this address: refresh, Back, and relatives it is shared with. */
+export const relationUrl = (reference: string, other: string) =>
+  `/?${new URLSearchParams({ tool: 'relations', ref: reference, with: other })}`;
+
+/** One question, "who do you want to know about?", answered as soon as someone is picked. */
 export default function RelationLookup({
   reference,
+  other,
+  self,
+  username,
+  revision,
+  onOther,
+  onReference,
+  onProfile,
+  onPath,
+  onClose,
+}: {
+  reference: Summary | null;
+  other: string;
+  /** The member this account belongs to, addressed as "you". */
+  self?: Summary;
+  username: string;
+  revision: number;
+  onOther: (id: string) => void;
+  onReference: (person: Summary) => void;
+  onProfile: (id: string) => void;
+  onPath: (result: RelationResult) => void;
+  onClose: () => void;
+}) {
+  const { t } = usePreferences();
+  const [result, setResult] = useState<RelationResult | null>(null);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [changing, setChanging] = useState(false);
+  const [recent, setRecent] = useState<Summary[]>([]);
+  // Someone who just picked a person is taken to the answer; a page that opened with one is not.
+  const picked = useRef(false);
+  const answer = useRef<HTMLElement>(null);
+  const from = reference?.id;
+
+  useEffect(() => {
+    setError('');
+    if (!from || !other) return setResult(null);
+    // While the family data refreshes, the answer on screen is still the right pair.
+    setResult((current) => (current?.a.id === from && current.b.id === other ? current : null));
+    const controller = new AbortController();
+    api<RelationResult>(
+      `/api/family?kind=relation&a=${encodeURIComponent(from)}&b=${encodeURIComponent(other)}`,
+      { signal: controller.signal },
+    )
+      .then((found) => {
+        if (controller.signal.aborted) return;
+        setResult(found);
+        rememberPerson(username, other);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError((e as Error).message);
+      });
+    return () => controller.abort();
+  }, [from, other, revision, retry]);
+  useEffect(() => {
+    if (!result || !picked.current) return;
+    picked.current = false;
+    // Moving the focus also closes the phone's keyboard, which would cover the answer.
+    answer.current?.focus({ preventScroll: true });
+    answer.current?.scrollIntoView({
+      block: 'nearest',
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }, [result]);
+  useEffect(() => {
+    if (other) return;
+    const ids = recentPeople(username).filter((id) => id !== from);
+    if (!ids.length) return setRecent([]);
+    const controller = new AbortController();
+    api<{ people: Summary[] }>(
+      `/api/family?kind=people&${ids.map((id) => `id=${encodeURIComponent(id)}`).join('&')}`,
+      { signal: controller.signal, silent: true },
+    )
+      .then(({ people }) => {
+        if (!controller.signal.aborted) setRecent(people.slice(0, 5));
+      })
+      .catch(() => {}); // Only a shortcut; searching still works.
+    return () => controller.abort();
+  }, [from, other]);
+
+  const pick = (person: Summary) => {
+    picked.current = true;
+    onOther(person.id);
+  };
+  const changeReference = (person: Summary) => {
+    setChanging(false);
+    onReference(person);
+  };
+  return (
+    <aside className="workspace-panel" aria-label={t('Cari hubungan')}>
+      <header className="tool-panel-heading">
+        <p>
+          {t('Dihitung dari')}{' '}
+          <strong>
+            {reference?.name || '—'}
+            {reference && reference.id === self?.id && ` (${t('Anda')})`}
+          </strong>
+        </p>
+        <Button
+          size="text"
+          variant="link"
+          aria-expanded={changing}
+          aria-label={t(changing ? 'Batal mengganti orang acuan' : 'Ganti orang acuan')}
+          onClick={() => setChanging(!changing)}
+        >
+          {t(changing ? 'Batal' : 'Ganti')}
+        </Button>
+        <Button size="icon" variant="ghost" aria-label={t('Tutup panel')} onClick={onClose}>
+          <X size={22} />
+        </Button>
+      </header>
+      <section className="relationship-tool">
+        {changing && (
+          <div className="relation-from-change">
+            {self && reference?.id !== self.id && (
+              <Button variant="outline" onClick={() => changeReference(self)}>
+                {t('Hitung dari saya')}
+              </Button>
+            )}
+            <PersonPicker autoFocus placeholder="Cari orang acuan…" onSelect={changeReference} />
+          </div>
+        )}
+        <div className="relation-question">
+          <h2>{t('Siapa yang ingin Anda ketahui?')}</h2>
+          <PersonPicker placeholder="Cari anggota keluarga…" onSelect={pick} />
+        </div>
+        {!other && recent.length > 0 && (
+          <div className="relation-recent">
+            <h3>{t('Baru dilihat')}</h3>
+            <ul>
+              {recent.map((person) => (
+                <li key={person.id}>
+                  <Button variant="bare" className="search-result" onClick={() => pick(person)}>
+                    <Avatar person={person} size="small" />
+                    <span>
+                      <strong>{person.name}</strong>
+                      {person.nickname && <small>{person.nickname}</small>}
+                    </span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {error ? (
+          <div className="error" role="alert">
+            {error}
+            <Button size="text" variant="link" onClick={() => setRetry((value) => value + 1)}>
+              {t('Coba lagi')}
+            </Button>
+          </div>
+        ) : other && !result ? (
+          <Loading text={t('Menelusuri hubungan…')} />
+        ) : null}
+        {result && !error && (
+          <article
+            ref={answer}
+            tabIndex={-1}
+            className="relation-result"
+            aria-labelledby="relation-answer"
+          >
+            <Answer
+              key={`${result.a.id}/${result.b.id}`}
+              result={result}
+              self={self?.id}
+              onProfile={onProfile}
+              onPath={onPath}
+            />
+          </article>
+        )}
+      </section>
+    </aside>
+  );
+}
+
+function Answer({
+  result,
+  self,
   onProfile,
   onPath,
 }: {
-  reference: Summary | null;
+  result: RelationResult;
+  self?: string;
   onProfile: (id: string) => void;
-  onPath: (r: RelationResult) => void;
+  onPath: (result: RelationResult) => void;
 }) {
   const { t, kin, locale } = usePreferences();
-
-  const [a, setA] = useState<Summary | null>(reference),
-    [b, setB] = useState<Summary | null>(null),
-    [result, setResult] = useState<RelationResult | null>(null),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
-  useProgress(!result && (a?.id !== reference?.id || !!b));
-  const resultElement = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (result)
-      resultElement.current?.scrollIntoView({
-        block: 'nearest',
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-      });
-  }, [result]);
-  // Changing either member invalidates a lookup that is still in flight.
-  const request = useRef(0);
-  // Follow the graph's reference person. Showing a found path sets the reference
-  // to this same member, which must leave that result on screen.
-  useEffect(() => {
-    if (a?.id === reference?.id) return;
-    request.current++;
-    setBusy(false);
-    setError('');
-    setA(reference);
-    setB((other) => (other?.id === reference?.id ? null : other));
-    setResult(null);
-  }, [reference?.id]);
-  async function calculate() {
-    if (!a || !b) return;
-    const current = ++request.current;
-    setBusy(true);
-    setError('');
-    setResult(null);
-    try {
-      const found = await api<RelationResult>(
-        `/api/family?kind=relation&a=${encodeURIComponent(a.id)}&b=${encodeURIComponent(b.id)}`,
-      );
-      if (current === request.current) setResult(found);
-    } catch (e) {
-      if (current === request.current) setError((e as Error).message);
-    }
-    if (current === request.current) setBusy(false);
-  }
-  const relationName = result ? namedRelationshipLabel(result.label) : null;
-  const choose = (which: 'a' | 'b', p: Summary) => {
-    request.current++;
-    setBusy(false);
-    (which === 'a' ? setA : setB)(p);
-    setResult(null);
-  };
+  const { a, b } = result;
+  if (a.id === b.id) return <h2 id="relation-answer">{t(`${b.name} adalah orang acuannya.`)}</h2>;
+  if (!result.path.length)
+    return (
+      <>
+        <h2 id="relation-answer">{t('Belum ditemukan hubungan')}</h2>
+        <p>
+          <strong>{b.name}</strong> · <strong>{a.name}</strong>
+        </p>
+        <p className="muted">
+          {t('Hubungan mungkin belum dicatat. Pengelola dapat melengkapinya.')}
+        </p>
+      </>
+    );
+  const named = namedRelationshipLabel(result.label);
+  const sentence = relationSentences(result.hops, a, self, locale).join(' ');
+  const reverse = reverseSentence(result, a, b, self, locale);
+  // Siblings have the same parents by definition.
+  const shared = result.path.length > 3 ? result.meet : [];
+  const link = window.location.origin + relationUrl(a.id, b.id);
   return (
-    <section className="relations-section relationship-tool">
-      <div className="relation-picker-grid">
-        <RelationMemberPicker
-          label="Orang acuan"
-          person={a}
-          placeholder="Cari orang acuan…"
-          onSelect={(p) => choose('a', p)}
-        />
-        <Button
-          variant="bare"
-          className="swap-button"
-          aria-label={t('Tukar kedua anggota')}
-          onClick={() => {
-            request.current++;
-            setBusy(false);
-            setA(b);
-            setB(a);
-            setResult(null);
-          }}
-        >
-          <ArrowLeftRight size={21} />
-        </Button>
-        <RelationMemberPicker
-          label="Anggota yang dibandingkan"
-          person={b}
-          placeholder="Cari anggota yang dibandingkan…"
-          onSelect={(p) => choose('b', p)}
-        />
+    <>
+      <div className="relation-person">
+        <Avatar person={b} />
+        <strong>{b.name}</strong>
       </div>
-      <Button
-        className="relation-submit"
-        aria-busy={busy}
-        disabled={!a || !b || busy}
-        onClick={calculate}
-      >
-        {busy ? t('Menelusuri hubungan…') : t('Temukan hubungan')}
-      </Button>
-      {error && (
-        <p className="error" role="alert">
-          {error}
+      {named ? (
+        <>
+          <h2 id="relation-answer">{kin(named, { ...result, gender: b.gender })}</h2>
+          <p>
+            {sentence} {reverse}
+          </p>
+        </>
+      ) : result.hops.length > 2 ? (
+        // Several sentences are too much for a heading.
+        <>
+          <h2 id="relation-answer">{t('Kerabat jauh')}</h2>
+          <p>{sentence}</p>
+        </>
+      ) : (
+        <h2 id="relation-answer" className="relation-sentence">
+          {sentence}
+        </h2>
+      )}
+      {shared.length > 0 && (
+        <p>
+          {t('Leluhur bersama')}:{' '}
+          {shared.map((person, i) => (
+            <span key={person.to}>
+              {i > 0 && ` ${t('dan')} `}
+              <strong>{person.name}</strong> ({relationPhrase(person, locale)})
+            </span>
+          ))}
         </p>
       )}
-      {result && (
-        <article ref={resultElement} className="relation-result" aria-live="polite">
-          {relationName && (
-            <h2>
-              {result.a.id === result.b.id
-                ? t('Orang acuan')
-                : kin(relationName, { ...result, gender: result.b.gender })}
-            </h2>
-          )}
-          <p>
-            <strong>{result.b.name}</strong> {t('terhadap')} <strong>{result.a.name}</strong>
-          </p>
-          <small>
-            {t(result.basis)}
-            {result.incomplete ? t(' · Data belum lengkap; jalur tambahan mungkin ada.') : ''}
-          </small>
-          {result.path.length > 0 && (
-            <>
-              <h3>{t('Jalur hubungan')}</h3>
-              <div className="relation-path">
-                {result.people.map((p, i) => (
-                  <div className="path-item" key={`${p.id}-${i}`}>
-                    <Button variant="bare" onClick={() => onProfile(p.id)}>
-                      <Avatar person={p} size="small" />
-                      <span>{p.name}</span>
-                    </Button>
-                    {i < result.people.length - 1 && (
-                      <span className="path-step">
-                        <ArrowRight size={15} />
-                        {stepTerm(result.steps[i], result.people[i + 1].gender, locale)}
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-              {result.people.length > 2 && (
-                <section className="path-explanation">
-                  <h3>{t('Cara membacanya')}</h3>
-                  <ol>
-                    {explainPath(result.people, result.steps, locale).map((line, i) => (
-                      <li key={i}>
-                        <strong>{line.subject}</strong> {line.link} <strong>{line.object}</strong>.
-                      </li>
-                    ))}
-                  </ol>
-                </section>
-              )}
-              <Button variant="outline" onClick={() => onPath(result)}>
-                <Network size={18} />
-                {t('Lihat jalur di silsilah')}
-              </Button>
-            </>
-          )}
-          {!result.path.length && (
-            <p className="muted">
-              {t('Hubungan mungkin belum dicatat. Pengelola dapat melengkapinya.')}
-            </p>
-          )}
-        </article>
+      {result.incomplete && (
+        <small className="muted">{t('Data belum lengkap; mungkin ada jalur hubungan lain.')}</small>
       )}
-      {!result && <p className="muted">{t('Generasi dihitung dari hubungan, bukan usia.')}</p>}
-    </section>
+      <RelationDrawing result={result} self={self} onProfile={onProfile} />
+      {result.path.length > 2 && (
+        <details className="path-explanation">
+          <summary>{t('Lihat penjelasan')}</summary>
+          <ol>
+            {explainPath(result.people, result.steps, locale).map((line, i) => (
+              <li key={i}>
+                <strong>{line.subject}</strong> {line.link} <strong>{line.object}</strong>.
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      <Button variant="outline" onClick={() => onPath(result)}>
+        <Network size={18} />
+        {t('Lihat jalur di silsilah')}
+      </Button>
+      <section className="relation-share">
+        <h3>{t('Bagikan')}</h3>
+        <LinkActions
+          link={link}
+          message={`${t(`Hubungan ${b.name} dan ${a.name} di silsilah keluarga:`)}\n${link}`}
+        />
+        <small className="muted">{t('Hanya anggota keluarga yang bisa membukanya.')}</small>
+      </section>
+    </>
   );
 }

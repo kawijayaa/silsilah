@@ -11,6 +11,8 @@ export type InitialTreeView = {
   branch?: string;
   /** Cards opened to show more relatives, as `up:<id>` or `down:<id>`. */
   open?: string[];
+  /** On the relationship page, who is compared with the reference person. */
+  compared?: string;
 };
 const DEFAULT_DEPTH = 2;
 const metaUrl = (ref?: string | null, focus?: string | null) =>
@@ -54,6 +56,7 @@ export function useTreeView({
   );
   const [branchId, setBranchId] = useState(initialView?.branch || '');
   const [opened, setOpened] = useState<string[]>(initialView?.open || []);
+  const [compared, setCompared] = useState(initialView?.compared || '');
   const [path, setPath] = useState<string[]>([]);
   const [centerRequest, setCenterRequest] = useState(0);
   const [graph, setGraph] = useState<GraphResult | null>(null);
@@ -78,6 +81,7 @@ export function useTreeView({
   // the history state instead.
   const params = new URLSearchParams();
   if (page === 'relations') params.set('tool', 'relations');
+  if (page === 'relations' && compared) params.set('with', compared);
   if (focus) params.set('target', focus.id);
   if (reference) params.set('ref', reference.id);
   // "My family" is where the tree opens, so it needs no parameters of its own.
@@ -118,9 +122,11 @@ export function useTreeView({
           : DEFAULT_DEPTH;
         const nextBranch = next.get('branch') || '';
         const nextPage = next.get('tool') === 'relations' ? 'relations' : 'tree';
+        const nextCompared = (nextPage === 'relations' && next.get('with')) || '';
         // Record the restored view so the URL effect does not add a new entry.
         const restored = new URLSearchParams();
         if (nextPage === 'relations') restored.set('tool', 'relations');
+        if (nextCompared) restored.set('with', nextCompared);
         if (nextFocus) restored.set('target', nextFocus.id);
         if (nextReference) restored.set('ref', nextReference.id);
         if (nextMode !== 'family') restored.set('mode', nextMode);
@@ -134,6 +140,7 @@ export function useTreeView({
         setDepth(nextDepth);
         setBranchId(nextBranch);
         setOpened(nextOpened);
+        setCompared(nextCompared);
         setPage(nextPage);
         recenter();
         onRestore();
@@ -224,6 +231,7 @@ export function useTreeView({
     depth,
     branchId,
     opened,
+    compared,
     path,
     centerRequest,
     graph,
@@ -231,6 +239,8 @@ export function useTreeView({
     error,
     clearError: () => setError(''),
     showPerson,
+    /** Ask how someone is related to the reference person; '' starts a new question. */
+    compare: setCompared,
     makeReference: (person: Summary) => {
       setReference(person);
       showPerson(person);

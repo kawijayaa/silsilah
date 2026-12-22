@@ -73,16 +73,18 @@ A child's email, phone and social links are shown only to admins, the child's ow
 ## Using the graph
 
 - The tree opens on **Keluarga saya**: your target member with parents, partners, siblings and children, at a readable size. Cards with relatives left out carry a button such as “Orang tua Siti” or “3 anak”; **Ringkas lagi** puts them all away.
-- **Satu cabang** shows one founding couple and their descendants, **Daftar** a flat list with a section menu and a filter that also takes words such as "sepupu", and **Seluruh keluarga** everyone, including disconnected branches.
+- **Satu cabang** shows one founding couple and their descendants, **Daftar** a flat list with a section menu and a filter that also takes words such as "sepupu", sorted by closeness, name, or similar age (**Usia sebaya**, living members within a chosen number of years), and **Seluruh keluarga** everyone, including disconnected branches.
 - Changing the target or reference recenters the graph. Resizing the window or opening a tool panel preserves the center and zoom.
 - **Tampilan lain**, the last button in the same bar, holds the close-family/ancestor/descendant views and takes the name of the one in use, with **Jumlah generasi**. These have a 120-member limit; the whole-family view includes all active records.
 - Someone who married within the family can have a second card, marked **Juga tampil di tempat lain**; pressing the mark goes to the other card.
 - **Sesuaikan tampilan** fits every loaded member, including cards outside the current viewport; **Kembali ke acuan** restores the close-up.
 - Search matches names, nicknames, partial names, and unordered name tokens across the whole family. Search is the single entry point for finding members.
 - Profiles include name, nickname, DOB, residence, education, occupation, photos, expertise, interests, and an optional biography. Dates display with full month names in the selected language, with DD/MM/YYYY entry and a calendar picker in the editor. Historical dates can be entered as MM/YYYY or YYYY. Storage and JSON import/export retain ISO dates (YYYY-MM-DD, YYYY-MM, or YYYY).
-- Relationship lookup provides a name, generation level, and highlighted path. Generation is genealogical position, independent of age.
+- **Cari hubungan** asks one question, "Siapa yang ingin Anda ketahui?", and answers as soon as someone is picked, counted from the reference person (**Ganti** changes them). The answer is a kinship term where one exists; otherwise the route is described through closer relatives ("Darma adalah leluhur dari Dewi, ipar Anda."). Blood comes before marriage, and guardianship is used only when nothing else connects two people. Blood relatives also see the ancestors they share.
+- The route is drawn as a small tree. Straight stretches fold into "4 generasi", and routes too wide for the panel first show only the people the answer names. **Lihat penjelasan** lists every step.
+- The same answer is on every profile, and **Lihat hubungannya** opens the drawing. Its address (`/?tool=relations&ref=…&with=…`) survives a refresh and can be shared; opening it requires signing in. Recently viewed members are offered from ids kept in the browser.
 
-The graph shows all connections by default. The reference person guides placement: their birth-family sibling group and close ancestors/descendants receive priority over competing branches. Changing the reference recalculates the layout; opening a profile or toggling connections keeps positions unchanged. **Hanya garis keluarga ini** in the **Opsi silsilah** menu limits the lines to the current person’s family. The same menu holds the minimap (off by default), step-by-step panning, image download, printing and the line legend. Every member remains available. **Cari hubungan → Cari kerabat** finds relatives from a reference member or living members within a chosen age difference (default five years). Searches cover the full family, regardless of graph filters, and results open profiles or centre that member in the graph. Graph cards show age, or age at death; partial dates show age ranges.
+The graph shows all connections by default. The reference person guides placement: their birth-family sibling group and close ancestors/descendants receive priority over competing branches. Changing the reference recalculates the layout; opening a profile or toggling connections keeps positions unchanged. **Hanya garis keluarga ini** in the **Opsi silsilah** menu limits the lines to the current person’s family. The same menu holds the minimap (off by default), step-by-step panning, image download, printing and the line legend. Every member remains available. Graph cards show age, or age at death; partial dates show age ranges.
 
 All graph views use a fast deterministic layout that groups partners and family branches, including filtered views. React Flow renders cards near the viewport, and indexes avoid repeatedly scanning the whole dataset. Local checks include a 5,000-member fixture.
 
@@ -262,7 +264,7 @@ Sessions use signed HttpOnly cookies, bcrypt password verification, origin check
 
 Hosted family data uses a single JSON snapshot with optimistic revision checks; local writes are serialized and atomic. Accounts use separate database records. Hosted photos use private Supabase Storage; embedded photos remain supported for local development and older data. Normalized family tables remain a possible next optimization for large snapshots. Hosted behavior is tested with simulated Storage operations; the configured deployment still needs a real upload/export smoke test.
 
-Complex relationships use recorded paths rather than guessed names. Video, arbitrary historical undo, and pedigree-route enumeration are not implemented. See [PLAN.md](PLAN.md) for the longer-term architecture and release checks.
+Relationships without a kinship term are described through recorded relatives rather than guessed names. Video, arbitrary historical undo, and pedigree-route enumeration are not implemented. See [PLAN.md](PLAN.md) for the longer-term architecture and release checks.
 
 ## Profile and interface updates
 

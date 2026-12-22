@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import { familySections, familyTies, type FamilyListOrder } from '@/lib/family-list';
+import { ageRanges, familySections, familyTies, type FamilyListOrder } from '@/lib/family-list';
+import { memberAge } from '@/lib/dates';
 import { namedRelationshipLabel } from '@/lib/i18n';
 import { searchPeople } from '@/lib/kinship';
 import type { GraphPerson, GraphResult } from '@/lib/types';
@@ -13,6 +14,7 @@ import { Avatar } from '../shared';
 const orders: { id: FamilyListOrder; label: string }[] = [
   { id: 'closeness', label: 'Menurut kedekatan' },
   { id: 'name', label: 'Nama A–Z' },
+  { id: 'age', label: 'Usia sebaya' },
 ];
 
 /** Everyone in one flat list under short headings: nothing to unfold, nothing to pan. */
@@ -34,22 +36,30 @@ export default function FamilyList({
 }) {
   const { t, kin } = usePreferences();
   const [order, setOrder] = useState<FamilyListOrder>('closeness');
+  const [years, setYears] = useState(5);
   const [query, setQuery] = useState('');
   const [request, setRequest] = useState(centerRequest);
   if (request !== centerRequest) {
     // The person asked for must be visible, whatever was typed before.
     setRequest(centerRequest);
     setQuery('');
+    if (order === 'age') setOrder('closeness');
   }
   const jumped = useRef<string | null>(null);
   const container = useRef<HTMLElement>(null);
   const sections = useMemo(
-    () => familySections(graph, reference, order),
-    [graph, reference, order],
+    () => familySections(graph, reference, order, years),
+    [graph, reference, order, years],
+  );
+  // The list by age leaves people out, but typing a name always looks through everyone.
+  const searched = useMemo(
+    () => (order === 'age' ? graph.people : sections.flatMap((section) => section.people)),
+    [graph, sections, order],
   );
   const ties = useMemo(() => familyTies(graph), [graph]);
   const [current, setCurrent] = useState('');
 
+  const own = graph.people.find((person) => person.id === reference);
   const relationOf = (person: GraphPerson) => {
     if (person.id === reference) return t('Orang acuan');
     const label = namedRelationshipLabel(person.generation);
@@ -61,9 +71,9 @@ export default function FamilyList({
     ? [
         ...new Set([
           ...(searchPeople(graph.people, query) as GraphPerson[]),
-          ...sections
-            .flatMap((section) => section.people)
-            .filter((person) => relationOf(person).toLocaleLowerCase('id-ID').includes(typed)),
+          ...searched.filter((person) =>
+            relationOf(person).toLocaleLowerCase('id-ID').includes(typed),
+          ),
         ]),
       ]
     : null;
@@ -136,7 +146,7 @@ export default function FamilyList({
           <span className="family-list-relation">
             {relationOf(person) ||
               // Section headings already say this in the order by closeness.
-              ((order === 'name' || matches) && <em>{t('Kerabat lain')}</em>)}
+              ((order !== 'closeness' || matches) && <em>{t('Kerabat lain')}</em>)}
           </span>
           <span className="family-list-tie">
             {tie &&
@@ -172,6 +182,19 @@ export default function FamilyList({
             </Button>
           ))}
         </div>
+        {order === 'age' && !typed && (
+          <NativeSelect
+            aria-label={t('Selisih usia')}
+            value={years}
+            onChange={(event) => setYears(Number(event.target.value))}
+          >
+            {ageRanges.map((value) => (
+              <option key={value} value={value}>
+                {t(`± ${value} tahun`)}
+              </option>
+            ))}
+          </NativeSelect>
+        )}
         <Input
           type="search"
           value={query}
@@ -214,6 +237,15 @@ export default function FamilyList({
           {matches && !matches.length && (
             <p role="status" className="family-list-empty">
               {t('Tidak ada yang cocok. Coba nama lain atau hubungan seperti “paman”.')}
+            </p>
+          )}
+          {!matches && !sections.length && (
+            <p role="status" className="family-list-empty">
+              {t(
+                own && !own.deceased && memberAge(own.dob)
+                  ? 'Belum ada kerabat lain dengan usia sedekat ini.'
+                  : 'Usia sebaya dihitung dari orang acuan. Pilih orang acuan yang masih hidup dan tanggal lahirnya tercatat.',
+              )}
             </p>
           )}
           {shown.map((section) => (

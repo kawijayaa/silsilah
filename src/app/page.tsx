@@ -19,6 +19,7 @@ export default async function Home({
     depth?: string;
     branch?: string;
     open?: string | string[];
+    with?: string;
   }>;
 }) {
   return withRequestData(async () => {
@@ -56,6 +57,7 @@ export default async function Home({
           depth: Number.isInteger(depth) && depth >= 0 && depth <= 6 ? depth : undefined,
           branch,
           open,
+          compared: family.people.find((p) => p.id === params.with && !p.archived)?.id,
         }}
         ownPersonId={session.personId}
         memberIds={session.memberIds}

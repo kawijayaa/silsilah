@@ -255,7 +255,7 @@ export function PersonPicker({
     if (ready && autoFocus) input.current?.focus();
   }, [ready]);
   const [query, setQuery] = useState(''),
-    [results, setResults] = useState<Summary[]>([]),
+    [results, setResults] = useState<(Summary & { parents?: string[] })[]>([]),
     [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -287,7 +287,7 @@ export function PersonPicker({
     setTotal(0);
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      api<{ people: Summary[]; total: number }>(
+      api<{ people: typeof results; total: number }>(
         `/api/family?kind=search${scope ? '&scope=identity' : ''}&q=${encodeURIComponent(query)}`,
         { signal: controller.signal },
       )
@@ -429,6 +429,7 @@ export function PersonPicker({
                     {[p.nickname, p.dob.slice(0, 4), p.residence].filter(Boolean).join(' · ') ||
                       t('Anggota keluarga')}
                   </small>
+                  {!!p.parents?.length && <small>{t(`Anak dari ${p.parents.join(' & ')}`)}</small>}
                 </span>
               </Button>
             ))

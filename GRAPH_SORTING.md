@@ -8,7 +8,7 @@ The graph uses a deterministic, reference-aware layout. Family structure takes p
 | -------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Keluarga saya**    | none (the default) | The focused person, their parents, partners, siblings and children, plus the other parent of each shown child. A partner's own ancestry stays hidden.          |
 | **Satu cabang**      | `mode=branch`      | A branch's founders and their descendants with partners, or the focused person's most distant ancestor when no branch is chosen. Partners' ancestry is hidden. |
-| **Daftar**           | `mode=list`        | Everyone, one row each in a flat list: grouped by closeness to the reference person, or by first letter.                                                       |
+| **Daftar**           | `mode=list`        | Everyone, one row each in a flat list: grouped by closeness to the reference person, by first letter, or by similar age.                                       |
 | **Seluruh keluarga** | `mode=all`         | Everyone, as a graph.                                                                                                                                          |
 | **Tampilan lain**    | `mode=nearby` etc. | Close family, ancestors or descendants by number of generations.                                                                                               |
 

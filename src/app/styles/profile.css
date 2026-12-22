@@ -70,8 +70,13 @@
   flex-wrap: wrap;
   gap: 0 6px;
 }
+.generation-box p,
 .generation-box small {
   width: 100%;
+}
+/* Lines the link's text up with the answer above it. */
+.generation-box button {
+  margin-left: -9px;
 }
 /* Equal widths, so the buttons line up whatever their labels say. */
 .action-grid {

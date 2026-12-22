@@ -1,8 +1,11 @@
+import { memberAge } from './dates';
 import { birthSequence } from './birth-order';
 import { namedRelationshipLabel } from './i18n';
 import type { GraphPerson, GraphResult } from './types';
 
-export type FamilyListOrder = 'closeness' | 'name';
+export type FamilyListOrder = 'closeness' | 'name' | 'age';
+/** How far apart in age people may be in the list by similar age. */
+export const ageRanges = [1, 3, 5, 10, 15, 20] as const;
 export type FamilyListSection = { id: string; title: string; people: GraphPerson[] };
 
 /**
@@ -120,7 +123,10 @@ export function familySections(
   graph: Drawn,
   reference: string,
   order: FamilyListOrder,
+  years = 5,
+  today = new Date(),
 ): FamilyListSection[] {
+  if (order === 'age') return similarAge(graph, reference, years, today);
   const byAge = birthSequence(graph);
   if (order === 'name') {
     const letters = new Map<string, GraphPerson[]>();
@@ -186,6 +192,43 @@ export function familySections(
   return [...sectionOrder, ...distant.map((group) => group.id), 'belum-terhubung']
     .filter((id) => sections.has(id))
     .map((id) => ({ id, title: titles.get(id)!, people: arrange(id, sections.get(id)!) }));
+}
+
+/**
+ * Living relatives born around the same time as the reference person, nearest in age
+ * first. Empty when their own age is unknown or they have died.
+ */
+function similarAge(graph: Drawn, reference: string, years: number, today: Date) {
+  const own = graph.people.find((person) => person.id === reference);
+  const ownAge = own && !own.deceased && memberAge(own.dob, false, '', today);
+  if (!own || !ownAge) return [];
+  const name = own.nickname || own.name.split(' ')[0];
+  const found = { same: [], older: [], younger: [] } as Record<
+    string,
+    { person: GraphPerson; apart: number }[]
+  >;
+  for (const person of graph.people) {
+    const age = !person.deceased && memberAge(person.dob, false, '', today);
+    if (person.id === reference || !age) continue;
+    // Dates known only by year give a range; the ranges touching counts as the same age.
+    const older = age.min - ownAge.max;
+    const younger = ownAge.min - age.max;
+    const apart = Math.max(0, older, younger);
+    if (apart > years) continue;
+    found[older > 0 ? 'older' : younger > 0 ? 'younger' : 'same'].push({ person, apart });
+  }
+  return [
+    { id: 'seumur', title: `Seumur dengan ${name}`, people: found.same },
+    { id: 'lebih-tua', title: `Lebih tua, hingga ${years} tahun`, people: found.older },
+    { id: 'lebih-muda', title: `Lebih muda, hingga ${years} tahun`, people: found.younger },
+  ]
+    .filter((section) => section.people.length)
+    .map((section) => ({
+      ...section,
+      people: section.people
+        .sort((a, b) => a.apart - b.apart || a.person.name.localeCompare(b.person.name, 'id-ID'))
+        .map(({ person }) => person),
+    }));
 }
 
 /** Whose child someone is, or else whose partner: many relatives share a name. */

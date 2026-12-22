@@ -142,8 +142,7 @@
 .search-results > .error {
   color: var(--danger);
 }
-.search-result,
-.relative-result-profile {
+.search-result {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -154,20 +153,15 @@
   text-align: left;
 }
 .search-result:hover,
-.search-result.active,
-.relative-result-profile:hover {
+.search-result.active {
   background: var(--accent-soft);
 }
-.search-result > span:last-child,
-.relative-result-profile > span:last-child,
-.chosen-person > span:last-child {
+.search-result > span:last-child {
   display: grid;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.search-result small,
-.relative-result-profile small,
-.chosen-person small {
+.search-result small {
   color: var(--muted);
 }
 

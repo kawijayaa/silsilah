@@ -174,8 +174,7 @@
 .tool-panel-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 4px;
   padding: 12px 12px 12px 20px;
   border-bottom: 1px solid var(--line);
 }
@@ -185,73 +184,55 @@
   gap: 20px;
   padding: 20px;
 }
-.relation-picker-grid {
-  display: grid;
-  gap: 12px;
+.tool-panel-heading p {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
 }
-.relation-member-field,
-.relation-filter-fields {
+.tool-panel-heading strong {
+  color: var(--ink);
+}
+.relation-from-change {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+.relation-question,
+.relation-recent,
+.relation-share {
   display: grid;
   gap: 8px;
 }
-.relation-field-label {
-  font-weight: 600;
-}
-.chosen-person {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 56px;
-}
-.chosen-person.placeholder {
-  color: var(--muted);
-}
-.swap-button {
-  justify-self: center;
-  padding: 10px;
-  border-radius: 6px;
-}
-.swap-button:hover {
-  background: var(--accent-soft);
-}
-.swap-button svg {
-  rotate: 90deg;
+.relation-recent h3,
+.relation-share h3 {
+  font-size: 1rem;
 }
 .relation-result {
   display: grid;
   gap: 12px;
+  min-width: 0;
   padding-top: 20px;
   border-top: 1px solid var(--line);
+  scroll-margin: 12px;
+  outline: none;
 }
-.relation-result > small {
-  color: var(--muted);
+.relation-result > * {
+  min-width: 0;
 }
-.path-item > button {
+.relation-person {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 48px;
-  border-radius: 4px;
-  text-align: left;
+  gap: 12px;
 }
-.path-item > button:hover {
-  background: var(--accent-soft);
+.relation-sentence {
+  font-size: 1.1875rem;
+  line-height: 1.4;
 }
-.path-step {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 0 2px 12px;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-.path-step svg {
-  rotate: 90deg;
-}
-.path-explanation {
-  display: grid;
-  gap: 8px;
+.path-explanation summary {
+  width: fit-content;
+  padding-block: 8px;
+  color: var(--link);
+  cursor: pointer;
 }
 .path-explanation ol {
   display: grid;
@@ -259,19 +240,84 @@
   padding-left: 20px;
   list-style: decimal;
 }
-.relative-results li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-block: 6px;
-  border-bottom: 1px solid var(--line);
+
+/* The route between two people, drawn as a small tree */
+.relation-drawing-scroll {
+  overflow-x: auto;
+  padding: 4px;
 }
-.relative-pagination {
+.relation-drawing-canvas {
+  position: relative;
+  margin-inline: auto;
+}
+.relation-drawing-canvas > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.relation-drawing-canvas > svg path {
+  fill: none;
+  stroke: var(--graph-line);
+  stroke-width: 0.11;
+}
+.relation-drawing-canvas > svg path.weak {
+  stroke-dasharray: 0.3 0.25;
+}
+.relation-node,
+.relation-fold {
+  position: absolute;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 12px;
+  justify-content: center;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  background: var(--paper);
+  text-align: center;
+}
+.relation-node {
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+  overflow: hidden;
+  line-height: 1.15;
+}
+.relation-node strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-size: 0.9375rem;
+}
+.relation-node > * {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.relation-node small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.relation-node.start {
+  border: 2px solid var(--reference);
+  background: var(--reference-soft);
+}
+.relation-node.end {
+  border: 2px solid var(--link);
+  background: var(--accent-soft);
+}
+.relation-node:hover,
+.relation-fold:hover {
+  background: var(--accent-soft);
+}
+.relation-node.start small,
+.relation-node.end small {
+  color: var(--ink);
+}
+.relation-fold {
+  gap: 4px;
+  border-style: dashed;
+  color: var(--link);
+  font-size: 0.875rem;
 }
 
 @media (max-width: 1100px) {

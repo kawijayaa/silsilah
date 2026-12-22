@@ -269,26 +269,12 @@ export const english: Record<string, string> = {
   Sepupu: 'Cousins',
   Saudara: 'Siblings',
   'Kakek / nenek': 'Grandparents',
-  'Paman / bibi': 'Aunts / uncles',
   'Profil tidak tersedia': 'Profile unavailable',
   'Halaman tidak ditemukan': 'Page not found',
   'Halaman ini tidak tersedia atau sudah dipindahkan.': 'This page is unavailable or has moved.',
   'Kembali ke silsilah': 'Return to the family tree',
   'Coba lagi atau kembali ke silsilah.': 'Try again or return to the family tree.',
-  'Cari kerabat': 'Find relatives',
-  'Dua anggota': 'Two members',
-  'Jenis pencarian': 'Search type',
-  'Cari acuan kerabat…': 'Find a reference member…',
   'Usia sebaya': 'Similar age',
-  'Selisih usia maksimal': 'Maximum age difference',
-  'Termasuk sepupu jauh dalam generasi yang sama.':
-    'Includes distant cousins in the same generation.',
-  'Mencari kerabat…': 'Finding relatives…',
-  'Tidak ada anggota yang cocok.': 'No matching members.',
-  'Pilih anggota hidup dengan tanggal lahir untuk mencari usia sebaya.':
-    'Choose a living member with a birth date to find people of similar age.',
-  'Pilih jenis hubungan.': 'Choose a relationship type.',
-  'Rentang pencarian tidak valid.': 'Invalid search range.',
   'Memindahkan foto ke Supabase Storage': 'Moved photos to Supabase Storage',
   'Supabase Storage belum tersedia.': 'Supabase Storage is not available.',
   'Siapkan bucket foto dengan supabase/photo-storage.sql.':
@@ -581,7 +567,6 @@ export const english: Record<string, string> = {
   'Ganti orang acuan': 'Change reference person',
   'Pilih “Jadikan acuan” pada profil. Orang tua berada satu generasi di atas, anak satu di bawah, dan saudara segenerasi.':
     'Select “Set as reference” on a profile. Parents are one generation above, children one below, and siblings share a generation.',
-  'Temukan hubungan': 'Find a relationship',
   'Pilih dua nama pada Cari hubungan untuk melihat hubungan, tingkat generasi, dan jalurnya.':
     'Choose two people in Find relationship to see their relationship, generation level, and connection path.',
   'Setiap anggota masuk dengan akun pribadi, undangan perangkat, atau sidik jari. Hanya pengelola yang dapat mengubah data. Keluar hanya mengakhiri akses di perangkat ini.':
@@ -598,15 +583,9 @@ export const english: Record<string, string> = {
   Berikutnya: 'Next',
   'Tingkat generasi dihitung dari orang ini': 'Generation levels are relative to this person',
   'Cari orang acuan…': 'Search reference person…',
-  'Tukar kedua anggota': 'Swap people',
-  'Anggota yang dibandingkan': 'Person to compare',
   'Pilih anggota keluarga': 'Choose family member',
-  'Cari anggota yang dibandingkan…': 'Search person to compare…',
   'Menelusuri hubungan…': 'Finding relationship…',
   'CERITA YANG MENGHUBUNGKAN': 'THEIR SHARED STORY',
-  ' · Data belum lengkap; jalur tambahan mungkin ada.':
-    ' · Data is incomplete; other paths may exist.',
-  'Jalur hubungan': 'Relationship path',
   'Lihat jalur di silsilah': 'Show path in tree',
   'Hubungan mungkin belum dicatat. Pengelola dapat melengkapinya.':
     'The relationship may not be recorded yet. An administrator can add it.',
@@ -946,7 +925,6 @@ export const english: Record<string, string> = {
   'Tambahkan anggota atau pulihkan salinan JSON.': 'Add members or restore a JSON backup.',
   'Mengganti semua anggota dan hubungan. Unduh salinan terlebih dahulu.':
     'Replaces all members and relationships. Download a backup first.',
-  'Generasi dihitung dari hubungan, bukan usia.': 'Generations follow relationships, not age.',
   '{0} anggota keluarga': '{0} family members',
   'Hanya pengelola.': 'Administrators only.',
   'Foto belum tersedia.': 'Photo not available yet.',
@@ -972,7 +950,6 @@ export const english: Record<string, string> = {
   'Perubahan profil {0} disetujui.': 'The profile change for {0} was approved.',
   'Perubahan profil {0} ditolak.': 'The profile change for {0} was rejected.',
   'Alasan:': 'Reason:',
-  'Cara membacanya': 'How to read it',
   'Peta kecil': 'Minimap',
   'Tampilkan peta kecil': 'Show minimap',
   'Sembunyikan peta kecil': 'Hide minimap',
@@ -1127,7 +1104,6 @@ export const english: Record<string, string> = {
   'Halaman gagal dimuat': 'This page could not be loaded',
   'Akses belum disiapkan. Hubungi pengelola keluarga.':
     'Access is not set up yet. Contact the family admin.',
-  'Hanya anggota yang masih hidup.': 'Living members only.',
   'Pencarian gagal': 'Search failed',
   'Ketik nama yang lebih lengkap untuk mempersempit hasil.':
     'Type more of the name to narrow the results.',
@@ -1210,8 +1186,6 @@ export const english: Record<string, string> = {
     'The tree opens on the closest family. Press a button on a card, such as “3 children”, to add relatives. Choose List to read the family as a list.',
   'Pilih “Jadikan acuan” pada profil. Sebutan hubungan di setiap kartu dihitung dari orang itu.':
     'Choose “Set as reference” on a profile. The relationship on every card is worked out from that person.',
-  'Pilih dua nama pada Cari hubungan untuk melihat hubungan dan jalurnya.':
-    'Choose two names in Find relationship to see how they are related.',
   'Saudara angkat': 'Adoptive sibling',
   'Saudara (jenis hubungan belum dicatat)': 'Sibling (relationship type not recorded)',
   'Menghapus hubungan {0}': 'Removed relationship {0}',
@@ -1253,4 +1227,35 @@ export const english: Record<string, string> = {
   'Daftar hubungan atau cabang dalam file JSON tidak valid.':
     'The list of relationships or branches in the JSON file is invalid.',
   'Tahun akhir harus setelah tahun mulai.': 'The end year must be after the start year.',
+  'Siapa yang ingin Anda ketahui?': 'Who would you like to know about?',
+  'Dihitung dari': 'Worked out from',
+  'Batal mengganti orang acuan': 'Cancel changing the reference person',
+  'Hitung dari saya': 'Work it out from me',
+  'Baru dilihat': 'Recently viewed',
+  '{0} adalah orang acuannya.': '{0} is the reference person.',
+  'Leluhur bersama': 'Shared ancestors',
+  'Data belum lengkap; mungkin ada jalur hubungan lain.':
+    'Records are incomplete; there may be another route.',
+  'Lihat penjelasan': 'Read it step by step',
+  'Lihat hubungannya': 'See how they are related',
+  'Gambar hubungan': 'Relationship drawing',
+  'Tampilkan {0} generasi di antaranya': 'Show the {0} generations in between',
+  Bagikan: 'Share',
+  'Hanya anggota keluarga yang bisa membukanya.':
+    'Only family members who can sign in can open it.',
+  'Hubungan {0} dan {1} di silsilah keluarga:': 'How {0} and {1} are related, in our family tree:',
+  'Selisih usia': 'Age difference',
+  '± {0} tahun': '± {0} years',
+  'Seumur dengan {0}': 'Same age as {0}',
+  'Lebih tua, hingga {0} tahun': 'Older, by up to {0} years',
+  'Lebih muda, hingga {0} tahun': 'Younger, by up to {0} years',
+  'Belum ada kerabat lain dengan usia sedekat ini.': 'No other relatives are this close in age.',
+  'Usia sebaya dihitung dari orang acuan. Pilih orang acuan yang masih hidup dan tanggal lahirnya tercatat.':
+    'Similar age is counted from the reference person. Choose one who is living and has a recorded birth date.',
+  'Pilih seseorang pada Cari hubungan untuk melihat apa hubungannya dengan Anda. Jawabannya juga ada di setiap profil.':
+    'Pick someone under Find relationship to see how they are related to you. The answer is on every profile too.',
+  dan: 'and',
+  'Cari anggota keluarga…': 'Search family members…',
+  'Kerabat jauh': 'Distant relative',
+  'Tampilkan semua {0} orang': 'Show all {0} people',
 };

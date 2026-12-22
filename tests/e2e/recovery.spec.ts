@@ -113,7 +113,9 @@ test('search removes obsolete results while fetching a new name and mobile navig
   await search.fill('Adi');
   await expect(page.locator('[role="listbox"] [role="option"]')).toHaveCount(0);
   release();
-  await expect(page.getByRole('option').filter({ hasText: 'Aditya Pratama' })).toBeVisible();
+  await expect(
+    page.getByRole('option').filter({ hasText: 'Aditya Pratama' }).first(),
+  ).toBeVisible();
   await search.press('Escape');
   await expect(page.locator('[role="listbox"] [role="option"]')).toHaveCount(0);
   await search.press('Enter');

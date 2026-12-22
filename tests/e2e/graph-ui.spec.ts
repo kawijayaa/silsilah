@@ -100,7 +100,7 @@ test('graph cards fit long names, minimap renders, partners are straight, and dr
   expect(fits).toBe(true);
   await page.screenshot({ path: test.info().outputPath('long-name-graph.png') });
 });
-test('settings leave the header uncluttered and swapping an empty relationship selector preserves its placeholder', async ({
+test('settings leave the header uncluttered and the relationship panel in place', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
@@ -110,21 +110,15 @@ test('settings leave the header uncluttered and swapping an empty relationship s
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Cari hubungan', exact: true }).click();
-  await expect(page.locator('.chosen-person.placeholder')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Tukar kedua anggota', exact: true }).click();
-  await expect(
-    page.locator('.relation-picker-grid > div').first().locator('.chosen-person.placeholder'),
-  ).toHaveText('Pilih anggota keluarga');
-  await expect(page.getByRole('button', { name: 'Temukan hubungan', exact: true })).toBeDisabled();
+  const question = page.getByRole('heading', { name: 'Siapa yang ingin Anda ketahui?' });
+  await expect(question).toBeVisible();
   await expect(page.locator('.workspace-header .preference-controls')).toHaveCount(0);
   await page.getByRole('button', { name: 'Pengaturan', exact: true }).click();
   await expect(page.locator('.settings-popover')).toBeVisible();
   await expect(page.getByLabel('Bahasa', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.settings-popover')).toHaveCount(0);
-  await expect(
-    page.locator('.relation-picker-grid > div').first().locator('.chosen-person.placeholder'),
-  ).toHaveText('Pilih anggota keluarga');
+  await expect(question).toBeVisible();
 });
 
 test('main sidebar starts open and can be hidden without resetting the graph', async ({ page }) => {

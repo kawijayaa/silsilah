@@ -1,6 +1,5 @@
 import { canChooseIdentity } from '@/lib/member-access';
-import { memberAge } from '@/lib/dates';
-import { findRelatives, relativeKinds, type RelativeKind } from '@/lib/relative-search';
+import { relationAnswer } from '@/lib/relation-answer';
 import { canSeeContacts, withoutContacts } from '@/lib/privacy';
 import { familyMeta } from '@/lib/family-meta';
 import { timed, withRequestData } from '@/lib/request-data';
@@ -9,7 +8,7 @@ import { NextRequest } from 'next/server';
 import { authorized, errorResponse, HttpError, json } from '@/lib/http';
 import { readFamily } from '@/lib/store';
 import { findMatches } from '@/lib/name-match';
-import { summary, type ParentLink, type Partnership } from '@/lib/types';
+import { summary, type ParentLink, type Partnership, type Summary } from '@/lib/types';
 import { translate } from '@/lib/i18n';
 import { graphDepth, Kinship, searchPeople } from '@/lib/kinship';
 import { expandableMode, MAX_EXPANSIONS, treeSelection } from '@/lib/tree-view';
@@ -36,8 +35,16 @@ export const GET = withRequestData(async (req: NextRequest) => {
             .map(summary),
           query,
         );
+      // Many relatives share a name, and their parents are what tells them apart. Someone
+      // still choosing who they are only needs their own name.
+      const page: (Summary & { parents?: string[] })[] = results.slice(offset, offset + 20);
+      if (q.get('scope') !== 'identity')
+        for (const person of page)
+          person.parents = f.parents
+            .filter((link) => link.child === person.id && link.type !== 'guardian')
+            .flatMap((link) => byId.get(link.parent)?.name || []);
       return json({
-        people: results.slice(offset, offset + 20),
+        people: page,
         total: results.length,
         offset,
         revision: f.revision,
@@ -59,31 +66,14 @@ export const GET = withRequestData(async (req: NextRequest) => {
         ).map(({ person, ...ties }) => ({ person: summary(person), ...ties })),
       });
     }
-    if (kind === 'relatives') {
-      const reference = q.get('ref') || session.personId || '',
-        filter = q.get('filter') || 'cousins';
-      if (!Object.hasOwn(relativeKinds, filter)) throw new HttpError(400, 'Pilih jenis hubungan.');
-      if (!byId.has(reference)) throw new HttpError(404, 'Anggota tidak ditemukan.');
-      const years = Number(q.get('years') || 5),
-        offset = Number(q.get('offset') || 0);
-      if (
-        !Number.isInteger(years) ||
-        years < 0 ||
-        years > 30 ||
-        !Number.isInteger(offset) ||
-        offset < 0 ||
-        offset > 100000
-      )
-        throw new HttpError(400, 'Rentang pencarian tidak valid.');
-      if (
-        filter === 'age' &&
-        (byId.get(reference)!.deceased || !memberAge(byId.get(reference)!.dob))
-      )
-        throw new HttpError(
-          400,
-          'Pilih anggota hidup dengan tanggal lahir untuk mencari usia sebaya.',
-        );
-      return json(findRelatives(f, reference, filter as RelativeKind, years, offset));
+    if (kind === 'people') {
+      // Names for people this device remembers, in the order it asked for them.
+      return json({
+        people: [...new Set(q.getAll('id').slice(0, 12))].flatMap((id) => {
+          const person = byId.get(id);
+          return person ? [summary(person)] : [];
+        }),
+      });
     }
     if (kind === 'profile') {
       const p = active.find((p) => p.id === q.get('id'));
@@ -104,7 +94,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
       return json({
         person: contactsHidden ? withoutContacts(p) : p,
         contactsHidden,
-        relation: kinship.relate(ref, p.id),
+        relation: relationAnswer(kinship, ref, p.id),
         links,
         partners,
       });
@@ -136,7 +126,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
         b = q.get('b') || '';
       if (!active.some((p) => p.id === a) || !active.some((p) => p.id === b))
         throw new HttpError(404, 'Pilih dua anggota keluarga.');
-      const result = new Kinship(f).relate(a, b);
+      const result = relationAnswer(new Kinship(f), a, b);
       return json({
         ...result,
         people: result.path.map((id) => summary(byId.get(id)!)),

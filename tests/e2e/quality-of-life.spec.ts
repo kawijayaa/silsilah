@@ -151,11 +151,11 @@ test('removed relationships can be restored from the relationship editor', async
 test('relationship paths explain each step in plain words', async ({ page }) => {
   await admin(page);
   await page.goto('/?tool=relations');
-  await page.getByRole('combobox', { name: 'Cari anggota yang dibandingkan…' }).fill('Budi');
+  await page.getByRole('combobox', { name: 'Cari anggota keluarga…' }).fill('Budi');
   await page.getByRole('option').filter({ hasText: 'Budi Wiratama' }).click();
-  await page.getByRole('button', { name: 'Temukan hubungan', exact: true }).click();
   const explanation = page.locator('.path-explanation');
-  await expect(explanation).toContainText('Cara membacanya');
+  await expect(explanation.locator('li').first()).toBeHidden();
+  await explanation.getByText('Lihat penjelasan').click();
   await expect(explanation.locator('li').first()).toContainText(/adalah (ayah|ibu)/);
 });
 

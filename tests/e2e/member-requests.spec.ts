@@ -181,7 +181,7 @@ test('the find relationship panel follows the graph reference person', async ({ 
   await page.locator('.reference-select').click();
   await page.locator('[role="dialog"]').getByRole('combobox').fill('Budi');
   await page.getByRole('option').filter({ hasText: 'Budi' }).first().click();
-  await expect(panel.getByText('Budi', { exact: false }).first()).toBeVisible();
+  await expect(panel.locator('.tool-panel-heading')).toContainText('Budi');
 });
 
 test('new member proposals are refused for admins and hidden from anonymous readers', async ({
