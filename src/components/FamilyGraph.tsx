@@ -4,7 +4,7 @@ import { namedRelationshipLabel } from '@/lib/i18n';
 import { graphFamily } from '@/lib/graph-family';
 import { parentRoutes, roundedPath, type ParentRoute } from '@/lib/parent-routes';
 import { lateralLanes } from '@/lib/graph-lanes';
-import { repeatPartners } from '@/lib/repeat-partners';
+import { drawnTree } from '@/lib/shorten-lines';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { usePreferences } from './Preferences';
@@ -327,11 +327,8 @@ function Graph({
     [layoutError, setLayoutError] = useState('');
   const family = useMemo(() => graphFamily(graph, selected || focus), [graph, focus, selected]);
   // What is drawn: the same relationships, with a second card for a partner who
-  // also has a place under their own parents. Ids of people never change.
-  const { graph: drawn, copies } = useMemo(
-    () => repeatPartners(graph, reference),
-    [graph, reference],
-  );
+  // also has a place under their own parents, near or far. Ids of people never change.
+  const { graph: drawn, copies } = useMemo(() => drawnTree(graph, reference), [graph, reference]);
   const personOf = (id: string) => copies.get(id) || id;
   const flow = useReactFlow();
   const canvasWidth = useStore((state) => state.width);

@@ -77,7 +77,9 @@ Lines are drawn from the same planned points the routing audit checks: every str
 
 All connections share one neutral colour. Adoption, care, and partnership dash patterns and labels identify relationship types. Selecting a profile draws that person's family in the link colour and thicker; a traced relationship uses the reference colour and is thicker still, so neither depends on colour alone. Strokes keep their screen width (2, 3.5 and 4.5 px) at every zoom.
 
-When both partners already have a place under their own parents and the lines would close a loop, as in a cousin marriage, the couple is drawn once and the other partner gets a second card in their own family's place, or beside their partner. Both cards say **Juga tampil di tempat lain** and jump to each other. Every relationship is still drawn exactly once. Couples whose lines close no loop are never repeated.
+When both partners already have a place under their own parents and the lines would close a loop, as in a cousin marriage, the couple is drawn once and the other partner gets a second card in their own family's place, or beside their partner. Both cards say **Juga tampil di tempat lain** and jump to each other. Every relationship is still drawn exactly once.
+
+A marriage between two otherwise separate families can also put one partner far from their own parents, with a line running across the whole tree. When a line runs more than about ten cards sideways, the layout is tried again with a second card for that partner, and the card is kept only if long lines across the whole tree become clearly shorter. The person the tree is seen from always keeps the card beside their partner. Nobody gets more than two cards, and larger trees get fewer attempts so that opening them stays quick.
 
 Changing the reference person recalculates placement and recenters the graph. Opening a member profile or toggling visible family connections keeps existing positions. Layout spacing is calculated using all parent connections in the loaded graph, so the connection toggle does not trigger another layout.
 
@@ -109,12 +111,13 @@ These are placement rules, not definitions of kinship. Dense families can still 
 - [graph-lanes.ts](src/lib/graph-lanes.ts): parent/partner connection lanes and required vertical space.
 - [tree-view.ts](src/lib/tree-view.ts): who each view shows, opened cards, and hidden-relative counts.
 - [repeat-partners.ts](src/lib/repeat-partners.ts): second cards for partners who married within the family.
+- [shorten-lines.ts](src/lib/shorten-lines.ts): second cards for partners far from their own parents.
 - [birth-order.ts](src/lib/birth-order.ts): the oldest-first order, from dates and sibling positions.
 - [parent-routes.ts](src/lib/parent-routes.ts): obstacle-aware routes for long parent links and partners separated by cycle handling.
 - [FamilyGraph.tsx](src/components/FamilyGraph.tsx): layout updates, graph rendering, and viewport behavior.
 - [reference-layout.test.ts](tests/reference-layout.test.ts): relationship types and counts, half-siblings, adoption, guardians, remarriage chains and networks, shared ancestry, local cycle recovery, 1,500-deep ancestry, deterministic input permutations, 30 generated complex trees, and the 5,000-member performance budget.
 - [parent-routes.test.ts](tests/parent-routes.test.ts): separation of partnership/parent lanes, cross-generation partner detours, and same-row/upward care links.
-- [tree-view.test.ts](tests/tree-view.test.ts), [repeat-partners.test.ts](tests/repeat-partners.test.ts), [birth-order.test.ts](tests/birth-order.test.ts): view contents and counts, no lost or doubled relationships, and a consistent sibling order.
+- [tree-view.test.ts](tests/tree-view.test.ts), [repeat-partners.test.ts](tests/repeat-partners.test.ts), [shorten-lines.test.ts](tests/shorten-lines.test.ts), [birth-order.test.ts](tests/birth-order.test.ts): view contents and counts, no lost or doubled relationships, and a consistent sibling order.
 - [demo.spec.ts](tests/e2e/demo.spec.ts): rendered complex-family connections avoid card interiors; reference switching and connection toggles preserve the expected layout lifecycle.
 
 `orderByBirthDate` is a separate exported helper that sorts rows while grouping partners. The main graph uses `layoutFullTree`, whose family-aware alignment rules are described above.

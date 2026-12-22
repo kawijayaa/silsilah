@@ -1,7 +1,7 @@
 import { referenceLayoutPriority } from './graph-priority';
 import type { GraphResult } from './types';
 
-type Drawn = Pick<GraphResult, 'people' | 'parents' | 'partners'>;
+export type Drawn = Pick<GraphResult, 'people' | 'parents' | 'partners'>;
 const pairKey = (a: string, b: string) => JSON.stringify([a, b].sort());
 
 /**
@@ -104,6 +104,45 @@ export function repeatPartners(graph: Drawn, reference?: string) {
         const parent = redirect(pairKey(...([...parents] as [string, string])), link.parent);
         return parent === link.parent ? link : { ...link, parent };
       }),
+    } as Drawn,
+  };
+}
+
+/** The same second card for one chosen couple: `keeper`'s family is where the couple stays. */
+export function drawnTwice(graph: Drawn, keeper: string, other: string) {
+  const ids = new Set(graph.people.map((person) => person.id));
+  let copy = '';
+  for (let index = 2; !copy || ids.has(copy); index++) copy = `${other}~${index}`;
+  const shared = new Set<string>();
+  const parents = new Map<string, Set<string>>();
+  for (const link of graph.parents)
+    if (link.type !== 'guardian')
+      parents.set(link.child, (parents.get(link.child) || new Set()).add(link.parent));
+  for (const [child, set] of parents)
+    if (set.size === 2 && set.has(keeper) && set.has(other)) shared.add(child);
+  const isCouple = (a: string, b: string) =>
+    (a === keeper && b === other) || (a === other && b === keeper);
+  const redirect = (id: string) => (id === other ? copy : id);
+  return {
+    copy,
+    graph: {
+      people: [
+        ...graph.people,
+        {
+          ...graph.people.find((person) => person.id === other)!,
+          id: copy,
+          repeatOf: other,
+          hidden: undefined,
+        },
+      ],
+      partners: graph.partners.map((link) =>
+        isCouple(link.a, link.b) ? { ...link, a: redirect(link.a), b: redirect(link.b) } : link,
+      ),
+      parents: graph.parents.map((link) =>
+        link.parent === other && link.type !== 'guardian' && shared.has(link.child)
+          ? { ...link, parent: copy }
+          : link,
+      ),
     } as Drawn,
   };
 }

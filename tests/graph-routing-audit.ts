@@ -1,7 +1,7 @@
 import { CARD_HEIGHT, CARD_WIDTH, layoutFullTree, type Point } from '../src/lib/graph-layout';
 import { lateralLanes, routingConnections } from '../src/lib/graph-lanes';
 import { parentRoutes } from '../src/lib/parent-routes';
-import { repeatPartners } from '../src/lib/repeat-partners';
+import { drawnTree } from '../src/lib/shorten-lines';
 import { treeSelection } from '../src/lib/tree-view';
 import { summary, type Family, type GraphResult } from '../src/lib/types';
 
@@ -34,7 +34,7 @@ export function visibleGraph(
     parents: f.parents.filter((e) => ids.has(e.parent) && ids.has(e.child)),
     partners: f.partners.filter((e) => ids.has(e.a) && ids.has(e.b)),
   } as Pick<GraphResult, 'people' | 'parents' | 'partners'>;
-  return repeatPartners(graph, reference).graph;
+  return drawnTree(graph, reference).graph;
 }
 type Polyline = Point[];
 export type Violation = { rule: string; detail: string };
