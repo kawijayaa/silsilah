@@ -509,10 +509,7 @@ test('the tree opens on close family, grows from a card without losing it, and f
   await expect(page.locator('.profile-panel')).toBeVisible();
 });
 
-test('the view tabs fit on one line on small phones in both languages', async ({
-  page,
-  context,
-}) => {
+test('view tabs and list orders fit small phones in both languages', async ({ page, context }) => {
   await page.request.post('/api/sesi', {
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
@@ -534,5 +531,10 @@ test('the view tabs fit on one line on small phones in both languages', async ({
     );
     expect(labels).toHaveLength(5);
     for (const { height, line } of labels) expect(height).toBeLessThan(line * 1.5);
+    await page.goto('/?tampilan=daftar');
+    const order = page.locator('.family-list-tools .segmented');
+    await expect(order).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await order.evaluate((bar) => bar.scrollWidth <= bar.clientWidth)).toBe(true);
   }
 });
