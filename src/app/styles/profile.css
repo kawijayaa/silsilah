@@ -68,15 +68,25 @@
 .generation-box {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 0 6px;
 }
 .generation-box p,
 .generation-box small {
   width: 100%;
 }
-/* Lines the link's text up with the answer above it. */
+/* On its own line, its text lined up with the answer above. */
 .generation-box button {
+  margin-right: auto;
   margin-left: -9px;
+}
+.generation-box::after {
+  content: '';
+  order: 1;
+  width: 100%;
+}
+.generation-box button {
+  order: 2;
 }
 /* Equal widths, so the buttons line up whatever their labels say. */
 .action-grid {

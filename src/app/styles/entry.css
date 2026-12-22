@@ -170,3 +170,17 @@
   font-size: 1.25rem;
   letter-spacing: 0.06em;
 }
+.chosen-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+}
+.chosen-person > span:last-child {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.chosen-person small {
+  color: var(--muted);
+}

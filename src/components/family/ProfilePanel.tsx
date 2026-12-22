@@ -7,7 +7,7 @@ import { formatDisplayDate, memberAge } from '@/lib/dates';
 import type { FamilyMeta } from '@/lib/family-meta';
 import { formatFamilyName, namedRelationshipLabel } from '@/lib/i18n';
 import { canRequestProfileChange, canSuggest } from '@/lib/member-access';
-import { relationSentences } from '@/lib/relation-words';
+import { relationSentences, relationTitle } from '@/lib/relation-words';
 import { educationYears, sortEducation, whatsappNumber } from '@/lib/profile-fields';
 import { summary, type Person, type Role, type Summary } from '@/lib/types';
 import AuditLog from '../AuditLog';
@@ -23,6 +23,9 @@ const withoutVerb = (label: string) => {
   const rest = label.replace(/^\S+ /, '');
   return rest.charAt(0).toUpperCase() + rest.slice(1);
 };
+
+const callName = (person: Pick<Summary, 'name' | 'nickname'>) =>
+  person.nickname || person.name.split(' ')[0];
 
 export default function ProfilePanel({
   id,
@@ -69,7 +72,7 @@ export default function ProfilePanel({
   onCreateAccount: (person: Person) => void;
   onArchive: (person: Person) => void;
 }) {
-  const { t, kin, locale } = usePreferences();
+  const { t, locale } = usePreferences();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loadError, setLoadError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -78,7 +81,7 @@ export default function ProfilePanel({
     setProfile(null);
     setLoadError('');
     api<Profile>(
-      `/api/keluarga?jenis=profil&id=${encodeURIComponent(id)}&acuan=${encodeURIComponent(reference?.id || '')}`,
+      `/api/keluarga?jenis=profil&id=${encodeURIComponent(id)}&dari=${encodeURIComponent(reference?.id || '')}`,
       { signal: controller.signal },
     )
       .then((result) => {
@@ -90,6 +93,18 @@ export default function ProfilePanel({
     return () => controller.abort();
   }, [id, reference?.id, revision, retry]);
   const person = profile?.person;
+  const relation =
+    profile &&
+    person &&
+    reference &&
+    namedRelationshipLabel(profile.relation.label) &&
+    (profile.relation.path.length
+      ? relationTitle(
+          { ...profile.relation, gender: person.gender },
+          reference.id === ownPersonId ? null : callName(reference),
+          locale,
+        )
+      : { title: t(profile.relation.label), detail: '' });
   const writable = !!meta?.writable;
   const isReference = id === reference?.id;
   const own = canRequestProfileChange({ role, personId: ownPersonId, memberIds }, id);
@@ -141,21 +156,20 @@ export default function ProfilePanel({
             <ProfileHero person={person} />
             <Branches person={person} branches={meta?.branches || []} />
             {isReference ? (
-              <p className="reference-note">{t('Orang acuan saat ini')}</p>
+              <p className="reference-note">
+                {t(
+                  id === ownPersonId
+                    ? 'Silsilah sedang dilihat dari sisi Anda.'
+                    : `Silsilah sedang dilihat dari ${callName(person)}.`,
+                )}
+              </p>
             ) : (
               reference && (
                 <div className="generation-box">
-                  {namedRelationshipLabel(profile.relation.label) ? (
+                  {relation ? (
                     <>
-                      <strong>
-                        {kin(profile.relation.label, {
-                          ...profile.relation,
-                          gender: person.gender,
-                        })}
-                      </strong>
-                      <span>
-                        {t('terhadap')} {reference.name}
-                      </span>
+                      <strong>{relation.title}</strong>
+                      {relation.detail && <span>{relation.detail}</span>}
                     </>
                   ) : (
                     <p>
@@ -185,7 +199,7 @@ export default function ProfilePanel({
             <div className="action-grid">
               <Button onClick={() => onShowInTree(summary(person))}>
                 <Network size={17} />
-                {t('Lihat di silsilah')}
+                {t('Tampilkan di silsilah')}
               </Button>
               {!isReference && (
                 <Button
@@ -194,7 +208,7 @@ export default function ProfilePanel({
                   onClick={() => onUseReference(summary(person))}
                 >
                   <Focus size={17} />
-                  {t('Jadikan acuan')}
+                  {t(id === ownPersonId ? 'Lihat dari saya' : `Lihat dari ${callName(person)}`)}
                 </Button>
               )}
               {writable && role === 'admin' && (

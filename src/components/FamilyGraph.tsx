@@ -289,6 +289,7 @@ function boxOf(points: Point[]): Box {
 function Graph({
   graph,
   reference,
+  self,
   focus,
   centerRequest,
   fitFamily = false,
@@ -303,6 +304,8 @@ function Graph({
   graph: GraphResult;
   loading?: boolean;
   reference: string;
+  /** The reader's own member, whose card says "you". */
+  self?: string;
   focus: string;
   centerRequest: number;
   /** Open on as much of the close family as stays readable, not on one card. */
@@ -476,6 +479,7 @@ function Graph({
     const id = person.repeatOf || person.id;
     return {
       ...person,
+      ...(id === self && id === current.reference ? { generation: 'Anda' } : {}),
       reference: id === current.reference,
       highlighted: current.path.includes(id),
       selected: id === current.selected,

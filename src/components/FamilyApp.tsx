@@ -225,7 +225,7 @@ export default function FamilyApp({
     view.makeReference(person);
     select(null);
     setRefPicker(false);
-    notify(t(`${person.name} menjadi orang acuan.`));
+    notify(t(`Sekarang dilihat dari ${person.name}.`));
   };
   async function logout() {
     if (!(await confirmDiscard(true))) return;
@@ -406,7 +406,7 @@ export default function FamilyApp({
                     onClick={() => view.showPerson(reference)}
                   >
                     <Focus size={15} />
-                    {t('Kembali ke acuan')}
+                    {t(`Kembali ke ${shortName(reference)}`)}
                   </Button>
                 )}
               </div>
@@ -414,6 +414,7 @@ export default function FamilyApp({
                 <FamilyList
                   graph={graph}
                   reference={reference?.id || ''}
+                  self={ownPersonId}
                   focus={view.focus?.id || ''}
                   centerRequest={view.centerRequest}
                   selected={selected}
@@ -424,6 +425,7 @@ export default function FamilyApp({
                   graph={graph}
                   loading={view.busy}
                   reference={reference?.id || ''}
+                  self={ownPersonId}
                   focus={view.focus?.id || ''}
                   centerRequest={view.centerRequest}
                   fitFamily={view.mode === 'family' || isNarrowMode(view.mode)}
@@ -554,16 +556,21 @@ export default function FamilyApp({
         />
       )}
       {refPicker && (
-        <Modal title={t('Pilih orang acuan')} onClose={() => setRefPicker(false)}>
+        <Modal title={t('Lihat keluarga dari siapa?')} onClose={() => setRefPicker(false)}>
           <p className="modal-description">
-            {t('Sebutan hubungan pada setiap kartu dihitung terhadap orang ini.')}
+            {t('Sebutan hubungan pada setiap kartu akan mengikuti orang ini.')}
           </p>
+          {defaultPerson && reference?.id !== defaultPerson.id && (
+            <Button variant="outline" onClick={() => makeReference(defaultPerson)}>
+              {t('Lihat dari saya')}
+            </Button>
+          )}
           <PersonPicker autoFocus onSelect={makeReference} />
           {reference && (
             <div className="selected-reference">
               <Avatar person={reference} />
               <span>
-                <small>{t('Acuan saat ini')}</small>
+                <small>{t('Sekarang dilihat dari')}</small>
                 <strong>{reference.name}</strong>
               </span>
             </div>

@@ -37,7 +37,7 @@ export default function Identify({
           <Brand size={28} />
         </div>
         <h1>{t('Siapa Anda dalam keluarga?')}</h1>
-        <p>{t('Pilih profil Anda sebagai acuan awal.')}</p>
+        <p>{t('Pilih profil Anda supaya silsilah dibuka dari sisi Anda.')}</p>
         <PersonPicker scope="identity" onSelect={setPerson} />
         {person && (
           <div className="chosen-person">

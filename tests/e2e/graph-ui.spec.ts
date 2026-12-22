@@ -89,7 +89,7 @@ test('graph cards fit long names, minimap renders, partners are straight, and dr
   await page.getByRole('option').filter({ hasText: name }).first().click();
   await expect(page.locator('.profile-panel')).toContainText('Perempuan');
   await expect(page.locator('.profile-panel a[href="mailto:relative@example.com"]')).toBeVisible();
-  await page.getByRole('button', { name: 'Lihat di silsilah', exact: true }).click();
+  await page.getByRole('button', { name: 'Tampilkan di silsilah', exact: true }).click();
   const card = page.locator(`.react-flow__node[data-id="${created.id}"] .member-card`);
   await expect(card).toBeVisible();
   const fits = await card.evaluate((node) => {
@@ -180,7 +180,7 @@ test('graph loading is prominent and fit entire tree includes virtualized member
   await expect(
     page.getByRole('button', { name: 'Buka profil Siti Nurhaliza', exact: true }),
   ).toBeInViewport();
-  await page.getByRole('button', { name: 'Kembali ke acuan', exact: true }).click();
+  await page.getByRole('button', { name: /^Kembali ke / }).click();
   await expect(page.locator('.react-flow__viewport')).toHaveCSS('transform', /matrix\(1, 0, 0, 1,/);
 });
 test('invalid education is rejected by the API and profiles retain all requested fields', async ({
@@ -330,7 +330,7 @@ test('mobile tree menu starts collapsed with a summary, reopens without losing f
   await expect(toolbar).toBeHidden();
   await expect(show).toHaveAttribute('aria-expanded', 'false');
   await expect(show).toContainText('Keluarga saya');
-  await expect(show).toContainText('Acuan:');
+  await expect(show).toContainText('Dilihat dari:');
   const collapsedHeight = (await graph.boundingBox())!.height;
   await show.click();
   await expect(toolbar).toBeVisible();
@@ -455,7 +455,7 @@ test('the tree opens on close family, grows from a card without losing it, and f
     headers: { Origin: origin },
     data: { username: 'admin', password: 'admin12345' },
   });
-  await page.goto('/?acuan=adi&fokus=adi');
+  await page.goto('/?dari=adi&fokus=adi');
   const view = (name: string) => page.getByRole('button', { name, exact: true });
   await expect(view('Keluarga saya')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.member-card.reference')).toBeVisible();

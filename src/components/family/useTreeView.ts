@@ -25,7 +25,7 @@ export type InitialTreeView = {
 };
 const DEFAULT_DEPTH = 2;
 const metaUrl = (ref?: string | null, focus?: string | null) =>
-  `/api/keluarga?jenis=info&acuan=${encodeURIComponent(ref || '')}&fokus=${encodeURIComponent(focus || '')}`;
+  `/api/keluarga?jenis=info&dari=${encodeURIComponent(ref || '')}&fokus=${encodeURIComponent(focus || '')}`;
 
 /** The tree's view (who, which mode, how deep), its URL and the graph it shows. */
 export function useTreeView({
@@ -118,7 +118,7 @@ export function useTreeView({
       const address = new URLSearchParams(search);
       const next = upgradeAddress(address) || address;
       try {
-        const meta = await api<FamilyMeta>(metaUrl(next.get('acuan'), next.get('fokus')));
+        const meta = await api<FamilyMeta>(metaUrl(next.get('dari'), next.get('fokus')));
         if (current !== latest) return;
         const nextReference = meta.referencePerson || meta.startingPerson;
         const nextFocus = meta.focusPerson || nextReference;
@@ -202,7 +202,7 @@ export function useTreeView({
     setError('');
     const search = new URLSearchParams({
       fokus: focus?.id || '',
-      acuan: reference?.id || '',
+      dari: reference?.id || '',
       tampilan: modeWord(graphMode),
       generasi: String(depth),
       cabang: branchId,

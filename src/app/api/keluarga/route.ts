@@ -79,7 +79,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
     if (kind === 'profil') {
       const p = active.find((p) => p.id === q.get('id'));
       if (!p) throw new HttpError(404, 'Anggota tidak ditemukan.');
-      const ref = q.get('acuan') || session.personId || '',
+      const ref = q.get('dari') || session.personId || '',
         kinship = new Kinship(f);
       const relative = <T extends ParentLink | Partnership>(link: T, id: string) => {
         const other = byId.get(id);
@@ -123,7 +123,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
       });
     }
     if (kind === 'hubungan') {
-      const a = q.get('acuan') || '',
+      const a = q.get('dari') || '',
         b = q.get('dengan') || '';
       if (!active.some((p) => p.id === a) || !active.some((p) => p.id === b))
         throw new HttpError(404, 'Pilih dua anggota keluarga.');
@@ -135,7 +135,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
         b: summary(active.find((p) => p.id === b)!),
       });
     }
-    if (kind === 'info') return json(familyMeta(f, session, q.get('acuan'), q.get('fokus')));
+    if (kind === 'info') return json(familyMeta(f, session, q.get('dari'), q.get('fokus')));
     if (kind === 'arsip') {
       if (session.role !== 'admin') throw new HttpError(403, 'Hanya pengelola.');
       return json({ people: f.people.filter((p) => p.archived).map(summary) });
@@ -188,7 +188,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
     }
     const start = familyMeta(f, session).startingPerson?.id || '';
     const focus = q.get('fokus') || start,
-      ref = q.get('acuan') || start,
+      ref = q.get('dari') || start,
       depth = graphDepth(q.get('generasi')),
       mode = modeFromWord(q.get('tampilan')) || 'all';
     const extra = q.getAll('jalur').slice(0, 100);
@@ -228,7 +228,7 @@ export const GET = withRequestData(async (req: NextRequest) => {
               const r = kinship.relate(ref, p.id);
               return {
                 ...summary(p),
-                generation: p.id === ref ? 'Orang acuan' : r.label,
+                generation: p.id === ref ? 'Titik awal' : r.label,
                 level: r.level,
                 levels: r.levels,
                 hidden: hidden?.get(p.id),

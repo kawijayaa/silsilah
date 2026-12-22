@@ -61,7 +61,7 @@ export default function RelationLookup({
     setResult((current) => (current?.a.id === from && current.b.id === other ? current : null));
     const controller = new AbortController();
     api<RelationResult>(
-      `/api/keluarga?jenis=hubungan&acuan=${encodeURIComponent(from)}&dengan=${encodeURIComponent(other)}`,
+      `/api/keluarga?jenis=hubungan&dari=${encodeURIComponent(from)}&dengan=${encodeURIComponent(other)}`,
       { signal: controller.signal },
     )
       .then((found) => {
@@ -112,7 +112,7 @@ export default function RelationLookup({
     <aside className="workspace-panel" aria-label={t('Cari hubungan')}>
       <header className="tool-panel-heading">
         <p>
-          {t('Dihitung dari')}{' '}
+          {t('Dilihat dari')}{' '}
           <strong>
             {reference?.name || '—'}
             {reference && reference.id === self?.id && ` (${t('Anda')})`}
@@ -122,7 +122,7 @@ export default function RelationLookup({
           size="text"
           variant="link"
           aria-expanded={changing}
-          aria-label={t(changing ? 'Batal mengganti orang acuan' : 'Ganti orang acuan')}
+          aria-label={t(changing ? 'Batal mengganti' : 'Ganti dilihat dari siapa')}
           onClick={() => setChanging(!changing)}
         >
           {t(changing ? 'Batal' : 'Ganti')}
@@ -136,10 +136,10 @@ export default function RelationLookup({
           <div className="relation-from-change">
             {self && reference?.id !== self.id && (
               <Button variant="outline" onClick={() => changeReference(self)}>
-                {t('Hitung dari saya')}
+                {t('Lihat dari saya')}
               </Button>
             )}
-            <PersonPicker autoFocus placeholder="Cari orang acuan…" onSelect={changeReference} />
+            <PersonPicker autoFocus placeholder="Lihat dari siapa?" onSelect={changeReference} />
           </div>
         )}
         <div className="relation-question">
@@ -208,7 +208,8 @@ function Answer({
 }) {
   const { t, kin, locale } = usePreferences();
   const { a, b } = result;
-  if (a.id === b.id) return <h2 id="relation-answer">{t(`${b.name} adalah orang acuannya.`)}</h2>;
+  if (a.id === b.id)
+    return <h2 id="relation-answer">{t('Ini orang yang sama. Pilih orang lain.')}</h2>;
   if (!result.path.length)
     return (
       <>

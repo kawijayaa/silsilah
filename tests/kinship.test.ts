@@ -58,7 +58,7 @@ describe('directional Indonesian kinship', () => {
   });
   it('does not invent a generation for a spouse', () => {
     expect(k.relate('siti', 'adi')).toMatchObject({ label: 'Pasangan', level: null, levels: [] });
-    expect(k.relate('siti', 'siti')).toMatchObject({ label: 'Orang acuan', level: 0 });
+    expect(k.relate('siti', 'siti')).toMatchObject({ label: 'Titik awal', level: 0 });
     expect(k.relate('siti', 'missing').path).toEqual([]);
   });
   it('preserves different valid levels through repeated ancestry', () => {

@@ -14,7 +14,7 @@ export default async function Home({
   searchParams: Promise<{
     halaman?: string;
     fokus?: string;
-    acuan?: string;
+    dari?: string;
     tampilan?: string;
     generasi?: string;
     cabang?: string;
@@ -41,7 +41,7 @@ export default async function Home({
     const person = family.people.find((p) => p.id === session.personId && !p.archived);
     const target = family.people.find((p) => p.id === params.fokus && !p.archived);
     // A shared link restores the whole view; invalid values fall back to defaults.
-    const linkedReference = family.people.find((p) => p.id === params.acuan && !p.archived);
+    const linkedReference = family.people.find((p) => p.id === params.dari && !p.archived);
     const mode = modeFromWord(params.tampilan);
     const depth = params.generasi ? Number(params.generasi) : NaN;
     const branch = (family.branches || []).some((item) => item.id === params.cabang)

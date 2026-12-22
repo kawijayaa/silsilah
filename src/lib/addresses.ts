@@ -38,7 +38,7 @@ export type ViewAddress = {
 export function viewAddress(view: ViewAddress) {
   const params = new URLSearchParams();
   if (view.relations) params.set('halaman', RELATIONS_PAGE);
-  if (view.reference) params.set('acuan', view.reference);
+  if (view.reference) params.set('dari', view.reference);
   if (view.relations && view.compared) params.set('dengan', view.compared);
   if (view.focus) params.set('fokus', view.focus);
   if (view.mode) params.set('tampilan', modeWord(view.mode));
@@ -53,7 +53,8 @@ const oldNames: Record<string, string> = {
   with: 'dengan',
   target: 'fokus',
   person: 'fokus',
-  ref: 'acuan',
+  ref: 'dari',
+  acuan: 'dari',
   mode: 'tampilan',
   depth: 'generasi',
   branch: 'cabang',

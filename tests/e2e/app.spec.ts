@@ -86,7 +86,7 @@ test('private reads, search, profiles, deep generations and relationship path', 
   await expect(page.locator('.profile-panel')).toHaveCount(0);
   await find(page, 'Hasan Wiratama');
   await expect(
-    page.locator('.generation-box').getByText('Leluhur 5 generasi', { exact: true }),
+    page.locator('.generation-box').getByText('5 generasi', { exact: true }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Tutup profil', exact: true }).click();
   await page.getByRole('button', { name: 'Cari hubungan', exact: true }).click();
@@ -158,7 +158,7 @@ test('individual admin can add/edit, link, reject cycles, and archive/restore', 
   await page.getByLabel('Jenis hubungan', { exact: true }).selectOption('child');
   await page.getByRole('button', { name: 'Simpan hubungan', exact: true }).click();
   await expect(page.locator('[role="dialog"] .link-form')).toHaveCount(0);
-  await expect(page.locator('.generation-box').getByText('Putri', { exact: true })).toBeVisible();
+  await expect(page.locator('.generation-box').getByText(/^Putri /)).toBeVisible();
   const cycle = await page.request.post('/api/anggota', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { action: 'link', from: 'siti', to: 'hasan', type: 'biological' },
@@ -286,7 +286,7 @@ test('language and appearance persist, full tree filters, tools preserve graph, 
   await page.getByRole('button', { name: 'Tree options', exact: true }).click();
   await page.getByRole('button', { name: 'Pan down', exact: true }).click();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Return to reference', exact: true }).click();
+  await page.getByRole('button', { name: /^Back to / }).click();
   await expect(
     page.getByRole('button', { name: 'Open profile of Hasan Wiratama', exact: true }),
   ).toBeInViewport();
@@ -805,7 +805,7 @@ test('dedicated admin pages show loading feedback and protect unfinished edits',
 
 test('member age, death year and larger photos display in both languages', async ({ page }) => {
   await login(page, true);
-  const profileResponse = await page.request.get('/api/keluarga?jenis=profil&id=siti&acuan=siti');
+  const profileResponse = await page.request.get('/api/keluarga?jenis=profil&id=siti&dari=siti');
   const { person } = await profileResponse.json();
   const updated = await page.request.post('/api/anggota', {
     headers: { Origin: 'http://127.0.0.1:3100' },
@@ -878,7 +878,7 @@ test('member IDs with URL and list separators load in profiles and relationship 
     // An unrelated member appears in a nearby view only through the traced path.
     const graph = await (
       await page.request.get(
-        `/api/keluarga?fokus=siti&acuan=siti&tampilan=dekat&generasi=1&jalur=siti&jalur=${id}`,
+        `/api/keluarga?fokus=siti&dari=siti&tampilan=dekat&generasi=1&jalur=siti&jalur=${id}`,
       )
     ).json();
     expect(graph.people.some((person: { id: string }) => person.id === personId)).toBe(true);

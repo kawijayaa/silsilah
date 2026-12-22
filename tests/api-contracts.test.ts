@@ -53,7 +53,7 @@ async function phone() {
 
 test('depth 0 loads every generation while a missing depth stays at two', async () => {
   const shown = async (depth: string) =>
-    (await read(`fokus=siti&acuan=siti&tampilan=leluhur${depth}`)).people.map(
+    (await read(`fokus=siti&dari=siti&tampilan=leluhur${depth}`)).people.map(
       (person: { id: string }) => person.id,
     );
   expect(await shown('')).not.toContain('hasan');
@@ -66,9 +66,9 @@ test('an empty family returns an empty tree and no starting person', async () =>
     f.parents = [];
     f.partners = [];
   });
-  for (const query of ['', 'fokus=&acuan=', 'fokus=&acuan=&tampilan=dekat&generasi=0'])
+  for (const query of ['', 'fokus=&dari=', 'fokus=&dari=&tampilan=dekat&generasi=0'])
     expect(await read(query)).toMatchObject({ people: [], parents: [], count: 0, shown: 0 });
-  expect(await read('jenis=info&acuan=&fokus=')).toMatchObject({ startingPerson: null, count: 0 });
+  expect(await read('jenis=info&dari=&fokus=')).toMatchObject({ startingPerson: null, count: 0 });
 });
 test('removing a relationship records both names, and history is searchable in English', async () => {
   const link = (await readFamily()).parents.find(

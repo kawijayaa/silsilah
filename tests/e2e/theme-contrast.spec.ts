@@ -213,7 +213,7 @@ test('text beneath a deceased member stands out and stays readable in both theme
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     for (const reference of [living.id, deceased.id]) {
-      await page.goto(`/?acuan=${reference}&fokus=${deceased.id}`);
+      await page.goto(`/?dari=${reference}&fokus=${deceased.id}`);
       const selector =
         reference === deceased.id ? '.member-card.deceased.reference' : '.member-card.deceased';
       await expect(page.locator(selector).first()).toBeVisible();

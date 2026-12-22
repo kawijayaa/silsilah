@@ -111,7 +111,7 @@ export default function TreeToolbar({
                   t(modeLabels[mode]),
                   hasDepth(mode) && t(depthLabel(depth)),
                   branch && formatFamilyName(branch.name, locale),
-                  `${t('Acuan')}: ${referenceName}`,
+                  `${t('Dilihat dari')}: ${referenceName}`,
                 ]
                   .filter(Boolean)
                   .join(' · ')}
@@ -172,7 +172,7 @@ export default function TreeToolbar({
             onClick={onPickReference}
           >
             <span>
-              <small>{t('Acuan')}</small>
+              <small>{t('Dilihat dari')}</small>
               <strong>{referenceName}</strong>
             </span>
             <ChevronDown size={17} className="ml-auto" aria-hidden="true" />

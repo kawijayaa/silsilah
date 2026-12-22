@@ -70,6 +70,21 @@ export function relationSentences(
     });
 }
 
+/** "Paman Siti", with what the short word leaves out beside it: "adik ayah". */
+export function relationTitle(role: RelationRole, owner: string | null, locale: Locale) {
+  const phrase = relationPhrase(role, locale);
+  const words =
+    locale === 'en' ? `${owner ? `${owner}’s` : 'your'} ${phrase}` : `${phrase} ${owner || 'Anda'}`;
+  const full = kinshipTerm(role.label, role, locale);
+  const detail = full.toLocaleLowerCase().startsWith(phrase)
+    ? full
+        .slice(phrase.length)
+        .replace(/^[\s,]+/, '')
+        .replace(/^\((.*)\)$/, '$1')
+    : '';
+  return { title: words.charAt(0).toLocaleUpperCase() + words.slice(1), detail };
+}
+
 /** "Sebaliknya, Anda adalah keponakan Budi.", unless both are the same to each other. */
 export function reverseSentence(
   answer: RelationAnswer,

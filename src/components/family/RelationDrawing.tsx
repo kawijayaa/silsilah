@@ -74,7 +74,7 @@ export default function RelationDrawing({
   const shortName = (person: (typeof people)[number]) =>
     person.nickname || person.name.split(' ')[0];
   const caption = (index: number) => {
-    if (index === 0) return t(path[0] === self ? 'Anda' : 'Orang acuan');
+    if (index === 0) return t(path[0] === self ? 'Anda' : 'Titik awal');
     if (path[index] === self) return t('Anda');
     const role = roles[index];
     if (role) return relationPhrase(role, locale);

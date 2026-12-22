@@ -239,7 +239,7 @@ export class Kinship {
       incomplete: false,
     };
     if (!this.people.has(a) || !this.people.has(b)) return none;
-    if (a === b) return { ...none, label: 'Orang acuan', level: 0, levels: [0], path: [a] };
+    if (a === b) return { ...none, label: 'Titik awal', level: 0, levels: [0], path: [a] };
     const aa = this.ancestors(a),
       bb = this.ancestors(b);
     const candidates: {

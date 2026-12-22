@@ -19,13 +19,14 @@ test('every view has an Indonesian word that leads back to it', () => {
 });
 test('links from before addresses were in Indonesian become the current form', () => {
   expect(upgrade('tool=relations&ref=naufal&with=alya')).toBe(
-    'halaman=hubungan&acuan=naufal&dengan=alya',
+    'halaman=hubungan&dari=naufal&dengan=alya',
   );
   expect(
     upgrade('target=siti&ref=adi&mode=branch&depth=3&branch=b1&open=up:siti&open=down:x'),
   ).toBe(
-    'fokus=siti&acuan=adi&tampilan=cabang&generasi=3&cabang=b1&buka=atas%3Asiti&buka=bawah%3Ax',
+    'fokus=siti&dari=adi&tampilan=cabang&generasi=3&cabang=b1&buka=atas%3Asiti&buka=bawah%3Ax',
   );
+  expect(upgrade('halaman=hubungan&acuan=naufal')).toBe('halaman=hubungan&dari=naufal');
   expect(upgrade('person=a%26b')).toBe('fokus=a%26b');
 });
 test('a current address is never forwarded, so there is no redirect loop', () => {

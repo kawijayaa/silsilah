@@ -17,7 +17,7 @@ const groups: { id: string; title: string; matches: RegExp }[] = [
     id: 'inti',
     title: 'Keluarga inti',
     matches:
-      /^(Orang acuan|(Mantan )?[Pp]asangan|Ayah|Ibu|Orang tua|Putra|Putri|Anak|Wali|Saudara)( (kandung|tiri|angkat|asuh|seayah|\().*)?$/,
+      /^(Titik awal|(Mantan )?[Pp]asangan|Ayah|Ibu|Orang tua|Putra|Putri|Anak|Wali|Saudara)( (kandung|tiri|angkat|asuh|seayah|\().*)?$/,
   },
   {
     id: 'cucu',
@@ -63,7 +63,7 @@ export const relativeGroup = (label: string) =>
 
 /** Within the closest family: partner, parents, siblings, then children. */
 const closest = [
-  /^Orang acuan/,
+  /^Titik awal/,
   /^Pasangan/,
   /^(Ayah|Ibu|Orang tua|Wali)/,
   /^Saudara/,

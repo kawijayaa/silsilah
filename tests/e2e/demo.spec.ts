@@ -191,7 +191,7 @@ test('fictional extended family exercises ancestry routing, profiles, photos and
   expect(metadata.count).toBeGreaterThan(300);
   expect(metadata.branches).toHaveLength(9);
   const graph = await (
-    await page.request.get('/api/keluarga?fokus=adi&acuan=siti&tampilan=semua')
+    await page.request.get('/api/keluarga?fokus=adi&dari=siti&tampilan=semua')
   ).json();
   expect(graph.shown).toBe(metadata.count);
   expect(graph.parents.filter((edge: { child: string }) => edge.child === 'adi')).toHaveLength(2);
@@ -253,7 +253,7 @@ test('fictional extended family exercises ancestry routing, profiles, photos and
   );
   await search.fill('Aditya Pratama');
   await page.getByRole('option').filter({ hasText: 'Aditya Pratama' }).first().click();
-  await page.getByRole('button', { name: 'Jadikan acuan', exact: true }).click();
+  await page.getByRole('button', { name: /^Lihat dari / }).click();
   await expect
     .poll(async () => Number(await page.locator('.graph-area').getAttribute('data-layout-version')))
     .toBeGreaterThan(layoutVersion);
@@ -274,7 +274,7 @@ test('fictional extended family exercises ancestry routing, profiles, photos and
     .poll(async () => {
       const filtered = await (
         await page.request.get(
-          '/api/keluarga?fokus=adi&acuan=siti&tampilan=semua&cabang=demo-branch-0',
+          '/api/keluarga?fokus=adi&dari=siti&tampilan=semua&cabang=demo-branch-0',
         )
       ).json();
       return filtered.shown;
@@ -336,7 +336,7 @@ test('relationship queries stay private and similar age explains itself in Engli
   context,
 }) => {
   const unauthenticated = await page.request.get(
-    '/api/keluarga?jenis=hubungan&acuan=siti&dengan=budi',
+    '/api/keluarga?jenis=hubungan&dari=siti&dengan=budi',
   );
   expect(unauthenticated.status()).toBe(401);
   await context.addCookies([
@@ -348,7 +348,7 @@ test('relationship queries stay private and similar age explains itself in Engli
     data: { username: 'admin', password: 'admin12345' },
   });
   expect(
-    (await page.request.get('/api/keluarga?jenis=hubungan&acuan=siti&dengan=nobody')).status(),
+    (await page.request.get('/api/keluarga?jenis=hubungan&dari=siti&dengan=nobody')).status(),
   ).toBe(404);
   const people = await (
     await page.request.get('/api/keluarga?jenis=anggota&id=budi&id=nobody')
@@ -360,9 +360,9 @@ test('relationship queries stay private and similar age explains itself in Engli
       .getByRole('button', { name: 'Open profile of Siti Nurhaliza', exact: true })
       .locator('.member-age'),
   ).toContainText('years');
-  await page.goto('/?acuan=hasan&tampilan=daftar');
+  await page.goto('/?dari=hasan&tampilan=daftar');
   await page.getByRole('button', { name: 'Similar age', exact: true }).click();
-  await expect(page.locator('.family-list-empty')).toContainText('Choose one who is living');
+  await expect(page.locator('.family-list-empty')).toContainText('Choose someone who is living');
   await page.goto('/?fokus=siti');
   await page
     .getByRole('combobox', { name: 'Search name or nickname…', exact: true })
@@ -394,7 +394,7 @@ test('cached member photos are revealed instead of staying transparent', async (
   for (let attempt = 0; attempt < 3; attempt++) {
     await page.goto('/');
     await page.waitForSelector('.member-card');
-    await page.goto('/?halaman=hubungan&acuan=naufal&dengan=siti');
+    await page.goto('/?halaman=hubungan&dari=naufal&dengan=siti');
     await expect(page.locator('.relationship-tool .avatar img').first()).toBeAttached();
     await expect(page.locator('.relationship-tool .avatar img:not(.loaded)')).toHaveCount(0);
   }

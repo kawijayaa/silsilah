@@ -21,6 +21,7 @@ const orders: { id: FamilyListOrder; label: string }[] = [
 export default function FamilyList({
   graph,
   reference,
+  self,
   focus,
   centerRequest,
   selected,
@@ -28,6 +29,7 @@ export default function FamilyList({
 }: {
   graph: GraphResult;
   reference: string;
+  self?: string;
   focus: string;
   /** Changes whenever someone asks to be taken to the focused person. */
   centerRequest: number;
@@ -61,7 +63,7 @@ export default function FamilyList({
 
   const own = graph.people.find((person) => person.id === reference);
   const relationOf = (person: GraphPerson) => {
-    if (person.id === reference) return t('Orang acuan');
+    if (person.id === reference) return t(person.id === self ? 'Anda' : 'Titik awal');
     const label = namedRelationshipLabel(person.generation);
     return label && person.generation !== 'Belum ditemukan hubungan' ? kin(label, person) : '';
   };
@@ -244,7 +246,7 @@ export default function FamilyList({
               {t(
                 own && !own.deceased && memberAge(own.dob)
                   ? 'Belum ada kerabat lain dengan usia sedekat ini.'
-                  : 'Usia sebaya dihitung dari orang acuan. Pilih orang acuan yang masih hidup dan tanggal lahirnya tercatat.',
+                  : 'Usia sebaya mengikuti orang pada “Dilihat dari”. Pilih seseorang yang masih hidup dan tanggal lahirnya tercatat.',
               )}
             </p>
           )}

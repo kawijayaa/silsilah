@@ -13,8 +13,8 @@ const topics = [
     'Silsilah dibuka pada keluarga terdekat. Tekan tombol pada kartu, misalnya “3 anak”, untuk menambah kerabat. Pilih Daftar untuk membaca keluarga sebagai daftar.',
   ],
   [
-    'Ganti orang acuan',
-    'Pilih “Jadikan acuan” pada profil. Sebutan hubungan di setiap kartu dihitung dari orang itu.',
+    'Lihat dari sisi orang lain',
+    'Pilih “Lihat dari …” pada profil seseorang. Sebutan hubungan di setiap kartu akan mengikuti orang itu.',
   ],
   [
     'Cari hubungan',

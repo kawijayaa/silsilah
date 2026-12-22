@@ -60,7 +60,7 @@ test('the tree view lives in the URL: Back restores it and shared links open it'
   await page.goForward();
   await expect(otherViews).toHaveValue('ancestors');
   // A shared link restores the reference person and view.
-  await page.goto('/?acuan=budi&fokus=budi&tampilan=dekat&generasi=1');
+  await page.goto('/?dari=budi&fokus=budi&tampilan=dekat&generasi=1');
   await expect(page.locator('.reference-select strong')).toHaveText(/Budi/);
   await expect(otherViews).toHaveValue('nearby');
   await expect(page.locator('.member-card.reference')).toContainText('Budi');

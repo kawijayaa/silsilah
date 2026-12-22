@@ -3,7 +3,7 @@ import { demoFamily } from '../src/lib/demo-family';
 import { Kinship } from '../src/lib/kinship';
 import { relationAnswer } from '../src/lib/relation-answer';
 import { relationDrawing, relationOverview } from '../src/lib/relation-drawing';
-import { relationSentences, reverseSentence } from '../src/lib/relation-words';
+import { relationSentences, relationTitle, reverseSentence } from '../src/lib/relation-words';
 import type { Family } from '../src/lib/types';
 
 const family = demoFamily();
@@ -192,4 +192,17 @@ test('the overview of a long route keeps only the people the answer names', () =
     ['i', 2, 0],
   ]);
   expect(overview.lines.every((line) => line.weak)).toBe(true);
+});
+test('a profile says whose relative it is, with the finer detail beside it', () => {
+  const uncle = { label: 'Paman', gender: 'male', seniority: 'younger', via: 'male' } as const;
+  expect(relationTitle(uncle, 'Siti', 'id')).toEqual({ title: 'Paman Siti', detail: 'adik ayah' });
+  expect(relationTitle(uncle, null, 'id').title).toBe('Paman Anda');
+  expect(relationTitle(uncle, 'Siti', 'en').title).toBe('Siti’s uncle');
+  expect(relationTitle(uncle, null, 'en').title).toBe('Your uncle');
+  const elder = { label: 'Leluhur 5 generasi', gender: 'male' } as const;
+  expect(relationTitle(elder, null, 'id')).toEqual({ title: 'Leluhur Anda', detail: '5 generasi' });
+  expect(relationTitle({ label: 'Pasangan', gender: 'male' }, 'Siti', 'id')).toEqual({
+    title: 'Suami Siti',
+    detail: '',
+  });
 });
