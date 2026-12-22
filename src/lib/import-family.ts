@@ -7,6 +7,7 @@ import {
   personSchema,
   TWO_BIOLOGICAL_PARENTS,
   validateLifeDates,
+  weddingDate,
 } from './validation';
 import { branchSchema } from './branches';
 import { HttpError } from './http';
@@ -41,7 +42,15 @@ export const importSchema = z.object({
     .max(15000)
     .default([]),
   partners: z
-    .array(z.object({ id: id.optional(), a: id, b: id, former: z.boolean().default(false) }))
+    .array(
+      z.object({
+        id: id.optional(),
+        a: id,
+        b: id,
+        former: z.boolean().default(false),
+        married: weddingDate.optional(),
+      }),
+    )
     .max(15000)
     .default([]),
 });

@@ -37,6 +37,12 @@ export const personSchema = z.object({
     (v) => !v || /^\d{4}(-\d{2}(-\d{2})?)?$/.test(v),
     'Tanggal lahir tidak valid.',
   ),
+  /** Fields added later are optional: absent keeps what is recorded. */
+  dobApprox: z.boolean().optional(),
+  dodApprox: z.boolean().optional(),
+  birthplace: text().optional(),
+  burialPlace: text().optional(),
+  contactsPrivate: z.boolean().optional(),
   /** Absent stays absent, so saving older records never invents a change; empty clears it. */
   birthOrder: z
     .union([z.number().int().min(1).max(30), z.literal(''), z.null()])
@@ -107,6 +113,16 @@ export function validateLifeDates(person: { dob: string; dod?: string; deceased:
   if (person.dob && person.dod.slice(0, precision) < person.dob.slice(0, precision))
     throw new HttpError(400, 'Tanggal meninggal tidak boleh sebelum tanggal lahir.');
 }
+const partialDate = /^\d{4}(-\d{2}(-\d{2})?)?$/;
+export const weddingDate = text(10).superRefine((value, context) => {
+  if (!value) return;
+  try {
+    if (!partialDate.test(value)) throw new Error();
+    validateDate(value);
+  } catch {
+    context.addIssue({ code: 'custom', message: 'Tanggal menikah tidak valid.' });
+  }
+});
 /** How a new member joins the tree, relative to an existing member. */
 export const memberLinkSchema = z.object({
   as: z.enum(['child', 'parent', 'partner']),
@@ -114,17 +130,35 @@ export const memberLinkSchema = z.object({
   type: z.enum(['biological', 'adoptive', 'unspecified']).default('biological'),
   /** The other parent, when adding a child with both parents known. */
   coParent: z.string().min(1).max(100).optional(),
+  /** When adding a second parent: the first one, if the two are a couple. */
+  partner: z.string().min(1).max(100).optional(),
+  married: weddingDate.optional(),
 });
 export type MemberLink = z.infer<typeof memberLinkSchema>;
 export function assertMemberLink(f: Family, link: MemberLink) {
   const active = (id: string) => f.people.some((p) => p.id === id && !p.archived);
   if (!active(link.of)) throw new HttpError(404, 'Anggota tidak ditemukan.');
   if (link.as === 'parent') assertBiologicalParentSlot(f, link.of, link.type);
+  if (
+    link.partner !== undefined &&
+    (link.as !== 'parent' ||
+      !active(link.partner) ||
+      !f.parents.some((e) => e.child === link.of && e.parent === link.partner))
+  )
+    throw new HttpError(400, 'Orang tua lain tidak ditemukan.');
   if (link.coParent === undefined) return;
   if (link.as !== 'child')
     throw new HttpError(400, 'Orang tua kedua hanya berlaku untuk anak baru.');
   if (link.coParent === link.of) throw new HttpError(400, 'Pilih dua orang tua yang berbeda.');
   if (!active(link.coParent)) throw new HttpError(404, 'Anggota tidak ditemukan.');
+}
+export function addPartner(f: Family, a: string, b: string, former: boolean, married = '') {
+  if (a === b) throw new HttpError(400, 'Pilih dua anggota berbeda.');
+  if (![a, b].every((id) => f.people.some((p) => p.id === id && !p.archived)))
+    throw new HttpError(400, 'Anggota tidak ditemukan.');
+  if (f.partners.some((e) => [e.a, e.b].includes(a) && [e.a, e.b].includes(b)))
+    throw new HttpError(409, 'Hubungan pasangan sudah ada.');
+  f.partners.push({ id: randomUUID(), a, b, former, ...(married ? { married } : {}) });
 }
 /** Connects a member already in `f.people` to the existing members named by the link. */
 export function linkNewMember(f: Family, personId: string, link: MemberLink) {
@@ -132,7 +166,7 @@ export function linkNewMember(f: Family, personId: string, link: MemberLink) {
   const other = f.people.find((p) => p.id === link.of)!;
   const coParent = f.people.find((p) => p.id === link.coParent);
   if (link.as === 'partner') {
-    f.partners.push({ id: randomUUID(), a: other.id, b: personId, former: false });
+    addPartner(f, other.id, personId, false, link.married);
   } else {
     const [parent, child] = link.as === 'child' ? [other.id, personId] : [personId, other.id];
     assertParentLink(f, parent, child, link.type);
@@ -142,6 +176,7 @@ export function linkNewMember(f: Family, personId: string, link: MemberLink) {
       f.parents.push({ id: randomUUID(), parent: coParent.id, child: personId, type: link.type });
     }
   }
+  if (link.partner) addPartner(f, link.partner, personId, false, link.married);
   return coParent ? [other, coParent] : [other];
 }
 /** Archived parents do not count: the link of a hidden duplicate cannot be removed in the app. */

@@ -90,8 +90,6 @@ export const english: Record<string, string> = {
   'Punya kode di kertas?': 'Have a code on paper?',
   'Tidak punya keduanya?': 'Have neither?',
   'Hubungi pengelola keluarga untuk undangan baru.': 'Contact a family admin for a new invite.',
-  'Kontak anak hanya terlihat oleh orang tua, wali, dan pengelola.':
-    "A child's contact details are visible only to parents, guardians and admins.",
   'Pembantu disimpan.': 'Helpers saved.',
   'Pilih kerabat yang dipercaya untuk membuatkan tautan masuk jika anggota ini terkunci. Mereka tidak melihat kata sandi. Maksimal 5.':
     'Choose relatives trusted to create a sign-in link if this member is locked out. They never see a password. Maximum 5.',
@@ -138,6 +136,95 @@ export const english: Record<string, string> = {
   'Urutan di antara saudara. Berguna jika tanggal lahir tidak diketahui.':
     'Position among siblings. Useful when the birth date is unknown.',
   'Urutan kelahiran harus berupa angka 1 sampai 30.': 'Birth order must be a number from 1 to 30.',
+  'Saudara dari': 'Sibling of',
+  Suami: 'Husband',
+  Istri: 'Wife',
+  'Saudara laki-laki': 'Brother',
+  'Saudara perempuan': 'Sister',
+  'Belum tahu': 'Not known',
+  'Tambah saudara': 'Add sibling',
+  'Tambah saudara untuk {0}': 'Add a sibling for {0}',
+  'Siapa yang ditambahkan?': 'Who are you adding?',
+  'Orang tua yang sama': 'Shared parents',
+  'Pilih setidaknya satu orang tua yang sama.': 'Choose at least one shared parent.',
+  'Orang tuanya belum dicatat. Tambahkan orang tuanya terlebih dahulu.':
+    'Their parents are not recorded yet. Add the parents first.',
+  'Tanggal ini perkiraan': 'This date is a guess',
+  'Sekitar {0}': 'Around {0}',
+  'Tempat lahir': 'Place of birth',
+  'Kota atau desa': 'City or village',
+  'Dimakamkan di': 'Buried at',
+  'Nama makam, kota': 'Cemetery, city',
+  'Tanggal menikah': 'Wedding date',
+  'Pilih tanggal menikah': 'Choose wedding date',
+  'menikah {0}': 'married {0}',
+  'Simpan tanggal': 'Save date',
+  'Tanggal menikah tidak valid.': 'Invalid wedding date.',
+  'Tambah detail lain': 'Add more details',
+  'Nama panggilan (pisahkan dengan koma)': 'Nicknames (separate with commas)',
+  'Ini orangnya': 'This is them',
+  'Bukan, ini orang lain': 'No, this is someone else',
+  'Hubungkan anggota yang sudah tercatat': 'Link someone already recorded',
+  'akan dicatat sebagai anak dari {0}': 'will be recorded as a child of {0}',
+  'akan dicatat sebagai orang tua dari {0}': 'will be recorded as a parent of {0}',
+  'akan dicatat sebagai pasangan dari {0}': 'will be recorded as the partner of {0}',
+  'akan dicatat sebagai saudara dari {0}': 'will be recorded as a sibling of {0}',
+  'Profilnya tidak berubah; hanya hubungannya yang ditambahkan.':
+    'Their profile stays the same; only the relationship is added.',
+  'Simpan & tambah lagi': 'Save & add another',
+  'Kirim & tambah lagi': 'Send & add another',
+  'Simpan & setujui': 'Save & approve',
+  'Permintaan untuk {0} dikirim.': 'Request for {0} sent.',
+  '{0} ditambahkan.': '{0} added.',
+  'Isi anggota berikutnya.': 'Fill in the next member.',
+  'Yang baru Anda ajukan:': 'You recently proposed:',
+  'Dari mana Anda tahu? (opsional)': 'How do you know? (optional)',
+  'Misalnya: dari akta kelahiran, atau cerita Ibu':
+    'For example: from a birth certificate, or Mum told me',
+  'Sumber:': 'Source:',
+  'Ada yang salah?': 'Something wrong?',
+  'Usulkan perbaikan untuk {0}': 'Suggest a correction for {0}',
+  'Ubah yang keliru atau kurang. Pengelola memeriksanya sebelum diterapkan.':
+    'Change what is wrong or missing. An admin checks it before it is applied.',
+  'Perbaiki sebelum menyetujui': 'Correct before approving',
+  'Perbaiki dulu': 'Correct first',
+  'Pengelola memperbaiki isinya sebelum menyetujui.':
+    'An admin corrected the details before approving.',
+  'Tinjau dulu:': 'Review first:',
+  'Tinjau dulu permintaan untuk {0}.': 'Review the request for {0} first.',
+  'Usulan dari kerabat': 'Suggested by a relative',
+  'Usulan dari kerabat, bukan dari pemilik profil.':
+    'Suggested by a relative, not by the person themselves.',
+  'Hubungan baru:': 'New relationship:',
+  'anak dari {0}': 'child of {0}',
+  'anak dari {0} dan {1}': 'child of {0} and {1}',
+  'orang tua dari {0}': 'parent of {0}',
+  'pasangan dari {0}': 'partner of {0}',
+  'Perbaikan:': 'Correction:',
+  'Yang diajukan': 'Requested',
+  'Pengelola memeriksa setiap permintaan sebelum diterapkan. Untuk memperbaiki data kerabat, buka profilnya lalu pilih “Ada yang salah?”.':
+    'An admin checks every request before it is applied. To correct a relative’s details, open their profile and choose “Something wrong?”.',
+  'Permintaan hubungan {0} disetujui.': 'Relationship request for {0} approved.',
+  'Permintaan hubungan {0} ditolak.': 'Relationship request for {0} rejected.',
+  'Tanggal lahir perkiraan': 'Date of birth is a guess',
+  'Tanggal meninggal perkiraan': 'Date of death is a guess',
+  'Kontak disembunyikan': 'Contact details hidden',
+  'Sembunyikan kontak dari kerabat lain': 'Hide contact details from other relatives',
+  'Kontak disembunyikan oleh anggota ini.': 'This member keeps their contact details private.',
+  'Kontak dan sekolah anak hanya terlihat oleh orang tua, wali, dan pengelola.':
+    'Children’s contact details and schools are visible only to parents, guardians and admins.',
+  'Anda sudah mengajukan perubahan untuk isian ini. Tunggu tinjauan pengelola.':
+    'You already sent a change to this field. Wait for an admin to review it.',
+  'Terlalu banyak usulan yang menunggu. Tunggu tinjauan pengelola.':
+    'Too many suggestions waiting. Wait for an admin to review them.',
+  'Hubungan ini sudah diajukan dan menunggu tinjauan.':
+    'This relationship was already proposed and is waiting for review.',
+  'Isian yang sama sudah berubah sejak diajukan. Pilih “Perbaiki dulu” untuk memeriksanya.':
+    'The same field has changed since this was sent. Choose “Correct first” to check it.',
+  'Orang tua lain tidak ditemukan.': 'Other parent not found.',
+  'Profil berubah. Tutup formulir dan buka lagi.':
+    'The profile changed. Close the form and open it again.',
+  'Pengelola dapat mengubah profil secara langsung.': 'Admins can edit profiles directly.',
   'Daftar keluarga': 'Family list',
   'Urutan daftar': 'List order',
   'Menurut kedekatan': 'By closeness',
@@ -297,7 +384,6 @@ export const english: Record<string, string> = {
   'Tata letak belum berhasil. Muat ulang tampilan.': 'Layout failed. Reload the page.',
   'Memuat data…': 'Loading data…',
   'Memuat akun…': 'Loading accounts…',
-  'Nama panggilan lainnya (pisahkan dengan koma)': 'Nicknames (comma separated)',
   'Nama panggilan lainnya': 'Nicknames',
   'Jenis kelamin': 'Gender',
 
@@ -361,8 +447,6 @@ export const english: Record<string, string> = {
   Ganti: 'Change',
   'Permintaan saya': 'My requests',
   'Ajukan anggota baru': 'Request to add a member',
-  'Anggota baru ditambahkan setelah permintaan disetujui pengelola.':
-    'New members are added once an admin approves the request.',
   'Anggota terkait': 'Related member',
   'Cari anggota…': 'Search members…',
   'Pasangan dari': 'Partner of',
@@ -395,20 +479,14 @@ export const english: Record<string, string> = {
   Tolak: 'Reject',
   Ya: 'Yes',
   Tidak: 'No',
-  'Anda hanya dapat mengajukan perubahan profil sendiri.':
-    'You can only request changes to your own profile.',
   'Profil berubah. Muat ulang sebelum mengajukan perubahan.':
     'The profile changed. Reload before submitting.',
-  'Profil ini sudah memiliki permintaan yang menunggu tinjauan.':
-    'This profile already has a pending request.',
   'Belum ada perubahan profil.': 'No profile changes yet.',
   'Hanya pengelola yang dapat meninjau permintaan.': 'Only admins can review requests.',
   'Permintaan tidak ditemukan.': 'Request not found.',
   'Permintaan sudah ditinjau.': 'This request has already been reviewed.',
   'Profil tidak lagi tersedia. Tolak permintaan ini.':
     'This profile is no longer available. Reject this request.',
-  'Profil berubah sejak permintaan dibuat. Tolak permintaan dan minta pengajuan baru.':
-    'The profile changed after submission. Reject this request and ask for a new one.',
 
   'Kata sandi terlalu panjang. Gunakan lebih sedikit karakter.':
     'Password is too long. Use fewer characters.',
@@ -1077,7 +1155,6 @@ export const english: Record<string, string> = {
   'Kirim permintaan': 'Submit request',
   Hubungan: 'Relationship',
   'Nama panggilan utama': 'Preferred nickname',
-  'Tanpa nama panggilan utama': 'No preferred nickname',
   'Budi, Pak Budi': 'Budi, Pak Budi',
   'Tidak dapat terhubung. Periksa koneksi internet Anda.':
     'Could not connect. Check your internet connection.',

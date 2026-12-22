@@ -10,11 +10,14 @@ import { isFresh, requireFresh, sessionValid } from '@/lib/auth';
 import { memberLinkSchema, personSchema, validateLifeDates } from '@/lib/validation';
 import {
   autoApproveRequest,
+  editRequest,
   isRequestOwner,
   requestedName,
   reviewProfileRequest,
+  submitConnectRequest,
   submitMemberRequest,
   submitProfileRequest,
+  waitingFor,
 } from '@/lib/profile-requests';
 export const runtime = 'nodejs';
 const auditVerbs = { submit: 'Mengajukan', approve: 'Menyetujui', reject: 'Menolak' } as const;
@@ -25,7 +28,11 @@ export const GET = withRequestData(async (req: NextRequest) => {
     const requests = (f.profileRequests || []).filter(
       (r) =>
         session.role === 'admin' ||
-        (isRequestOwner(session, r) && (!!r.link || canRequestProfileChange(session, r.personId))),
+        (isRequestOwner(session, r) &&
+          (!!r.link ||
+            !!r.connect ||
+            !!r.suggestion ||
+            canRequestProfileChange(session, r.personId))),
     );
     if (req.nextUrl.searchParams.get('summary') === '1')
       return json({ pending: requests.filter((r) => r.status === 'pending').length });
@@ -42,25 +49,45 @@ export const GET = withRequestData(async (req: NextRequest) => {
             (!id || r.id === id) &&
             (!person ||
               r.personId === person ||
-              r.link?.of === person ||
-              r.link?.coParent === person),
+              [r.link, r.connect].some((l) => l?.of === person || l?.coParent === person)),
         )
         .map((r) => {
           const personName = f.people.find((p) => p.id === r.personId)?.name || requestedName(r);
           const actingName =
             r.actingPersonId && f.people.find((p) => p.id === r.actingPersonId)?.name;
-          const linkName = r.link && f.people.find((p) => p.id === r.link!.of)?.name;
-          const coParentName = r.link?.coParent
-            ? f.people.find((p) => p.id === r.link!.coParent)?.name
-            : undefined;
-          if (!compact) return { ...r, personName, actingName, linkName, coParentName };
+          const named = r.link || r.connect;
+          // A relative who is still waiting for review is named by their own request.
+          const nameOf = (id?: string) => {
+            if (!id) return undefined;
+            const other = f.profileRequests?.find((q) => q.link && q.personId === id);
+            return (
+              f.people.find((p) => p.id === id)?.name || (other ? requestedName(other) : undefined)
+            );
+          };
+          const linkName = nameOf(named?.of);
+          const coParentName = nameOf(named?.coParent);
+          const partnerName = nameOf(named?.partner);
+          const waiting = waitingFor(f, r).map((q) => ({ id: q.id, name: requestedName(q) }));
+          const names = { personName, actingName, linkName, coParentName, partnerName, waiting };
+          if (!compact) {
+            // The sender may not be allowed to see the whole profile, only what they asked for.
+            const before =
+              session.role === 'admin'
+                ? r.before
+                : Object.fromEntries(Object.entries(r.before).filter(([key]) => key in r.changes));
+            return {
+              ...r,
+              before,
+              ...names,
+              ...(session.role === 'admin' && !r.link
+                ? { current: f.people.find((p) => p.id === r.personId && !p.archived) }
+                : {}),
+            };
+          }
           const { before: _before, changes, ...metadata } = r;
           return {
             ...metadata,
-            personName,
-            actingName,
-            linkName,
-            coParentName,
+            ...names,
             changedFields: Object.keys(changes),
           };
         })
@@ -101,17 +128,39 @@ export const POST = withRequestData(async (req: NextRequest) => {
     // Submitting without an id proposes a new member joined to an existing one.
     const link = action === 'submit' && !b.id ? memberLinkSchema.parse(b.link) : undefined;
     const id = link ? '' : z.string().min(1).max(100).parse(b.id);
+    // An id with a link, and no profile, asks to join two members who both exist.
+    const connect =
+      action === 'submit' && !link && b.link && !b.person
+        ? memberLinkSchema.parse(b.link)
+        : undefined;
+    const note =
+      action === 'submit'
+        ? z
+            .string()
+            .trim()
+            .max(500)
+            .default('')
+            .parse(b.note ?? '')
+        : '';
     if (link && session.role !== 'family')
       throw new HttpError(403, 'Hanya anggota keluarga yang dapat mengajukan anggota baru.');
-    if (action === 'submit' && !link && !canRequestProfileChange(session, id))
-      throw new HttpError(403, 'Anda hanya dapat mengajukan perubahan profil sendiri.');
-    const input = action === 'submit' ? personSchema.parse(b.person) : null;
+    if (action === 'submit' && session.role !== 'family')
+      throw new HttpError(403, 'Pengelola dapat mengubah profil secara langsung.');
+    // A reviewer may correct the values before approving them.
+    const input =
+      (action === 'submit' && !connect) || (action === 'approve' && b.person)
+        ? personSchema.parse(b.person)
+        : null;
     if (input) {
       validateLifeDates(input);
-      const current = link
-        ? undefined
-        : (await readFamily()).people.find((p) => p.id === id && !p.archived);
-      input.photo = await preparePhoto(input.photo, { allowedReference: current?.photo });
+      const family = await readFamily();
+      const request =
+        action === 'approve' ? family.profileRequests?.find((r) => r.id === id) : undefined;
+      const current = family.people.find((p) => p.id === (request?.personId || id) && !p.archived);
+      input.photo = await preparePhoto(input.photo, {
+        allowedReference:
+          request && input.photo === request.changes.photo ? input.photo : current?.photo,
+      });
     }
     const result = await mutateFamily((f) => {
       if (!sessionValid(session, f))
@@ -119,8 +168,15 @@ export const POST = withRequestData(async (req: NextRequest) => {
       const submitted =
         action === 'submit' &&
         (link
-          ? submitMemberRequest(f, session, input!, link)
-          : submitProfileRequest(f, session, id, input!));
+          ? submitMemberRequest(f, session, input!, link, note)
+          : connect
+            ? submitConnectRequest(f, session, id, connect, note)
+            : submitProfileRequest(f, session, id, input!, note));
+      if (action === 'approve' && input) {
+        const request = f.profileRequests?.find((r) => r.id === id);
+        if (!request) throw new HttpError(404, 'Permintaan tidak ditemukan.');
+        editRequest(f, request, input);
+      }
       // Anyone signed in may propose, because an admin reviews it. Skipping that review
       // needs a recent identity check, so a borrowed phone cannot change the tree.
       const r = submitted
@@ -139,7 +195,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
         session.username,
         `${
           r.autoApproved ? 'Mengajukan dan otomatis menyetujui' : auditVerbs[action]
-        } permintaan ${r.link ? 'anggota baru' : 'profil'} ${requestedName(r)}`,
+        } permintaan ${r.link ? 'anggota baru' : r.connect ? 'hubungan' : 'profil'} ${requestedName(r)}`,
         r.personId,
       );
       // A proposed member has no profile until approved, so point back at the existing one.

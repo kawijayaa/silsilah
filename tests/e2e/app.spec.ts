@@ -111,9 +111,9 @@ test('individual admin can add/edit, link, reject cycles, and archive/restore', 
   const name = `Anggota Uji ${Date.now()}`;
   await page.getByRole('button', { name: 'Tambah anggota', exact: true }).click();
   await page.getByLabel('Nama lengkap *', { exact: true }).fill(name);
-  await page
-    .getByLabel('Nama panggilan lainnya (pisahkan dengan koma)', { exact: true })
-    .fill('Uji');
+  await page.getByRole('radio', { name: 'Perempuan', exact: true }).check();
+  await page.getByLabel('Nama panggilan (pisahkan dengan koma)', { exact: true }).fill('Uji');
+  await page.getByText('Tambah detail lain', { exact: true }).click();
   await page.getByLabel('Domisili saat ini', { exact: true }).fill('Bandung');
   await page.getByLabel('Pekerjaan', { exact: true }).fill('Guru');
   await page.getByLabel('Keahlian (pisahkan dengan koma)').fill('Mengajar, Musik');
@@ -159,7 +159,7 @@ test('individual admin can add/edit, link, reject cycles, and archive/restore', 
   await page.getByLabel('Jenis hubungan', { exact: true }).selectOption('child');
   await page.getByRole('button', { name: 'Simpan hubungan', exact: true }).click();
   await expect(page.locator('[role="dialog"] .link-form')).toHaveCount(0);
-  await expect(page.locator('.generation-box').getByText('Anak', { exact: true })).toBeVisible();
+  await expect(page.locator('.generation-box').getByText('Putri', { exact: true })).toBeVisible();
   const cycle = await page.request.post('/api/people', {
     headers: { Origin: 'http://127.0.0.1:3100' },
     data: { action: 'link', from: 'siti', to: 'hasan', type: 'biological' },
@@ -674,6 +674,8 @@ test('date entry and picker use day/month/year and photo cropping is explicit', 
   await page.getByRole('button', { name: 'Tambah anggota', exact: true }).click();
   const name = 'Tanggal dan foto ' + Date.now();
   await page.getByLabel('Nama lengkap *', { exact: true }).fill(name);
+  await page.getByRole('radio', { name: 'Belum tahu', exact: true }).check();
+  await page.getByText('Tambah detail lain', { exact: true }).click();
   const dob = page.getByLabel('Tanggal lahir', { exact: true });
   await dob.fill('31/02/1940');
   await page.getByRole('button', { name: 'Simpan profil', exact: true }).click();

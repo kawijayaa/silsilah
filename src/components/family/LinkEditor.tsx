@@ -4,6 +4,8 @@ import { Check, Link2, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import type { Person, Summary } from '@/lib/types';
+import DateField from '../DateField';
+import { formatDisplayDate } from '@/lib/dates';
 import { usePreferences } from '../Preferences';
 import { useProgress } from '../progress';
 import { api, Field, Modal, PersonPicker } from '../shared';
@@ -19,7 +21,7 @@ export default function LinkEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const { t } = usePreferences();
+  const { t, locale } = usePreferences();
 
   const [other, setOther] = useState<Summary | null>(initialOther || null),
     [type, setType] = useState('biological'),
@@ -28,6 +30,8 @@ export default function LinkEditor({
     [profile, setProfile] = useState<Profile | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
+    [married, setMarried] = useState(''),
+    [editingDate, setEditingDate] = useState<{ id: string; value: string } | null>(null),
     [dirty, setDirty] = useState(false),
     [removed, setRemoved] = useState<{ name: string; body: Record<string, string> } | null>(null);
   const load = () =>
@@ -49,6 +53,7 @@ export default function LinkEditor({
           from: direction === 'child' ? person.id : other.id,
           to: direction === 'child' ? other.id : person.id,
           type,
+          married,
         }),
       });
       setOther(null);
@@ -80,8 +85,34 @@ export default function LinkEditor({
       else if (partner)
         setRemoved({
           name: partner.person.name,
-          body: { from: partner.a, to: partner.b, type: partner.former ? 'former' : 'partner' },
+          body: {
+            from: partner.a,
+            to: partner.b,
+            type: partner.former ? 'former' : 'partner',
+            married: partner.married || '',
+          },
         });
+      onSaved();
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setBusy(false);
+  }
+  async function saveDate() {
+    if (!editingDate) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api('/api/people', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'married',
+          linkId: editingDate.id,
+          married: editingDate.value,
+        }),
+      });
+      setEditingDate(null);
       onSaved();
       await load();
     } catch (e) {
@@ -200,6 +231,9 @@ export default function LinkEditor({
             </NativeSelect>
           </Field>
         )}
+        {(choice === 'partner' || choice === 'former') && (
+          <DateField label="Tanggal menikah" value={married} onChange={setMarried} />
+        )}
         {other && choice && (
           <p className="link-sentence">
             {person.name}{' '}
@@ -240,11 +274,17 @@ export default function LinkEditor({
                 id: e.id,
                 name: e.person.name,
                 label: e.parent === person.id ? t('Anak') : t('Orang tua / wali'),
+                partner: false,
+                married: '',
               })),
               ...profile.partners.map((e) => ({
                 id: e.id,
                 name: e.person.name,
-                label: e.former ? t('Mantan pasangan') : t('Pasangan'),
+                label:
+                  t(e.former ? 'Mantan pasangan' : 'Pasangan') +
+                  (e.married ? ` · ${t(`menikah ${formatDisplayDate(e.married, locale)}`)}` : ''),
+                partner: true,
+                married: e.married || '',
               })),
             ].map((e) => (
               <div className="existing-link" key={e.id}>
@@ -252,6 +292,17 @@ export default function LinkEditor({
                   <strong>{e.name}</strong>
                   <small>{e.label}</small>
                 </span>
+                {e.partner && (
+                  <Button
+                    size="text"
+                    variant="link"
+                    aria-label={`${t('Tanggal menikah')}: ${e.name}`}
+                    disabled={busy}
+                    onClick={() => setEditingDate({ id: e.id, value: e.married })}
+                  >
+                    {t('Tanggal menikah')}
+                  </Button>
+                )}
                 <Button
                   size="icon"
                   variant="ghost"
@@ -264,6 +315,19 @@ export default function LinkEditor({
                 </Button>
               </div>
             ))}
+          {editingDate && (
+            <div className="married-form">
+              <DateField
+                key={editingDate.id}
+                label="Tanggal menikah"
+                value={editingDate.value}
+                onChange={(value) => setEditingDate({ ...editingDate, value })}
+              />
+              <Button disabled={busy} onClick={saveDate}>
+                {t('Simpan tanggal')}
+              </Button>
+            </div>
+          )}
         </details>
       </div>
     </Modal>

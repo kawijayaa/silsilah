@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { formatDisplayDate, memberAge } from '@/lib/dates';
 import type { FamilyMeta } from '@/lib/family-meta';
 import { formatFamilyName, namedRelationshipLabel } from '@/lib/i18n';
-import { canRequestProfileChange } from '@/lib/member-access';
+import { canRequestProfileChange, canSuggest } from '@/lib/member-access';
 import { educationYears, sortEducation, whatsappNumber } from '@/lib/profile-fields';
 import { summary, type Person, type Role, type Summary } from '@/lib/types';
 import AuditLog from '../AuditLog';
@@ -16,6 +16,12 @@ import ProfileRequests from '../ProfileRequests';
 import { api, Avatar, Loading, ProfileDialog } from '../shared';
 import ToastMessage from './ToastMessage';
 import type { Profile, Toast } from './types';
+
+/** "Tambah anak" under a "Tambah keluarga" heading only needs to say "Anak". */
+const withoutVerb = (label: string) => {
+  const rest = label.replace(/^\S+ /, '');
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+};
 
 export default function ProfilePanel({
   id,
@@ -33,6 +39,7 @@ export default function ProfilePanel({
   onShowInTree,
   onUseReference,
   onEdit,
+  onSuggest,
   onQuickAdd,
   onLink,
   onCreateAccount,
@@ -53,6 +60,7 @@ export default function ProfilePanel({
   onShowInTree: (person: Summary) => void;
   onUseReference: (person: Summary) => void;
   onEdit: (person: Person) => void;
+  onSuggest: (person: Person, contactsHidden: boolean) => void;
   onQuickAdd: (add: QuickAdd) => void;
   onLink: (person: Person) => void;
   onCreateAccount: (person: Person) => void;
@@ -81,6 +89,7 @@ export default function ProfilePanel({
   const person = profile?.person;
   const writable = !!meta?.writable;
   const isReference = id === reference?.id;
+  const own = canRequestProfileChange({ role, personId: ownPersonId, memberIds }, id);
   return (
     <ProfileDialog onClose={onClose}>
       <Button
@@ -146,7 +155,7 @@ export default function ProfilePanel({
                 </div>
               )
             )}
-            <div className="profile-actions">
+            <div className="action-grid">
               <Button onClick={() => onShowInTree(summary(person))}>
                 <Network size={17} />
                 {t('Lihat di silsilah')}
@@ -161,34 +170,90 @@ export default function ProfilePanel({
                   {t('Jadikan acuan')}
                 </Button>
               )}
+              {writable && role === 'admin' && (
+                <>
+                  <Button variant="outline" onClick={() => onEdit(person)}>
+                    <Pencil size={16} />
+                    {t('Edit profil')}
+                  </Button>
+                  <Button variant="outline" onClick={() => onLink(person)}>
+                    <Link2 size={16} />
+                    {t('Edit hubungan')}
+                  </Button>
+                </>
+              )}
+              {writable && own && (
+                <Button variant="outline" onClick={() => onEdit(person)}>
+                  <Pencil size={16} />
+                  {t('Ajukan perubahan profil')}
+                </Button>
+              )}
+              {writable && !own && canSuggest({ role, memberIds }) && (
+                <Button
+                  variant="outline"
+                  onClick={() => onSuggest(person, !!profile.contactsHidden)}
+                >
+                  <Pencil size={16} />
+                  {t('Ada yang salah?')}
+                </Button>
+              )}
             </div>
             <ProfileDetails person={person} contactsHidden={profile.contactsHidden} />
             <Relatives profile={profile} onSelect={onSelect} />
-            {role === 'family' && writable && (
-              <section className="family-profile-requests">
-                {canRequestProfileChange({ role, personId: ownPersonId, memberIds }, person.id) ? (
+            {writable && (
+              <section className="add-family">
+                {role === 'admin' ? (
                   <>
-                    <Button variant="outline" className="w-full" onClick={() => onEdit(person)}>
-                      {t('Ajukan perubahan profil')}
-                    </Button>
-                    <ProfileRequests admin={false} revision={meta?.revision} personId={person.id} />
+                    <h3 id="add-family">{t('Tambah keluarga')}</h3>
+                    <div className="action-grid" role="group" aria-labelledby="add-family">
+                      {(
+                        [
+                          ['parent', 'Tambah orang tua'],
+                          ['partner', 'Tambah pasangan'],
+                          ['sibling', 'Tambah saudara'],
+                          ['child', 'Tambah anak'],
+                        ] as const
+                      ).map(([as, label]) => (
+                        <Button
+                          key={as}
+                          variant="outline"
+                          aria-label={t(label)}
+                          onClick={() => {
+                            const partners = profile.partners.filter((p) => !p.former);
+                            onQuickAdd({
+                              as,
+                              of: summary(person),
+                              coParent:
+                                as === 'child' && partners.length === 1
+                                  ? partners[0].person
+                                  : undefined,
+                            });
+                          }}
+                        >
+                          <Plus size={16} />
+                          {withoutVerb(t(label))}
+                        </Button>
+                      ))}
+                    </div>
                   </>
                 ) : (
-                  <ProfileRequests
-                    admin={false}
-                    quiet
-                    revision={meta?.revision}
-                    personId={person.id}
-                  />
-                )}
-                <div className="quick-add-actions">
-                  <Button asChild variant="outline">
+                  <Button asChild variant="outline" className="w-full">
                     <a href={`/usulan?of=${encodeURIComponent(person.id)}`}>
                       <UserPlus size={16} />
                       {t('Ajukan anggota baru')}
                     </a>
                   </Button>
-                </div>
+                )}
+              </section>
+            )}
+            {role === 'family' && writable && (
+              <section className="family-profile-requests">
+                <ProfileRequests
+                  admin={false}
+                  quiet={!own}
+                  revision={meta?.revision}
+                  personId={person.id}
+                />
               </section>
             )}
             {role === 'admin' && (
@@ -198,73 +263,27 @@ export default function ProfilePanel({
               </details>
             )}
             {role === 'admin' && writable && (
-              <>
-                <div className="quick-add-actions" role="group" aria-label={t('Tambah keluarga')}>
-                  {(
-                    [
-                      ['child', 'Tambah anak'],
-                      ['parent', 'Tambah orang tua'],
-                      ['partner', 'Tambah pasangan'],
-                    ] as const
-                  ).map(([as, label]) => (
-                    <Button
-                      key={as}
-                      variant="outline"
-
-                      onClick={() => {
-                        const partners = profile.partners.filter((p) => !p.former);
-                        onQuickAdd({
-                          as,
-                          of: summary(person),
-                          coParent:
-                            as === 'child' && partners.length === 1
-                              ? partners[0].person
-                              : undefined,
-                        });
-                      }}
-                    >
-                      <Plus size={16} />
-                      {t(label)}
-                    </Button>
-                  ))}
-                </div>
-                <div className="admin-profile-actions">
+              <div className="admin-profile-actions">
+                {!person.deceased && (
                   <Button
                     variant="outline"
-
-                    onClick={() => onEdit(person)}
+                    className="w-full"
+                    onClick={() => onCreateAccount(person)}
                   >
-                    <Pencil size={16} />
-                    {t('Edit profil')}
+                    <UserPlus size={16} />
+                    {t('Buat akun')}
                   </Button>
-                  <Button
-                    variant="outline"
-
-                    onClick={() => onLink(person)}
-                  >
-                    <Link2 size={16} />
-                    {t('Edit hubungan')}
-                  </Button>
-                  {!person.deceased && (
-                    <Button
-                      variant="outline"
-                      className="account-button"
-                      onClick={() => onCreateAccount(person)}
-                    >
-                      <UserPlus size={16} />
-                      {t('Buat akun')}
-                    </Button>
-                  )}
-                  <Button
-                    variant="destructiveOutline"
-                    className="archive-button"
-                    onClick={() => onArchive(person)}
-                  >
-                    <Archive size={16} />
-                    {t('Arsipkan anggota')}
-                  </Button>
-                </div>
-              </>
+                )}
+                {/* Rare and disruptive, so it stands apart from everything else. */}
+                <Button
+                  variant="link"
+                  className="archive-button text-destructive"
+                  onClick={() => onArchive(person)}
+                >
+                  <Archive size={16} />
+                  {t('Arsipkan anggota')}
+                </Button>
+              </div>
             )}
           </>
         )}
@@ -325,22 +344,32 @@ function Tags({ values }: { values: string[] }) {
 function ProfileDetails({ person, contactsHidden }: { person: Person; contactsHidden?: boolean }) {
   const { t, locale } = usePreferences();
   const age = memberAge(person.dob, person.deceased, person.dod);
+  const about = (date: string, approx?: boolean) => (date && approx ? t(`Sekitar ${date}`) : date);
   const links = (person.socialLinks || []).filter((link) => /^https?:\/\//i.test(link.url));
   const contact = person.email || person.phone || links.length;
   return (
     <div className="profile-details">
       <Field label={t(person.deceased ? 'Usia saat meninggal' : 'Usia')}>
-        {age && t(`${age.min === age.max ? age.min : `${age.min}–${age.max}`} tahun`)}
+        {age &&
+          about(
+            t(`${age.min === age.max ? age.min : `${age.min}–${age.max}`} tahun`),
+            person.dobApprox || person.dodApprox,
+          )}
       </Field>
-      <Field label={t('Tanggal lahir')}>{formatDisplayDate(person.dob, locale)}</Field>
+      <Field label={t('Tanggal lahir')}>
+        {about(formatDisplayDate(person.dob, locale), person.dobApprox)}
+      </Field>
+      <Field label={t('Tempat lahir')}>{person.birthplace}</Field>
       <Field label={t('Urutan kelahiran')}>
         {person.birthOrder && t(`Anak ke-${person.birthOrder}`)}
       </Field>
       {person.deceased && (
         <Field label={t('Tanggal meninggal')}>
-          {formatDisplayDate(person.dod || '', locale) || t('Belum dicatat')}
+          {about(formatDisplayDate(person.dod || '', locale), person.dodApprox) ||
+            t('Belum dicatat')}
         </Field>
       )}
+      {person.deceased && <Field label={t('Dimakamkan di')}>{person.burialPlace}</Field>}
       <Field label={t('Jenis kelamin')}>
         {person.gender !== 'unknown' && t(person.gender === 'male' ? 'Laki-laki' : 'Perempuan')}
       </Field>
@@ -379,7 +408,11 @@ function ProfileDetails({ person, contactsHidden }: { person: Person; contactsHi
           </div>
         ) : contactsHidden ? (
           <span className="muted">
-            {t('Kontak anak hanya terlihat oleh orang tua, wali, dan pengelola.')}
+            {t(
+              person.contactsPrivate
+                ? 'Kontak disembunyikan oleh anggota ini.'
+                : 'Kontak dan sekolah anak hanya terlihat oleh orang tua, wali, dan pengelola.',
+            )}
           </span>
         ) : null}
       </Field>
@@ -412,7 +445,7 @@ function ProfileDetails({ person, contactsHidden }: { person: Person; contactsHi
   );
 }
 function Relatives({ profile, onSelect }: { profile: Profile; onSelect: (id: string) => void }) {
-  const { t } = usePreferences();
+  const { t, locale } = usePreferences();
   const linkTypes: Record<string, string> = {
     adoptive: ' · Adopsi',
     guardian: ' · Perwalian',
@@ -428,7 +461,9 @@ function Relatives({ profile, onSelect }: { profile: Profile; onSelect: (id: str
     ...profile.partners.map((link) => ({
       id: link.id,
       person: link.person,
-      label: t(link.former ? 'Mantan pasangan' : 'Pasangan'),
+      label:
+        t(link.former ? 'Mantan pasangan' : 'Pasangan') +
+        (link.married ? ` · ${t(`menikah ${formatDisplayDate(link.married, locale)}`)}` : ''),
     })),
   ];
   return (

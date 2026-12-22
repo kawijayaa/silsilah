@@ -7,7 +7,9 @@ import { formatDate, parseDateInput } from '@/lib/dates';
 import { usePreferences } from './Preferences';
 import { useProgress } from './progress';
 import { Button } from './ui/button';
+import { Checkbox } from './ui/checkbox';
 import { Input } from './ui/input';
+import { Label } from './ui/label';
 import { Calendar } from './ui/calendar';
 import { Popover, PopoverTrigger, PopoverContent } from './ui/popover';
 export default function DateField({
@@ -15,11 +17,16 @@ export default function DateField({
   onChange,
   label = 'Tanggal lahir',
   error,
+  approx,
+  onApprox,
 }: {
   label?: string;
   error?: string;
   value: string;
   onChange: (value: string) => void;
+  /** Offers to mark the date as a guess. */
+  approx?: boolean;
+  onApprox?: (approx: boolean) => void;
 }) {
   const { t, locale } = usePreferences();
   const fieldId = useId();
@@ -34,9 +41,7 @@ export default function DateField({
   const [month, setMonth] = useState(() => dateFor(value));
   const firstYear = new Date(0);
   firstYear.setFullYear(1, 0, 1);
-  const pickerLabel = t(
-    label === 'Tanggal lahir' ? 'Pilih tanggal lahir' : 'Pilih tanggal meninggal',
-  );
+  const pickerLabel = t(`Pilih ${label.toLowerCase()}`);
   return (
     <div className="field">
       <span>
@@ -110,6 +115,12 @@ export default function DateField({
         </Popover>
       </div>
       <small>{t('Tanggal lengkap, bulan/tahun, atau tahun saja.')}</small>
+      {onApprox && !!value && (
+        <Label className="checkbox">
+          <Checkbox checked={!!approx} onCheckedChange={(checked) => onApprox(checked === true)} />
+          {t('Tanggal ini perkiraan')}
+        </Label>
+      )}
       {error && (
         <small className="field-error" role="alert">
           {error}

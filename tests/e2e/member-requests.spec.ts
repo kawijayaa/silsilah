@@ -41,6 +41,8 @@ test('family proposes a relative on any profile, and only approval adds them', a
   const form = page.locator('[role="dialog"]').filter({ hasText: 'Ajukan anggota baru' });
   await expect(form.locator('.relation-fields .person-choice')).toContainText('Budi');
   await form.getByLabel('Nama lengkap *', { exact: true }).fill(name);
+  await form.getByRole('radio', { name: 'Anak perempuan', exact: true }).check();
+  await form.getByText('Tambah detail lain', { exact: true }).click();
   await form.getByLabel('Pekerjaan', { exact: true }).fill('Guru permintaan');
   // Both parents can be named at once; a sole current partner is suggested.
   await form.getByRole('button', { name: /^Ganti: Orang tua kedua/ }).click();
@@ -55,6 +57,7 @@ test('family proposes a relative on any profile, and only approval adds them', a
   await expect(form.getByRole('combobox', { name: 'Cari anggota…' }).first()).toBeFocused();
   await form.getByLabel('Nama lengkap *', { exact: true }).fill(partner);
   await form.getByLabel('Hubungan', { exact: true }).selectOption('partner');
+  await form.getByRole('radio', { name: 'Istri', exact: true }).check();
   await form.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
   await expect(form.getByText('Pilih anggota terkait.')).toBeVisible();
   await form.getByRole('combobox', { name: 'Cari anggota…' }).first().fill('Budi');
@@ -148,6 +151,7 @@ test('admins name both parents when adding a child, with the partner suggested',
   const dialog = page.locator('[role="dialog"]').filter({ hasText: 'Tambah anak untuk' });
   await expect(dialog.locator('.person-choice')).toContainText('Aditya');
   await dialog.getByLabel('Nama lengkap', { exact: false }).first().fill(name);
+  await dialog.getByRole('radio', { name: 'Belum tahu', exact: true }).check();
   await dialog.getByRole('button', { name: 'Simpan profil', exact: true }).click();
   await expect(page.getByText('Anggota baru ditambahkan.', { exact: true })).toBeVisible();
   const [member] = await search(page, name);
@@ -233,6 +237,7 @@ test('automatic approval applies family requests as soon as they are sent', asyn
     await page.getByRole('button', { name: 'Ajukan anggota baru', exact: true }).click();
     const form = page.locator('[role="dialog"]').filter({ hasText: 'Ajukan anggota baru' });
     await form.getByLabel('Nama lengkap *', { exact: true }).fill(name);
+    await form.getByRole('radio', { name: 'Belum tahu', exact: true }).check();
     await form.getByRole('combobox', { name: 'Cari anggota…' }).first().fill('Budi');
     await page.getByRole('option').filter({ hasText: 'Budi' }).first().click();
     await form.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
@@ -249,4 +254,72 @@ test('automatic approval applies family requests as soon as they are sent', asyn
     });
     await context.close();
   }
+});
+
+test('a relative corrects someone, adds several people, and links one already recorded', async ({
+  page,
+  browser,
+}) => {
+  const stamp = String(Date.now());
+  await loginFamily(page);
+  await openProfile(page, 'Rani');
+  await page.getByRole('button', { name: 'Ada yang salah?', exact: true }).click();
+  const fix = page.locator('[role="dialog"]').filter({ hasText: 'Usulkan perbaikan untuk' });
+  await expect(fix.getByLabel('Telepon / WhatsApp', { exact: true })).toHaveCount(0);
+  await fix.getByText('Tambah detail lain', { exact: true }).click();
+  await fix.getByLabel('Tempat lahir', { exact: true }).fill(`Kota ${stamp}`);
+  await fix.getByLabel('Dari mana Anda tahu? (opsional)').fill('Dari Ibu');
+  await fix.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
+  await expect(fix).toHaveCount(0);
+
+  // Two siblings in a row: the shared parents are filled in from the profile.
+  await page.goto('/usulan?of=siti');
+  const form = page.locator('[role="dialog"]').filter({ hasText: 'Ajukan anggota baru' });
+  await form.getByLabel('Hubungan', { exact: true }).selectOption('sibling');
+  await expect(form.getByRole('checkbox', { name: /Rahmat/ })).toBeChecked();
+  for (const name of [`Saudara Satu ${stamp}`, `Saudara Dua ${stamp}`]) {
+    await form.getByRole('radio', { name: 'Saudara perempuan', exact: true }).check();
+    await form.getByLabel('Nama lengkap *', { exact: true }).fill(name);
+    await form.getByRole('button', { name: 'Kirim & tambah lagi', exact: true }).click();
+    await expect(form.getByRole('status').filter({ hasText: name })).toBeVisible();
+    await expect(form.getByLabel('Nama lengkap *', { exact: true })).toHaveValue('');
+  }
+  // Someone recorded under a slightly different spelling is offered instead of a second record.
+  await form.getByLabel('Hubungan', { exact: true }).selectOption('partner');
+  await form.getByLabel('Nama lengkap *', { exact: true }).fill('Budi Wiratamah');
+  await form.getByRole('button', { name: /^Ini orangnya: Budi Wiratama/ }).click();
+  await expect(page.getByText('akan dicatat sebagai pasangan dari Siti Nurhaliza')).toBeVisible();
+  await page.getByRole('button', { name: 'Kirim permintaan', exact: true }).click();
+  await expect(
+    page.locator('.proposal-row').filter({ hasText: 'Budi Wiratama' }).first(),
+  ).toBeVisible();
+
+  const context = await browser.newContext();
+  await context.addCookies([{ name: 'silsilah_locale', value: 'id', url: origin }]);
+  const admin = await context.newPage();
+  await admin.request.post('/api/auth', {
+    headers: { Origin: origin },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  // The reviewer adjusts the correction and approves it in one step.
+  await admin.goto('/permintaan');
+  await admin
+    .locator('tr.profile-request')
+    .filter({ hasText: 'Usulan dari kerabat' })
+    .getByRole('link', { name: 'Lihat detail', exact: true })
+    .click();
+  await expect(admin.getByText('Dari Ibu')).toBeVisible();
+  await admin.getByRole('button', { name: 'Perbaiki dulu', exact: true }).click();
+  await admin.getByLabel('Tempat lahir', { exact: true }).fill(`Kabupaten ${stamp}`);
+  await admin.getByRole('button', { name: 'Simpan & setujui', exact: true }).click();
+  await expect(admin.getByText('Permintaan disetujui.', { exact: true })).toBeVisible();
+  const rani = await (await admin.request.get('/api/family?kind=profile&id=rani')).json();
+  expect(rani.person.birthplace).toBe(`Kabupaten ${stamp}`);
+  const { requests } = await (await admin.request.get('/api/profile-requests?compact=1')).json();
+  for (const request of requests.filter((r: { status: string }) => r.status === 'pending'))
+    await admin.request.post('/api/profile-requests', {
+      headers: { Origin: origin },
+      data: { action: 'reject', id: request.id, reason: 'Uji selesai' },
+    });
+  await context.close();
 });

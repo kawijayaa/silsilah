@@ -112,7 +112,10 @@ export default function FamilyList({
 
   const row = (person: GraphPerson) => {
     const tie = ties.get(person.id);
-    const years = [person.dob.slice(0, 4), person.deceased && person.dod?.slice(0, 4)]
+    const years = [
+      (person.dobApprox ? '±' : '') + person.dob.slice(0, 4),
+      person.deceased && person.dod?.slice(0, 4),
+    ]
       .filter(Boolean)
       .join(' – ');
     const late = person.deceased ? t(person.gender === 'female' ? ' · Almh.' : ' · Alm.') : '';

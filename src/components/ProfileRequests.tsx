@@ -10,10 +10,11 @@ import { withFreshIdentity } from './Reauth';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { ProfileRequest, ProfileValues } from '@/lib/profile-requests';
-import { api } from './shared';
+import { api, Avatar } from './shared';
 import { photoSource } from '@/lib/photo-reference';
 import { ArrowRight } from 'lucide-react';
-import type { Education } from '@/lib/types';
+import type { Education, Person, Summary } from '@/lib/types';
+import MemberEditor from './MemberEditor';
 import { educationYears, sortEducation } from '@/lib/profile-fields';
 import { confirmDiscard, useProgress } from './progress';
 import { formatDisplayDate, formatTimestamp } from '@/lib/dates';
@@ -26,13 +27,23 @@ type RequestView = Omit<ProfileRequest, 'before' | 'changes'> & {
   changedFields?: (keyof ProfileValues)[];
   linkName?: string;
   coParentName?: string;
+  partnerName?: string;
+  waiting?: { id: string; name: string }[];
+  /** The profile as it is now, for a reviewer who corrects the request. */
+  current?: Person;
 };
+type Match = { person: Summary; parents: string[]; partners: string[] };
+const roles = {
+  child: 'anak dari {0}',
+  parent: 'orang tua dari {0}',
+  partner: 'pasangan dari {0}',
+} as const;
 const newMemberRoles = {
   child: 'Anggota baru: anak dari {0}',
   parent: 'Anggota baru: orang tua dari {0}',
   partner: 'Anggota baru: pasangan dari {0}',
 } as const;
-const labels: Record<keyof ProfileValues, string> = {
+export const fieldLabels: Record<keyof ProfileValues, string> = {
   name: 'Nama lengkap',
   nickname: 'Nama panggilan utama',
   nicknames: 'Nama panggilan lainnya',
@@ -52,6 +63,11 @@ const labels: Record<keyof ProfileValues, string> = {
   photo: 'Foto',
   biography: 'Cerita singkat',
   deceased: 'Sudah meninggal dunia',
+  dobApprox: 'Tanggal lahir perkiraan',
+  dodApprox: 'Tanggal meninggal perkiraan',
+  birthplace: 'Tempat lahir',
+  burialPlace: 'Dimakamkan di',
+  contactsPrivate: 'Kontak disembunyikan',
 };
 export default function ProfileRequests({
   admin,
@@ -85,7 +101,9 @@ export default function ProfileRequests({
     [success, setSuccess] = useState(''),
     [showAll, setShowAll] = useState(false),
     [autoApprove, setAutoApprove] = useState<boolean | null>(null),
-    [savingAuto, setSavingAuto] = useState(false);
+    [savingAuto, setSavingAuto] = useState(false),
+    [editing, setEditing] = useState<RequestView | null>(null),
+    [matches, setMatches] = useState<Match[]>([]);
   useProgress(!!reason);
   const loadSequence = useRef(0);
   const load = async (silent = false) => {
@@ -116,6 +134,40 @@ export default function ProfileRequests({
       ++loadSequence.current;
     };
   }, [revision, requestId, personId, retry]);
+  // A second record of the same person is easiest to stop here.
+  const proposed =
+    admin && requestId ? requests.find((r) => r.link && r.status === 'pending') : null;
+  useEffect(() => {
+    setMatches([]);
+    if (!proposed?.changes?.name) return;
+    let stale = false;
+    const { name, dob = '', dobApprox, gender = 'unknown' } = proposed.changes;
+    const query = new URLSearchParams({
+      kind: 'matches',
+      q: name,
+      dob,
+      approx: dobApprox ? '1' : '',
+      gender,
+      not: proposed.link!.of,
+    });
+    api<{ matches: Match[] }>(`/api/family?${query}`, { silent: true })
+      .then((result) => {
+        if (!stale) setMatches(result.matches);
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [proposed?.id, proposed?.changes?.name]);
+  /** The proposed record as a whole, to correct before approving. */
+  const draft = (r: RequestView): Person => ({
+    ...(r.before as ProfileValues),
+    ...r.current,
+    ...r.changes,
+    id: r.personId,
+    version: r.current?.version || 0,
+    archived: false,
+  });
   async function review(id: string, action: 'approve' | 'reject') {
     if (action === 'approve' && reason && !(await confirmDiscard())) return;
     setBusy(true);
@@ -236,6 +288,20 @@ export default function ProfileRequests({
           ).replace('{0}', r.linkName || t('anggota yang diarsipkan')),
         )
       : '';
+  const relation = (r: RequestView) =>
+    r.connect
+      ? `${t('Hubungan baru:')} ${t(
+          (r.coParentName ? 'anak dari {0} dan {1}' : roles[r.connect.as])
+            .replace('{0}', r.linkName || t('anggota yang diarsipkan'))
+            .replace('{1}', r.coParentName || ''),
+        )}`
+      : newMemberRole(r);
+  /** What a request asks for, in a line. */
+  const described = (r: RequestView, separator: string) =>
+    relation(r) ||
+    (r.changedFields || (Object.keys(r.changes || {}) as (keyof ProfileValues)[]))
+      .map((key) => t(fieldLabels[key]))
+      .join(separator);
   if (quiet && !visible.length && !error && !loadError) return null;
   return (
     <article
@@ -346,10 +412,10 @@ export default function ProfileRequests({
                     <strong>{r.personName}</strong>
                   </td>
                   <td data-label={t('Perubahan')} className="request-fields">
-                    {newMemberRole(r) ||
-                      (r.changedFields || (Object.keys(r.changes || {}) as (keyof ProfileValues)[]))
-                        .map((key) => t(labels[key]))
-                        .join(', ')}
+                    {described(r, ', ')}
+                    {r.suggestion && (
+                      <small className="cell-note">{t('Usulan dari kerabat')}</small>
+                    )}
                   </td>
                   <td data-label={t('Diajukan oleh')}>
                     {r.username}
@@ -412,22 +478,69 @@ export default function ProfileRequests({
                 <strong>{t('Alasan penolakan')}</strong>: {r.rejectionReason}
               </p>
             )}
-            {!requestId && (
+            {!requestId && <p className="request-fields">{described(r, ' · ')}</p>}
+            {requestId && relation(r) && <p className="request-fields">{relation(r)}</p>}
+            {requestId && r.partnerName && (
+              <p className="request-fields">{t(`Pasangan dari ${r.partnerName}`)}</p>
+            )}
+            {requestId && (r.link || r.connect)?.married && (
               <p className="request-fields">
-                {newMemberRole(r) ||
-                  (r.changedFields || (Object.keys(r.changes || {}) as (keyof ProfileValues)[]))
-                    .map((key) => t(labels[key]))
-                    .join(' · ')}
+                {t('Tanggal menikah')}: {formatDisplayDate((r.link || r.connect)!.married!, locale)}
               </p>
             )}
-            {requestId && r.link && <p className="request-fields">{newMemberRole(r)}</p>}
+            {requestId && r.suggestion && (
+              <p className="muted">{t('Usulan dari kerabat, bukan dari pemilik profil.')}</p>
+            )}
+            {r.note && (
+              <p className="request-note">
+                <strong>{t('Sumber:')}</strong> {r.note}
+              </p>
+            )}
+            {r.edited && r.status === 'approved' && (
+              <p className="muted">{t('Pengelola memperbaiki isinya sebelum menyetujui.')}</p>
+            )}
+            {admin && requestId && r.status === 'pending' && !!r.waiting?.length && (
+              <p className="request-note">
+                {t('Tinjau dulu:')}{' '}
+                {r.waiting.map((other) => (
+                  <Link key={other.id} href={`/permintaan/${other.id}`}>
+                    {other.name}
+                  </Link>
+                ))}
+              </p>
+            )}
+            {admin && requestId && r.status === 'pending' && !!matches.length && (
+              <div className="duplicate-warning" role="status">
+                <strong>{t('Mungkin sudah tercatat:')}</strong>
+                <ul>
+                  {matches.map(({ person, parents, partners }) => (
+                    <li key={person.id}>
+                      <Avatar person={person} size="small" />
+                      <span>
+                        <a href={`/?person=${encodeURIComponent(person.id)}`}>{person.name}</a>
+                        <small>
+                          {[
+                            person.dob.slice(0, 4),
+                            parents.length
+                              ? t(`Anak dari ${parents.join(' & ')}`)
+                              : partners.length && t(`Pasangan dari ${partners.join(' & ')}`),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </small>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {requestId && (
               <dl className="request-profile-details">
                 {(r.changedFields || (Object.keys(r.changes || {}) as (keyof ProfileValues)[])).map(
                   (key) => {
                     return (
                       <div className="request-detail-field" key={key}>
-                        <dt>{t(labels[key])}</dt>
+                        <dt>{t(fieldLabels[key])}</dt>
                         <dd
                           className={`request-comparison ${r.link ? 'request-comparison-single' : ''}`}
                         >
@@ -503,6 +616,11 @@ export default function ProfileRequests({
                 >
                   {t('Setujui')}
                 </Button>
+                {!r.connect && (r.link || r.current) && (
+                  <Button variant="outline" disabled={busy} onClick={() => setEditing(r)}>
+                    {t('Perbaiki dulu')}
+                  </Button>
+                )}
                 <Button
                   variant="outline"
 
@@ -524,6 +642,20 @@ export default function ProfileRequests({
         <Button size="text" variant="link" onClick={() => setShowAll(!showAll)}>
           {t(showAll ? 'Tampilkan lebih sedikit' : 'Lihat semua permintaan')}
         </Button>
+      )}
+      {editing && (
+        <MemberEditor
+          person={draft(editing)}
+          review={editing.id}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            setError('');
+            setSuccess(t('Permintaan disetujui.'));
+            load();
+            onRefresh?.();
+          }}
+        />
       )}
     </article>
   );

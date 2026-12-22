@@ -73,12 +73,23 @@
 .generation-box small {
   width: 100%;
 }
-.profile-actions,
-.quick-add-actions,
-.admin-profile-actions {
-  display: flex;
-  flex-wrap: wrap;
+/* Equal widths, so the buttons line up whatever their labels say. */
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+.action-grid > * {
+  height: auto;
+  min-height: 48px;
+  padding-inline: 10px;
+  white-space: normal;
+}
+.action-grid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.add-family h3 {
+  margin-bottom: 8px;
 }
 .profile-details {
   display: grid;
@@ -153,8 +164,16 @@
   font-weight: 600;
 }
 .admin-profile-actions {
-  padding-top: 20px;
+  display: grid;
+  gap: 16px;
+}
+.archive-button {
+  justify-self: start;
+  width: 100%;
+  min-height: 60px;
+  padding-top: 12px;
   border-top: 1px solid var(--line);
+  border-radius: 0;
 }
 .selected-reference {
   display: flex;

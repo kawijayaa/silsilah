@@ -60,7 +60,30 @@ test('single-assignment login skips the chooser, enforces identity and edits, an
           data: { action: 'submit', id: 'adi', person: {} },
         })
       ).status(),
-    ).toBe(403);
+    ).toBe(400);
+    // Someone else's record: a change is only ever a suggestion for an admin.
+    const { person: adi } = await (
+      await family.request.get(origin + '/api/family?kind=profile&id=adi')
+    ).json();
+    const suggested = await (
+      await family.request.post(origin + '/api/profile-requests', {
+        headers,
+        data: { action: 'submit', id: 'adi', person: { ...adi, birthplace: 'Kota usulan' } },
+      })
+    ).json();
+    expect(suggested.status).toBe('pending');
+    expect(
+      (await (await family.request.get(origin + '/api/family?kind=profile&id=adi')).json()).person
+        .birthplace,
+    ).not.toBe('Kota usulan');
+    expect(
+      (
+        await page.request.post('/api/profile-requests', {
+          headers,
+          data: { action: 'reject', id: suggested.requestId, reason: 'Uji selesai' },
+        })
+      ).ok(),
+    ).toBe(true);
     const search = family.locator('.workspace-search').getByRole('combobox');
     await search.fill('Aditya Pratama');
     await family.getByRole('option').filter({ hasText: 'Aditya Pratama' }).first().click();

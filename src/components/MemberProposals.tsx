@@ -8,6 +8,7 @@ import { formatTimestamp } from '@/lib/dates';
 import type { Summary } from '@/lib/types';
 import MemberEditor from './MemberEditor';
 import { usePreferences } from './Preferences';
+import { fieldLabels } from './ProfileRequests';
 import SectionHeader from './SectionHeader';
 import { api } from './shared';
 
@@ -18,6 +19,9 @@ type Proposal = {
   linkName?: string;
   coParentName?: string;
   link?: { as: Relation };
+  connect?: { as: Relation };
+  changedFields?: (keyof typeof fieldLabels)[];
+  edited?: boolean;
   status: 'pending' | 'approved' | 'rejected';
   createdAt: string;
   rejectionReason?: string;
@@ -60,7 +64,7 @@ export default function MemberProposals({
     api<{ requests: Proposal[] }>('/api/profile-requests?compact=1')
       .then((result) => {
         if (stale) return;
-        setProposals(result.requests.filter((request) => request.link));
+        setProposals(result.requests);
         setLoadError('');
       })
       .catch((e) => {
@@ -74,10 +78,23 @@ export default function MemberProposals({
     };
   }, [reload]);
 
+  const described = (proposal: Proposal) => {
+    const link = proposal.link || proposal.connect;
+    if (!link)
+      return `${t('Perbaikan:')} ${(proposal.changedFields || []).map((key) => t(fieldLabels[key])).join(', ')}`;
+    return t(
+      (proposal.coParentName
+        ? 'Anak dari {0} dan {1}'.replace('{1}', proposal.coParentName)
+        : relationOf[link.as]
+      ).replace('{0}', proposal.linkName || t('anggota yang diarsipkan')),
+    );
+  };
   return (
     <div className="member-proposals">
       <SectionHeader
-        description={t('Anggota baru ditambahkan setelah permintaan disetujui pengelola.')}
+        description={t(
+          'Pengelola memeriksa setiap permintaan sebelum diterapkan. Untuk memperbaiki data kerabat, buka profilnya lalu pilih “Ada yang salah?”.',
+        )}
       >
         <Button
           disabled={!writable || !linked}
@@ -106,6 +123,7 @@ export default function MemberProposals({
           requestMode
           propose={adding}
           onClose={() => setAdding(null)}
+          onAdded={() => setReload((value) => value + 1)}
           onSaved={(_id, status) => {
             setAdding(null);
             setNotice(
@@ -148,7 +166,7 @@ export default function MemberProposals({
               <thead>
                 <tr>
                   <th scope="col">{t('Nama lengkap')}</th>
-                  <th scope="col">{t('Hubungan')}</th>
+                  <th scope="col">{t('Yang diajukan')}</th>
                   <th scope="col">{t('Tanggal')}</th>
                   <th scope="col">{t('Status')}</th>
                   <th scope="col">{t('Alasan penolakan')}</th>
@@ -160,14 +178,7 @@ export default function MemberProposals({
                     <td data-label={t('Nama lengkap')}>
                       <strong>{proposal.personName}</strong>
                     </td>
-                    <td data-label={t('Hubungan')}>
-                      {t(
-                        (proposal.coParentName
-                          ? 'Anak dari {0} dan {1}'.replace('{1}', proposal.coParentName)
-                          : relationOf[proposal.link!.as]
-                        ).replace('{0}', proposal.linkName || t('anggota yang diarsipkan')),
-                      )}
-                    </td>
+                    <td data-label={t('Yang diajukan')}>{described(proposal)}</td>
                     <td data-label={t('Tanggal')} className="nowrap">
                       {formatTimestamp(proposal.createdAt, locale)}
                     </td>

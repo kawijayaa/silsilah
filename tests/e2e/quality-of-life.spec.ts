@@ -81,6 +81,7 @@ test('admins quick-add relatives, see duplicate warnings, undo archiving and rea
       page.getByRole('heading', { name: 'Tambah anak untuk Siti Nurhaliza' }),
     ).toBeVisible();
     await editor.getByLabel('Nama lengkap').fill(name);
+    await editor.getByRole('radio', { name: 'Belum tahu', exact: true }).check();
     await editor.getByRole('button', { name: 'Simpan profil', exact: true }).click();
     // The profile stays on the parent so another child can be added straight away.
     await expect(page.locator('.profile-panel h2')).toHaveText('Siti Nurhaliza');
@@ -103,6 +104,7 @@ test('admins quick-add relatives, see duplicate warnings, undo archiving and rea
     // Adding the same name again warns before creating a second record.
     await page.locator('.workspace-header').getByRole('button', { name: 'Tambah anggota' }).click();
     await editor.getByLabel('Nama lengkap').fill(name);
+    await editor.getByRole('radio', { name: 'Belum tahu', exact: true }).check();
     await editor.getByRole('button', { name: 'Simpan profil', exact: true }).click();
     await expect(page.locator('.duplicate-warning')).toContainText(name);
     await page.getByRole('button', { name: 'Tetap simpan', exact: true }).click();

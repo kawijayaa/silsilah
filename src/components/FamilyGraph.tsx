@@ -160,7 +160,9 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
         {!data.repeatOf && (
           <div className="member-bottom">
             <span>
-              {data.dob ? data.dob.slice(0, 4) : t('Tahun belum dicatat')}
+              {data.dob
+                ? (data.dobApprox ? '±' : '') + data.dob.slice(0, 4)
+                : t('Tahun belum dicatat')}
               {data.deceased && data.dod ? ` – ${data.dod.slice(0, 4)}` : ''}
               {data.deceased ? t(data.gender === 'female' ? ' · Almh.' : ' · Alm.') : ''}
               {age && (

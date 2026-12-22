@@ -12,6 +12,7 @@ type ReviewedRequest = {
   reviewedAt?: string;
   rejectionReason?: string;
   link?: { of: string };
+  connect?: object;
 };
 const SEEN_KEY = 'silsilah_reviews_seen';
 
@@ -63,7 +64,7 @@ export default function ReviewNotice({
         {reviewed.map((request) => (
           <p key={request.id}>
             {t(
-              `${request.link ? 'Permintaan anggota baru' : 'Perubahan profil'} ${request.personName} ${request.status === 'approved' ? 'disetujui' : 'ditolak'}.`,
+              `${request.link ? 'Permintaan anggota baru' : request.connect ? 'Permintaan hubungan' : 'Perubahan profil'} ${request.personName} ${request.status === 'approved' ? 'disetujui' : 'ditolak'}.`,
             )}
             {request.status === 'rejected' && request.rejectionReason && (
               <small>

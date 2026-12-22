@@ -69,7 +69,13 @@ const pageTitles: Record<Page, string> = {
 };
 /** What is open above the page. Only one editor is open at a time. */
 type Editor =
-  | { kind: 'member'; person: Person | null; quickAdd?: QuickAdd }
+  | {
+      kind: 'member';
+      person: Person | null;
+      quickAdd?: QuickAdd;
+      suggest?: boolean;
+      contactsHidden?: boolean;
+    }
   | { kind: 'link'; person: Person; other?: Summary }
   | { kind: 'account'; person: Person };
 
@@ -558,6 +564,9 @@ export default function FamilyApp({
           onShowInTree={showInTree}
           onUseReference={makeReference}
           onEdit={(person) => setEditor({ kind: 'member', person })}
+          onSuggest={(person, contactsHidden) =>
+            setEditor({ kind: 'member', person, suggest: true, contactsHidden })
+          }
           onQuickAdd={(quickAdd) => setEditor({ kind: 'member', person: null, quickAdd })}
           onLink={(person) => setEditor({ kind: 'link', person })}
           onCreateAccount={(person) => setEditor({ kind: 'account', person })}
@@ -587,6 +596,13 @@ export default function FamilyApp({
           person={editor.person}
           quickAdd={editor.quickAdd}
           requestMode={role === 'family'}
+          suggest={editor.suggest}
+          contactsHidden={editor.contactsHidden}
+          onAdded={editor.quickAdd && refresh}
+          onExisting={(id) => {
+            setEditor(null);
+            select(id);
+          }}
           onClose={() => setEditor(null)}
           onSaved={(id, status) => {
             setEditor(null);

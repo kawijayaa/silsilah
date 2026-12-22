@@ -102,7 +102,11 @@ export class Kinship {
   /** Whether `a` was born before `b`, or undefined when the records do not settle it. */
   private bornBefore(a: string, b: string): Seniority | undefined {
     const [x, y] = [this.people.get(a)!, this.people.get(b)!];
-    const byDate = compareBirthDates(x.dob, y.dob);
+    // Two guesses a few years apart do not settle who is older.
+    const unsure =
+      (x.dobApprox || y.dobApprox) &&
+      Math.abs(Number(x.dob.slice(0, 4)) - Number(y.dob.slice(0, 4))) <= 5;
+    const byDate = unsure ? undefined : compareBirthDates(x.dob, y.dob);
     if (byDate || !x.birthOrder || !y.birthOrder || x.birthOrder === y.birthOrder) return byDate;
     // Half-siblings may be counted separately, so birth order needs the same parents.
     const parents = (id: string) => new Set((this.parents.get(id) || []).map((e) => e.parent));

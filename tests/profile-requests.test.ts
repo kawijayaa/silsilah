@@ -3,8 +3,10 @@ import { seedFamily } from '../src/lib/seed';
 import type { Session } from '../src/lib/types';
 import {
   autoApproveRequest,
+  editRequest,
   MAX_PENDING_MEMBER_REQUESTS,
   reviewProfileRequest,
+  submitConnectRequest,
   submitMemberRequest,
   submitProfileRequest,
 } from '../src/lib/profile-requests';
@@ -34,15 +36,15 @@ it('keeps requests separate until approval, preserves identity and increments ve
 it('denies other profiles, family approval, duplicates, stale edits and empty changes', () => {
   const f = seedFamily(0),
     p = f.people.find((p) => p.id === 'siti')!;
-  expect(() => submitProfileRequest(f, { ...familySession, personId: 'budi' }, p.id, p)).toThrow();
   expect(() => submitProfileRequest(f, familySession, p.id, p)).toThrow();
   const r = submitProfileRequest(f, familySession, p.id, { ...p, residence: 'New city' });
   expect(() =>
     submitProfileRequest(f, familySession, p.id, { ...p, residence: 'Other city' }),
   ).toThrow();
   expect(() => reviewProfileRequest(f, familySession, r.id, 'approve')).toThrow();
-  p.version++;
-  expect(() => reviewProfileRequest(f, admin, r.id, 'approve')).toThrow();
+  // An edit elsewhere is fine; the same field changing is not.
+  Object.assign(p, { residence: 'Edited city', version: p.version + 1 });
+  expect(() => reviewProfileRequest(f, admin, r.id, 'approve')).toThrow(/Isian yang sama/);
   reviewProfileRequest(f, admin, r.id, 'reject', 'Update required');
   expect(p.residence).not.toBe('New city');
   expect(r.status).toBe('rejected');
@@ -59,9 +61,10 @@ it('assigned accounts can request changes for a second assigned member without c
   expect(request.personId).toBe('naufal');
   expect(request.userId).toBe(session.userId);
   const other = family.people.find((person) => person.id === 'adi')!;
-  expect(() =>
-    submitProfileRequest(family, session, other.id, { ...other, residence: 'Forbidden' }),
-  ).toThrow();
+  // Anyone else's record can only be corrected as a suggestion.
+  expect(
+    submitProfileRequest(family, session, other.id, { ...other, residence: 'Suggested' }),
+  ).toMatchObject({ suggestion: true, status: 'pending' });
 });
 
 const proposed = (name: string) => {
@@ -263,4 +266,110 @@ it('refuses to propose a third biological parent', () => {
     });
   expect(() => propose('biological')).toThrow(/dua orang tua biologis/);
   expect(() => propose('adoptive')).not.toThrow();
+});
+
+it('takes corrections from relatives, never automatically and never to contact details', () => {
+  const f = seedFamily(0);
+  f.autoApproveRequests = true;
+  const budi = f.people.find((p) => p.id === 'budi')!;
+  budi.phone = '0812';
+  const r = autoApproveRequest(
+    f,
+    submitProfileRequest(
+      f,
+      familySession,
+      'budi',
+      { ...budi, dob: '1961', dobApprox: true, phone: '', email: 'x@example.com' },
+      'Dari Ibu',
+    ),
+  );
+  expect(r).toMatchObject({ status: 'pending', suggestion: true, note: 'Dari Ibu' });
+  expect(r.changes).toEqual({ dob: '1961', dobApprox: true });
+  const unlinked = { ...familySession, memberIds: [] } as unknown as Session;
+  expect(() => submitProfileRequest(f, unlinked, 'budi', { ...budi, dob: '1950' })).toThrow();
+  reviewProfileRequest(f, admin, r.id, 'approve');
+  expect(budi).toMatchObject({ dob: '1961', dobApprox: true, phone: '0812' });
+});
+it('does not read a withheld school as a deletion', () => {
+  const f = seedFamily(0);
+  const naufal = f.people.find((p) => p.id === 'naufal')!;
+  Object.assign(naufal, { dob: String(new Date().getFullYear() - 10), deceased: false });
+  naufal.education = [{ institution: 'SD Uji', qualification: '', years: '' }];
+  const stranger = { ...familySession, personId: 'budi', memberIds: ['budi'] } as Session;
+  const r = submitProfileRequest(f, stranger, 'naufal', {
+    ...naufal,
+    education: [],
+    residence: 'Kota lain',
+  });
+  expect(Object.keys(r.changes)).toEqual(['residence']);
+});
+it('merges a request with later edits to other fields', () => {
+  const f = seedFamily(0),
+    p = f.people.find((p) => p.id === 'siti')!;
+  const r = submitProfileRequest(f, familySession, p.id, { ...p, residence: 'Kota baru' });
+  Object.assign(p, { occupation: 'Diubah pengelola', version: p.version + 1 });
+  reviewProfileRequest(f, admin, r.id, 'approve');
+  expect(p).toMatchObject({ residence: 'Kota baru', occupation: 'Diubah pengelola' });
+});
+it('lets a reviewer correct a request before approving it', () => {
+  const f = seedFamily(0);
+  const r = submitMemberRequest(f, familySession, proposed('Anak Bru'), {
+    as: 'child',
+    of: 'budi',
+    type: 'biological',
+  });
+  editRequest(f, r, proposed('Anak Baru'));
+  reviewProfileRequest(f, admin, r.id, 'approve');
+  expect(r.edited).toBe(true);
+  expect(f.people.find((p) => p.id === r.personId)?.name).toBe('Anak Baru');
+});
+it('accepts a wife and then her child, and reviews them in that order', () => {
+  const f = seedFamily(0);
+  const wife = submitMemberRequest(f, familySession, proposed('Istri Baru'), {
+    as: 'partner',
+    of: 'rizky',
+    type: 'biological',
+    married: '1999',
+  });
+  const link = { as: 'child', of: 'rizky', coParent: wife.personId, type: 'biological' } as const;
+  const other = { ...familySession, userId: 'other', username: 'other' } as Session;
+  expect(() => submitMemberRequest(f, other, proposed('Anak Baru'), link)).toThrow();
+  const child = submitMemberRequest(f, familySession, proposed('Anak Baru'), link);
+  expect(() => reviewProfileRequest(f, admin, child.id, 'approve')).toThrow(/Istri Baru/);
+  reviewProfileRequest(f, admin, wife.id, 'approve');
+  expect(f.partners.at(-1)).toMatchObject({ b: wife.personId, married: '1999' });
+  reviewProfileRequest(f, admin, child.id, 'approve');
+  expect(f.parents.filter((e) => e.child === child.personId)).toHaveLength(2);
+});
+it('proposes a missing link between recorded members under the usual rules', () => {
+  const f = seedFamily(0);
+  const loose = { ...f.people[0], id: 'lepas', name: 'Belum Terhubung' };
+  f.people.push(loose);
+  const links = f.parents.length;
+  const link = { as: 'child', of: 'budi', type: 'biological' } as const;
+  const r = submitConnectRequest(f, familySession, 'lepas', link);
+  expect(f.parents).toHaveLength(links);
+  expect(() => submitConnectRequest(f, familySession, 'lepas', link)).toThrow(/sudah diajukan/);
+  // Siti's own father cannot become her child.
+  expect(() =>
+    submitConnectRequest(f, familySession, 'rahmat', { ...link, of: 'siti', type: 'adoptive' }),
+  ).toThrow(/lingkaran/);
+  reviewProfileRequest(f, admin, r.id, 'approve');
+  expect(f.parents.at(-1)).toMatchObject({ parent: 'budi', child: 'lepas' });
+});
+it('records the couple when a second parent joins the first', () => {
+  const f = seedFamily(0);
+  f.people.push(
+    { ...f.people[0], id: 'anak', name: 'Anak' },
+    { ...f.people[0], id: 'ayah', name: 'Ayah' },
+  );
+  f.parents.push({ id: 'x', parent: 'ayah', child: 'anak', type: 'biological' });
+  const r = submitMemberRequest(f, familySession, proposed('Ibu Baru'), {
+    as: 'parent',
+    of: 'anak',
+    partner: 'ayah',
+    type: 'biological',
+  });
+  reviewProfileRequest(f, admin, r.id, 'approve');
+  expect(f.partners.at(-1)).toMatchObject({ a: 'ayah', b: r.personId });
 });

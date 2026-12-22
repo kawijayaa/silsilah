@@ -27,9 +27,9 @@ test('profile photo is above fields, death date is persisted, education years ar
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Tambah anggota', exact: true }).click();
-  const photo = await page.locator('.photo-editor').boundingBox();
-  const name = await page.getByLabel('Nama lengkap *', { exact: true }).boundingBox();
-  expect(photo!.y + photo!.height).toBeLessThan(name!.y);
+  // Adding starts with the essentials; the photo and the rest wait behind one line.
+  await expect(page.locator('.photo-editor')).toBeHidden();
+  await page.getByRole('radio', { name: 'Belum tahu', exact: true }).check();
   await page.getByLabel('Nama lengkap *', { exact: true }).fill('Anggota meninggal pengujian');
   await page.getByLabel('Tanggal lahir', { exact: true }).fill('01/01/1900');
   await page.getByLabel('Sudah meninggal dunia', { exact: true }).check();
@@ -39,6 +39,9 @@ test('profile photo is above fields, death date is persisted, education years ar
     page.locator('.profile-panel').getByText('2 Maret 1980', { exact: true }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Edit profil', exact: true }).click();
+  const photo = await page.locator('.photo-editor').boundingBox();
+  const name = await page.getByLabel('Nama lengkap *', { exact: true }).boundingBox();
+  expect(photo!.y + photo!.height).toBeLessThan(name!.y);
   await expect(page.getByLabel('Tanggal meninggal', { exact: true })).toHaveValue('02/03/1980');
   await page.getByRole('button', { name: 'Tambah pendidikan', exact: true }).click();
   await expect(

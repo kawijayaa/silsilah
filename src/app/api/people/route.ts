@@ -7,12 +7,15 @@ import { mutateFamily, readFamily } from '@/lib/store';
 import { addAudit } from '@/lib/audit';
 import { preparePhoto } from '@/lib/photo-store';
 import {
+  addPartner,
   assertParentLink,
   linkNewMember,
   memberLinkSchema,
   personSchema,
   validateLifeDates,
+  weddingDate,
 } from '@/lib/validation';
+import { connectMembers } from '@/lib/profile-requests';
 import { sessionValid } from '@/lib/auth';
 export const runtime = 'nodejs';
 export const POST = withRequestData(async (req: NextRequest) => {
@@ -69,17 +72,27 @@ export const POST = withRequestData(async (req: NextRequest) => {
           to = z.string().max(100).parse(b.to);
         personId = to;
         if (type === 'partner' || type === 'former') {
-          if (from === to) throw new HttpError(400, 'Pilih dua anggota berbeda.');
-          if (![from, to].every((id) => f.people.some((p) => p.id === id && !p.archived)))
-            throw new HttpError(400, 'Anggota tidak ditemukan.');
-          if (f.partners.some((e) => [e.a, e.b].includes(from) && [e.a, e.b].includes(to)))
-            throw new HttpError(409, 'Hubungan pasangan sudah ada.');
-          f.partners.push({ id: randomUUID(), a: from, b: to, former: type === 'former' });
+          addPartner(f, from, to, type === 'former', weddingDate.parse(b.married || ''));
         } else {
           assertParentLink(f, from, to, type);
           f.parents.push({ id: randomUUID(), parent: from, child: to, type });
         }
         action = `Menambah hubungan ${f.people.find((p) => p.id === from)!.name} → ${f.people.find((p) => p.id === to)!.name}`;
+      } else if (b.action === 'connect') {
+        // The person being added turned out to be recorded already: only join them.
+        const link = memberLinkSchema.parse(b.link);
+        connectMembers(f, personId, link);
+        const name = (id: string) => f.people.find((p) => p.id === id)!.name;
+        action = `Menambah hubungan ${name(link.of)} → ${name(personId)}`;
+      } else if (b.action === 'married') {
+        const partner = f.partners.find((e) => e.id === b.linkId);
+        if (!partner) throw new HttpError(404, 'Hubungan tidak ditemukan.');
+        const married = weddingDate.parse(b.married || '');
+        if (married) partner.married = married;
+        else delete partner.married;
+        const name = (id: string) => f.people.find((p) => p.id === id)?.name || '—';
+        personId = partner.b;
+        action = `Mengubah tanggal menikah ${name(partner.a)} dan ${name(partner.b)}`;
       } else if (b.action === 'unlink') {
         const id = String(b.linkId || '');
         const parent = f.parents.find((e) => e.id === id),

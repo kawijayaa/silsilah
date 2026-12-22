@@ -8,6 +8,7 @@ import { cachedGraph } from '@/lib/graph-cache';
 import { NextRequest } from 'next/server';
 import { authorized, errorResponse, HttpError, json } from '@/lib/http';
 import { readFamily } from '@/lib/store';
+import { findMatches } from '@/lib/name-match';
 import { summary, type ParentLink, type Partnership } from '@/lib/types';
 import { translate } from '@/lib/i18n';
 import { graphDepth, Kinship, searchPeople } from '@/lib/kinship';
@@ -40,6 +41,22 @@ export const GET = withRequestData(async (req: NextRequest) => {
         total: results.length,
         offset,
         revision: f.revision,
+      });
+    }
+    if (kind === 'matches') {
+      // Checked while a new member's name is being typed, before a second record exists.
+      const gender = q.get('gender');
+      return json({
+        matches: findMatches(
+          f,
+          {
+            name: (q.get('q') || '').slice(0, 120),
+            dob: (q.get('dob') || '').slice(0, 10),
+            dobApprox: q.get('approx') === '1',
+            gender: gender === 'male' || gender === 'female' ? gender : 'unknown',
+          },
+          q.getAll('not').slice(0, 5),
+        ).map(({ person, ...ties }) => ({ person: summary(person), ...ties })),
       });
     }
     if (kind === 'relatives') {

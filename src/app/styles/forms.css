@@ -406,3 +406,139 @@
     display: block;
   }
 }
+
+/* Member form: one-tap choices, possible duplicates and the optional details */
+.editor-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.editor-form legend {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.choices label {
+  position: relative;
+  flex: 1 1 auto;
+  display: grid;
+  cursor: pointer;
+}
+.choices input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.choices span {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+}
+.choices input:hover + span {
+  background: var(--accent-soft);
+}
+.choices input:checked + span {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.choices input:focus-visible + span {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.editor-form .duplicate-warning {
+  grid-column: 1 / -1;
+}
+.duplicate-warning ul:has(.avatar) {
+  display: grid;
+  width: 100%;
+  padding: 0;
+  list-style: none;
+}
+.duplicate-warning li:has(.avatar) {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+}
+.duplicate-warning li small {
+  display: block;
+}
+.editor-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  color: var(--link);
+  font-weight: 600;
+  cursor: pointer;
+}
+.editor-more > summary::before {
+  content: '+';
+  width: 1ch;
+  font-size: 1.25rem;
+}
+.editor-more[open] > summary::before {
+  content: '−';
+}
+.editor-more-fields {
+  display: grid;
+  gap: 20px;
+  padding-top: 12px;
+}
+.waiting-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.married-form {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding-top: 16px;
+}
+.request-note {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .choices label:last-child {
+    grid-column: 1 / -1;
+  }
+  .choices span {
+    padding: 4px 8px;
+    text-align: center;
+  }
+  .form-actions:has(.cancel-action) button {
+    flex: 1 1 0;
+    padding-inline: 6px;
+    white-space: normal;
+  }
+  /* The close button above does the same; two buttons fit one row. */
+  .form-actions .cancel-action:has(~ button ~ button) {
+    display: none;
+  }
+  .duplicate-warning li:has(.avatar) {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .duplicate-warning li > button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

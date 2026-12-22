@@ -27,11 +27,16 @@ export interface Person {
   branchIds?: string[];
   gender: Gender;
   dob: string;
+  /** The date of birth is a best guess ("sekitar 1940"). */
+  dobApprox?: boolean;
+  birthplace?: string;
   /** Position among siblings ("anak ke-2"); orders siblings whose birth dates are unknown. */
   birthOrder?: number | null;
   residence: string;
   email?: string;
   phone?: string;
+  /** Contact details are shown only to this member's own account and admins. */
+  contactsPrivate?: boolean;
   socialLinks?: { label: string; url: string }[];
   education: Education[];
   occupation: string;
@@ -42,6 +47,8 @@ export interface Person {
   biography: string;
   deceased: boolean;
   dod?: string;
+  dodApprox?: boolean;
+  burialPlace?: string;
   version: number;
   archived: boolean;
 }
@@ -56,6 +63,8 @@ export interface Partnership {
   a: string;
   b: string;
   former: boolean;
+  /** Wedding date, as precise as it is known. */
+  married?: string;
 }
 export interface Audit {
   id: string;
@@ -111,6 +120,7 @@ export interface Relation {
   incomplete: boolean;
 }
 export interface Summary {
+  dobApprox?: boolean;
   id: string;
   name: string;
   nickname: string;
@@ -153,6 +163,7 @@ export const summary = (p: Person): Summary => ({
   nicknames: p.nicknames,
   branchIds: p.branchIds || [],
   dob: p.dob,
+  ...(p.dobApprox ? { dobApprox: true } : {}),
   birthOrder: p.birthOrder,
   dod: p.dod,
   residence: p.residence,
