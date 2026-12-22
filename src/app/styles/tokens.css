@@ -1,7 +1,7 @@
 /* Dark values appear twice because "follow the device" must work before any
    script runs. Keep the two blocks identical. */
 :root {
-  --font-app: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --font-app: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
   color-scheme: light;
   --canvas: #f5f6f4;
   --paper: #ffffff;

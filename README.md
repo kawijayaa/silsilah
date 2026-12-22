@@ -301,7 +301,7 @@ skeletons, dialogs and confirmations use [shadcn/ui](https://ui.shadcn.com/docs/
 The checked-in components live in `src/components/ui`, with registry configuration
 in `components.json`. `src/app/globals.css` maps Tailwind v4 utilities to the colours in
 `src/app/styles/tokens.css`; the other files in `src/app/styles` hold the layout
-styles by area. Text uses Atkinson Hyperlegible Next, bundled with the app.
+styles by area. Text uses Plus Jakarta Sans, bundled with the app.
 
 Dates use the shadcn Calendar in a Popover with month/year selectors, alongside
 DD/MM/YYYY text entry. Display dates use full month names in the selected language
