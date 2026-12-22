@@ -117,3 +117,7 @@ See [deployment](docs/deployment.md) for upgrades, Docker, backups and slow requ
 - [User and admin guide](docs/guide.md): accounts, invites, suggestions, the tree, branches, import and export
 - [Deployment and operations](docs/deployment.md): settings, upgrades, login limits, photos, backups, speed
 - [Architecture](docs/architecture.md): how data, caching, layout and relationship names work
+
+## Licence
+
+[MIT](LICENSE). It covers the code, not anyone's family records.
