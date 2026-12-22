@@ -277,7 +277,6 @@
 }
 .relation-node {
   flex-direction: column;
-  gap: 2px;
   padding: 4px 6px;
   overflow: hidden;
   line-height: 1.15;
@@ -287,6 +286,8 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+  /* Room for the tails of letters such as g and y, which would be cut off. */
+  padding-bottom: 2px;
   font-size: 0.9375rem;
 }
 .relation-node > * {

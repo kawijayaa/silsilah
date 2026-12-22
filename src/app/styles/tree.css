@@ -81,6 +81,7 @@
 .depth-select select {
   height: 48px;
   padding-top: 18px;
+  padding-bottom: 2px;
   text-overflow: ellipsis;
 }
 .reference-select {
