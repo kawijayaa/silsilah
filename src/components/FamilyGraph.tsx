@@ -109,6 +109,8 @@ function MoreRelatives({ data, side }: { data: CardData; side: 'up' | 'down' }) 
 const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>) {
   const { t, kin } = usePreferences();
   const age = memberAge(data.dob, data.deceased, data.dod);
+  const years = age && (age.min === age.max ? `${age.min}` : `${age.min}–${age.max}`);
+  const late = data.deceased && (data.gender === 'female' ? 'Almh.' : 'Alm.');
   const relationName = namedRelationshipLabel(data.generation);
   const person = data.repeatOf || data.id;
   const nickname = data.nickname || data.nicknames?.[0];
@@ -162,15 +164,14 @@ const MemberCard = memo(function MemberCard({ data }: NodeProps<Node<CardData>>)
             <span>
               {data.dob
                 ? (data.dobApprox ? '±' : '') + data.dob.slice(0, 4)
-                : t('Tahun belum dicatat')}
+                : data.deceased && data.dod
+                  ? '…'
+                  : t('Tahun belum dicatat')}
               {data.deceased && data.dod ? ` – ${data.dod.slice(0, 4)}` : ''}
-              {data.deceased ? t(data.gender === 'female' ? ' · Almh.' : ' · Alm.') : ''}
-              {age && (
+              {/* On the second line: the years already fill the first. */}
+              {(age || late) && (
                 <small className="member-age">
-                  {data.deceased && (
-                    <span className="sr-only">{`${t('Usia saat meninggal')}: `}</span>
-                  )}
-                  {t(`${age.min === age.max ? age.min : `${age.min}–${age.max}`} tahun`)}
+                  {t([late, years && `${years} tahun`].filter(Boolean).join(' · '))}
                 </small>
               )}
             </span>

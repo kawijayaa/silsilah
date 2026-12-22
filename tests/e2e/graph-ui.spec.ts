@@ -538,3 +538,52 @@ test('view tabs and list orders fit small phones in both languages', async ({ pa
     expect(await order.evaluate((bar) => bar.scrollWidth <= bar.clientWidth)).toBe(true);
   }
 });
+
+test('years and age fit on the card for every kind of date, in both languages', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.request.post('/api/sesi', {
+    headers: { Origin: origin },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  const dates = [
+    { dob: '1965-03-01', dod: '2023-06-01', deceased: true, gender: 'male' },
+    { dob: '1890', dobApprox: true, dod: '2000', deceased: true, gender: 'female' },
+    { dob: '', dod: '2000', deceased: true, gender: 'female' },
+    { dob: '', dod: '', deceased: true, gender: 'female' },
+    { dob: '', dod: '', deceased: false, gender: 'male' },
+    { dob: '1920', dobApprox: true, dod: '', deceased: false, gender: 'male' },
+  ];
+  let current = dates[0];
+  await page.route(
+    (url) => url.pathname === '/api/keluarga' && !url.searchParams.has('jenis'),
+    async (route) => {
+      const response = await route.fetch();
+      const graph = await response.json();
+      const siti = graph.people.find((person: { id: string }) => person.id === 'siti');
+      graph.people = [{ ...siti, dobApprox: false, ...current }];
+      graph.parents = [];
+      graph.partners = [];
+      await route.fulfill({ response, json: graph });
+    },
+  );
+  const bottom = page.locator('.member-bottom');
+  for (const [locale, first] of [
+    ['id', 'Alm. · 58 tahun'],
+    ['en', 'Deceased at 58'],
+  ]) {
+    await context.addCookies([{ name: 'silsilah_locale', value: locale, url: origin }]);
+    for (current of dates) {
+      await page.goto('/');
+      await expect(bottom).toBeVisible();
+      if (current === dates[0]) await expect(bottom).toHaveText(`1965 – 2023${first}`);
+      await page.evaluate(() => document.fonts.ready);
+      expect(
+        await bottom.evaluate((el) => el.scrollWidth <= el.clientWidth),
+        `${locale} ${await bottom.textContent()}`,
+      ).toBe(true);
+    }
+  }
+});

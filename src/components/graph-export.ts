@@ -101,9 +101,7 @@ export async function graphViewSvg(
       : '#586c60';
     const bottom = card?.querySelector('.member-bottom > span');
     const ageText = bottom?.querySelector('.member-age')?.textContent || '';
-    const age = ageText
-      .replace(bottom?.querySelector('.member-age .sr-only')?.textContent || '', '')
-      .trim();
+    const age = ageText.trim();
     const years = (bottom?.textContent || '').replace(ageText, '').trim();
     const repeat = card?.parentElement?.querySelector('.repeat-marker')?.textContent?.trim() || '';
     const { x, y } = node.position;

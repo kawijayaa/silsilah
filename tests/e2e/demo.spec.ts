@@ -373,7 +373,7 @@ test('relationship queries stay private and similar age explains itself in Engli
     page
       .getByRole('button', { name: 'Open profile of Hasan Wiratama', exact: true })
       .locator('.member-age'),
-  ).toContainText('Age at death');
+  ).toContainText('Deceased at');
   await expect(page.locator('html')).toHaveClass(/dark/);
 });
 

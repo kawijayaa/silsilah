@@ -1273,4 +1273,8 @@ export const english: Record<string, string> = {
   Saya: 'Mine',
   Cabang: 'Branch',
   Dekat: 'Close',
+  'Alm.': 'Deceased',
+  'Almh.': 'Deceased',
+  'Alm. · {0} tahun': 'Deceased at {0}',
+  'Almh. · {0} tahun': 'Deceased at {0}',
 };
