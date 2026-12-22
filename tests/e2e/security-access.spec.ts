@@ -9,9 +9,17 @@ test('anonymous and tampered sessions cannot read protected endpoints or pages',
   request,
 }) => {
   const endpoints = [
-    ...['silsilah', 'cari', 'profil', 'foto', 'hubungan', 'info', 'arsip', 'ekspor'].map(
-      (kind) => `/api/keluarga?jenis=${kind}&id=siti`,
-    ),
+    ...[
+      'silsilah',
+      'cari',
+      'profil',
+      'foto',
+      'hubungan',
+      'info',
+      'arsip',
+      'ekspor',
+      'ulang-tahun',
+    ].map((kind) => `/api/keluarga?jenis=${kind}&id=siti`),
     '/api/foto?foto=storage:profiles/' + 'a'.repeat(64) + '.webp',
     '/api/akun',
     '/api/nama',
@@ -25,7 +33,14 @@ test('anonymous and tampered sessions cannot read protected endpoints or pages',
       expect(response.status(), endpoint).toBe(401);
       expect(response.headers()['cache-control']).toContain('no-store');
     }
-    for (const endpoint of ['/', '/kelola', '/permintaan', '/permintaan/unknown', '/masuk/siapa']) {
+    for (const endpoint of [
+      '/',
+      '/ulang-tahun',
+      '/kelola',
+      '/permintaan',
+      '/permintaan/unknown',
+      '/masuk/siapa',
+    ]) {
       const response = await request.get(endpoint, { headers: { Cookie }, maxRedirects: 0 });
       // A redirect after streaming begins is carried in the HTML/RSC payload.
       if (response.status() === 307) {

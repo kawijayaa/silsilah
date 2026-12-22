@@ -20,6 +20,10 @@ const topics = [
     'Cari hubungan',
     'Pilih seseorang pada Cari hubungan untuk melihat apa hubungannya dengan Anda. Jawabannya juga ada di setiap profil.',
   ],
+  [
+    'Ulang tahun',
+    'Buka Ulang tahun di menu untuk melihat siapa yang berulang tahun hari ini dan bulan-bulan berikutnya.',
+  ],
 ] as const;
 
 export default function HelpDialog({ onClose }: { onClose: () => void }) {

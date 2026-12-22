@@ -1,0 +1,131 @@
+/* Birthdays: the date first, then who it is, then how old they turn. */
+.birthdays {
+  max-width: 860px;
+  margin-inline: auto;
+  padding-bottom: 72px;
+  font-size: 1.0625rem;
+}
+.birthdays ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.birthday-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.birthday-tools input {
+  flex: 1 1 260px;
+  min-height: 46px;
+  font-size: 1.0625rem;
+}
+.birthday-tools > :has(select),
+.birthday-tools > select {
+  flex: 0 1 auto;
+  width: auto;
+  min-height: 46px;
+}
+.birthdays > section {
+  margin-bottom: 28px;
+}
+.birthdays h2 {
+  padding: 10px 8px;
+  border-bottom: 2px solid var(--control-line);
+  font-size: 1.25rem;
+  font-weight: 700;
+  outline: none;
+}
+.birthdays li {
+  border-bottom: 1px solid var(--line);
+}
+.birthdays .today {
+  padding: 4px 8px 8px;
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+.birthdays .today h2 {
+  border-bottom-color: var(--accent);
+}
+.birthdays .today li:last-child {
+  border-bottom: 0;
+}
+.birthday-row {
+  display: grid;
+  grid-template-columns: 44px 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 8px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.birthday-row:hover {
+  background: var(--accent-soft);
+}
+.birthday-row.selected {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+.birthday-date {
+  display: grid;
+  justify-items: center;
+  line-height: 1.25;
+}
+.birthday-date strong {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.birthday-date small {
+  color: var(--muted);
+  font-size: 1rem;
+}
+.birthday-person,
+.birthday-age {
+  display: grid;
+}
+.birthday-person strong {
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+.birthday-person span {
+  color: var(--link);
+  font-weight: 600;
+}
+.birthday-age {
+  justify-items: end;
+  color: var(--muted);
+}
+.birthday-age strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+.birthday-note {
+  padding: 12px 8px;
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .birthday-row {
+    grid-template-columns: 44px 40px minmax(0, 1fr);
+    align-items: start;
+  }
+  .birthday-row > .avatar,
+  .birthday-row > .birthday-date {
+    grid-row: 1 / span 2;
+  }
+  .birthday-age {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 3;
+    gap: 0 12px;
+  }
+}
+/* The initials' own background is the same colour as today's box. */
+.birthdays .today .avatar {
+  background: var(--paper);
+}

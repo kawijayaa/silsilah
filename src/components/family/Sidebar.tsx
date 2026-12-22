@@ -1,6 +1,7 @@
 'use client';
 import {
   BookOpen,
+  Cake,
   ClipboardList,
   GitCompareArrows,
   LayoutDashboard,
@@ -23,6 +24,7 @@ import type { Page } from './types';
 const sharedItems = [
   { id: 'tree', label: 'Silsilah keluarga', icon: Network },
   { id: 'relations', label: 'Cari hubungan', icon: GitCompareArrows },
+  { id: 'birthdays', label: 'Ulang tahun', icon: Cake },
 ] as const;
 const roleItems = {
   admin: [

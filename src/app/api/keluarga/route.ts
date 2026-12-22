@@ -1,4 +1,6 @@
 import { canChooseIdentity } from '@/lib/member-access';
+import { hasBirthday } from '@/lib/birthdays';
+import { todayInJakarta } from '@/lib/dates';
 import { modeFromWord, openedFromWord } from '@/lib/addresses';
 import { relationAnswer } from '@/lib/relation-answer';
 import { canSeeContacts, withoutContacts } from '@/lib/privacy';
@@ -98,6 +100,26 @@ export const GET = withRequestData(async (req: NextRequest) => {
         relation: relationAnswer(kinship, ref, p.id),
         links,
         partners,
+      });
+    }
+    if (kind === 'ulang-tahun') {
+      const living = active.filter((p) => !p.deceased),
+        known = living.filter(hasBirthday),
+        ref = byId.has(session.personId || '') ? session.personId! : '',
+        kinship = new Kinship(f);
+      return json({
+        // The family's date, so a phone with a wrong clock still shows the right day.
+        today: todayInJakarta(),
+        people: known.map((p) => {
+          const r = kinship.relate(ref, p.id);
+          return {
+            ...summary(p),
+            relation: p.id === ref ? 'Anda' : ref && r.path.length ? r.label : '',
+            seniority: r.seniority,
+            via: r.via,
+          };
+        }),
+        unknown: living.length - known.length,
       });
     }
     if (kind === 'foto') {

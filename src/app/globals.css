@@ -12,6 +12,7 @@
 @import './styles/shell.css' layer(components);
 @import './styles/tree.css' layer(components);
 @import './styles/family-list.css' layer(components);
+@import './styles/birthdays.css' layer(components);
 @import './styles/profile.css' layer(components);
 @import './styles/forms.css' layer(components);
 @import './styles/manage.css' layer(components);

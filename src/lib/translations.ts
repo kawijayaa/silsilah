@@ -1277,4 +1277,20 @@ export const english: Record<string, string> = {
   'Almh.': 'Deceased',
   'Alm. · {0} tahun': 'Deceased at {0}',
   'Almh. · {0} tahun': 'Deceased at {0}',
+  'Ulang tahun': 'Birthdays',
+  'Buka Ulang tahun di menu untuk melihat siapa yang berulang tahun hari ini dan bulan-bulan berikutnya.':
+    'Open Birthdays in the menu to see whose birthday is today and in the coming months.',
+  'Hari ini': 'Today',
+  Besok: 'Tomorrow',
+  '{0} hari lagi': 'In {0} days',
+  'Berusia {0} tahun': 'Turns {0}',
+  'Lahir hari ini': 'Born today',
+  'Memuat ulang tahun…': 'Loading birthdays…',
+  'Lompat ke bulan': 'Jump to month',
+  'Lompat ke bulan…': 'Jump to month…',
+  'Belum ada ulang tahun yang bisa ditampilkan.': 'There are no birthdays to show yet.',
+  '1 anggota tidak tercantum karena tanggal lahir lengkapnya belum tercatat.':
+    '1 member is not listed because their full birth date is not recorded.',
+  '{0} anggota tidak tercantum karena tanggal lahir lengkapnya belum tercatat.':
+    '{0} members are not listed because their full birth date is not recorded.',
 };

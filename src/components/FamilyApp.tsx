@@ -19,6 +19,7 @@ import { expandableMode } from '@/lib/tree-view';
 import type { ManageSection } from '@/lib/manage-sections';
 import type { Person, Role, Summary } from '@/lib/types';
 import { MemberAccount } from './AccountManager';
+import Birthdays from './family/Birthdays';
 import FamilyList from './family/FamilyList';
 import HelpDialog from './family/HelpDialog';
 import LinkEditor from './family/LinkEditor';
@@ -53,6 +54,7 @@ const shortName = (person: Summary) => person.nickname || person.name.split(' ')
 const pageUrls: Record<Page, string> = {
   tree: '/',
   relations: '/?halaman=hubungan',
+  birthdays: '/ulang-tahun',
   manage: '/kelola',
   requests: '/permintaan',
   proposals: '/usulan',
@@ -61,6 +63,7 @@ const pageUrls: Record<Page, string> = {
 const pageTitles: Record<Page, string> = {
   tree: 'Silsilah keluarga',
   relations: 'Cari hubungan',
+  birthdays: 'Ulang tahun',
   manage: 'Kelola keluarga',
   requests: 'Permintaan',
   proposals: 'Permintaan saya',
@@ -221,7 +224,12 @@ export default function FamilyApp({
     select(null);
   };
   const makeReference = async (person: Summary) => {
-    if (!(await confirmDiscard())) return;
+    if (!(await confirmDiscard(!hasTree))) return;
+    if (!hasTree) {
+      const id = encodeURIComponent(person.id);
+      window.location.href = `/?dari=${id}&fokus=${id}`;
+      return;
+    }
     view.makeReference(person);
     select(null);
     setRefPicker(false);
@@ -462,6 +470,9 @@ export default function FamilyApp({
             </section>
           ) : (
             <main className="management-content">
+              {page === 'birthdays' && (
+                <Birthdays revision={revision} selected={selected} onSelect={select} />
+              )}
               {page === 'manage' && role === 'admin' && (
                 <ManagePage
                   meta={meta}

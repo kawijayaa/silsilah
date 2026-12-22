@@ -16,6 +16,7 @@ The interface is in Indonesian, with English available, and works on phones and 
 
 - **Family tree:** opens on your close family and grows as you tap. You can also see one branch, a list, or everyone.
 - **How are we related?** Pick a relative and get the answer in plain words, such as _sepupu pertama_ or _paman (adik ayah)_, with a drawing of the route.
+- **Birthdays:** see whose birthday is today and who is next, with the age they turn.
 - **Suggestions:** relatives propose corrections and new members, and an admin approves them.
 - **Easy sign-in:** open an invite link or QR code once and the phone stays signed in. Fingerprint, face and password sign-in work too.
 - **Getting back in:** a trusted relative, a printed code or an admin can help, without a password.
