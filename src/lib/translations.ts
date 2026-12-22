@@ -1270,4 +1270,7 @@ export const english: Record<string, string> = {
   'Data berubah sejak daftar ini dibuat. Periksa lagi daftarnya.':
     'The data changed after this list was made. Check the list again.',
   'Semua nama sudah rapi.': 'All names are already tidy.',
+  Saya: 'Mine',
+  Cabang: 'Branch',
+  Dekat: 'Close',
 };

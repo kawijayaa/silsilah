@@ -508,3 +508,31 @@ test('the tree opens on close family, grows from a card without losing it, and f
   await list.locator('.family-list-row').first().click();
   await expect(page.locator('.profile-panel')).toBeVisible();
 });
+
+test('the view tabs fit on one line on small phones in both languages', async ({
+  page,
+  context,
+}) => {
+  await page.request.post('/api/sesi', {
+    headers: { Origin: origin },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const locale of ['id', 'en']) {
+    await context.addCookies([{ name: 'silsilah_locale', value: locale, url: origin }]);
+    // Descendants is the longest name the last tab can take.
+    await page.goto('/?tampilan=keturunan');
+    const tabs = page.locator('.tree-views .segmented');
+    await expect(tabs.locator('.view-short').last()).toHaveText(/Keturunan|Descendants/);
+    await page.evaluate(() => document.fonts.ready);
+    expect(await tabs.evaluate((bar) => bar.scrollWidth <= bar.clientWidth)).toBe(true);
+    const labels = await tabs.locator('.view-short').evaluateAll((items) =>
+      items.map((item) => ({
+        height: item.getBoundingClientRect().height,
+        line: parseFloat(getComputedStyle(item).lineHeight),
+      })),
+    );
+    expect(labels).toHaveLength(5);
+    for (const { height, line } of labels) expect(height).toBeLessThan(line * 1.5);
+  }
+});

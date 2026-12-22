@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { ChevronDown, Ellipsis, Settings2 } from 'lucide-react';
+import { ChevronDown, Ellipsis, GitBranch, List, Network, Settings2, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -19,6 +19,17 @@ const modeLabels: Record<TreeMode, string> = {
   ancestors: 'Leluhur',
   descendants: 'Keturunan',
 };
+/** Phones have room for one word under an icon; screen readers still hear the full name. */
+const shortLabels: Record<TreeMode, string> = {
+  family: 'Saya',
+  branch: 'Cabang',
+  list: 'Daftar',
+  all: 'Semua',
+  nearby: 'Dekat',
+  ancestors: 'Leluhur',
+  descendants: 'Keturunan',
+};
+const modeIcons = { family: Users, branch: GitBranch, list: List, all: Network };
 const depthLabel = (depth: number) => (depth ? `${depth} generasi` : 'Semua generasi');
 const STORAGE_KEY = 'silsilah_mobile_toolbar';
 
@@ -58,24 +69,38 @@ export default function TreeToolbar({
       {/* Always in sight, also on phones where the finer controls stay folded away. */}
       <div className="tree-views">
         <div className="segmented" role="group" aria-label={t('Jenis tampilan')}>
-          {mainModes.map((id) => (
-            <Button
-              variant="bare"
-              key={id}
-              aria-pressed={mode === id}
-              className={mode === id ? 'active' : ''}
-              onClick={() => view.changeMode(id)}
-            >
-              {t(modeLabels[id])}
-            </Button>
-          ))}
+          {mainModes.map((id) => {
+            const Icon = modeIcons[id];
+            return (
+              <Button
+                variant="bare"
+                key={id}
+                aria-label={t(modeLabels[id])}
+                aria-pressed={mode === id}
+                className={mode === id ? 'active' : ''}
+                onClick={() => view.changeMode(id)}
+              >
+                <Icon size={20} className="view-icon" aria-hidden="true" />
+                <span className="view-full">{t(modeLabels[id])}</span>
+                <span className="view-short">{t(shortLabels[id])}</span>
+              </Button>
+            );
+          })}
           {/* The rarer views share the last segment, which takes the chosen one's name. */}
           <div className={`more-views ${isNarrowMode(mode) ? 'active' : ''}`}>
-            <span aria-hidden="true">
+            <Ellipsis size={20} className="view-icon" aria-hidden="true" />
+            <span className="view-full" aria-hidden="true">
               {t(isNarrowMode(mode) ? modeLabels[mode] : 'Tampilan lain')}
             </span>
+            <span className="view-short" aria-hidden="true">
+              {isNarrowMode(mode)
+                ? t(shortLabels[mode])
+                : // On its own "Lainnya" translates as "Other", which is not what this is.
+                  locale === 'en'
+                  ? t('Tampilan lain')
+                  : 'Lainnya'}
+            </span>
             <ChevronDown size={16} aria-hidden="true" />
-            <Ellipsis size={20} aria-hidden="true" />
             <select
               aria-label={t('Tampilan lainnya')}
               disabled={!ready}
