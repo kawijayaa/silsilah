@@ -69,27 +69,16 @@ export function findRelatives(
     throw new Error('Pilih anggota hidup dengan tanggal lahir untuk mencari usia sebaya.');
   const distance = (age: NonNullable<ReturnType<typeof memberAge>>) =>
     Math.max(0, refAge!.min - age.max, age.min - refAge!.max);
-  const spouses = new Set(
-    family.partners
-      .filter((pair) => !pair.former && (pair.a === reference || pair.b === reference))
-      .map((pair) => (pair.a === reference ? pair.b : pair.a)),
-  );
   const people: RelativeMatch[] = [];
   for (const person of kinship.people.values()) {
     if (person.id === reference) continue;
     const age = memberAge(person.dob, person.deceased, person.dod, today);
     if (kind === 'age' && (person.deceased || !age || distance(age) > years)) continue;
     const relation = kinship.relate(reference, person.id);
-    if (kind === 'partners' ? !spouses.has(person.id) : kind !== 'age' && !matches(relation, kind))
-      continue;
+    if (kind !== 'age' && !matches(relation, kind)) continue;
     people.push({
       person: summary(person),
-      relation:
-        kind === 'partners'
-          ? 'Pasangan'
-          : relation.label.includes(' → ')
-            ? 'Kerabat'
-            : relation.label,
+      relation: relation.label.includes(' → ') ? 'Kerabat' : relation.label,
       age,
     });
   }

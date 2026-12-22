@@ -1,4 +1,3 @@
-// Matches the account API's username rule.
 export const usernamePattern = /^[a-z0-9][a-z0-9._-]{2,49}$/;
 /** Suggests an unused username from a member's nickname or name, e.g. "Siti Nurhaliza" → "siti.nurhaliza". */
 export function suggestUsername(

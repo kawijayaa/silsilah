@@ -3,6 +3,7 @@ import { withRequestData } from '@/lib/request-data';
 import { accountVersion, findAccount, updateAccount } from '@/lib/accounts';
 import { NextRequest } from 'next/server';
 import {
+  accountIdentity,
   COOKIE,
   config,
   decodeSession,
@@ -19,6 +20,7 @@ import {
 } from '@/lib/auth';
 import { body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { mutateFamily, readFamily, writable } from '@/lib/store';
+import { revokeDevice } from '@/lib/devices';
 import { LoginRateLimitError, reserveLoginAttempt } from '@/lib/login-rate-limit';
 export const runtime = 'nodejs';
 export const POST = withRequestData(async (req: NextRequest) => {
@@ -37,22 +39,19 @@ export const POST = withRequestData(async (req: NextRequest) => {
     const releaseAttempt = await reserveLoginAttempt(req.headers, b.username, c.secret);
     const family = await readFamily();
     const normalized = b.username.trim().toLowerCase();
-    const explicitRole = b.role === 'admin' || b.role === 'family' ? b.role : null;
-    const matchesAdmin = equalUsername(normalized, c.admin);
-    let account = matchesAdmin ? null : await findAccount(normalized, 'username');
-    if (!account && !matchesAdmin && c.demo && normalized === DEMO_FAMILY.username)
+    const isEnvironment = equalUsername(normalized, c.admin);
+    let account = isEnvironment ? null : await findAccount(normalized, 'username');
+    if (!account && !isEnvironment && c.demo && normalized === DEMO_FAMILY.username)
       account = await demoFamilyAccount();
-    const role = explicitRole || (matchesAdmin ? 'admin' : account?.role || 'family');
-    const isEnvironment = role === 'admin' && matchesAdmin;
+    const role = isEnvironment ? 'admin' : account?.role || 'family';
     // Unknown users still pay for a hash comparison so timing does not reveal them.
     const candidateHash = isEnvironment
       ? await environmentPasswordHash()
-      : account?.active && account.role === role
+      : account?.active
         ? account.password_hash
         : await environmentPasswordHash();
     const passwordMatches = await verifyPassword(b.password, candidateHash);
-    const valid =
-      passwordMatches && (isEnvironment || (!!account && account.active && account.role === role));
+    const valid = passwordMatches && (isEnvironment || !!account?.active);
     if (!valid) {
       // Server-only diagnostics: never include credentials, hashes, or user identifiers.
       console.warn('Authentication rejected', {
@@ -63,9 +62,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
             ? 'username_not_found'
             : account && !account.active
               ? 'account_disabled'
-              : account && account.role !== role
-                ? 'role_mismatch'
-                : 'password_mismatch',
+              : 'password_mismatch',
       });
       throw new HttpError(401, 'Nama pengguna atau kata sandi belum benar.');
     }
@@ -74,6 +71,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
       if (account) account = await updateAccount(account, { password_hash: upgraded });
     }
     await releaseAttempt();
+    const identity = account && accountIdentity(account, family);
     const s = {
         ...newSession(role, family.viewerEpoch, !!b.remember),
         remember: !!b.remember,
@@ -82,19 +80,13 @@ export const POST = withRequestData(async (req: NextRequest) => {
               userId: account.id,
               username: account.username,
               credentialVersion: accountVersion(account),
-              personId:
-                account.member_ids?.length === 1
-                  ? account.member_ids[0]
-                  : account.member_id || undefined,
+              personId: identity!.personId,
             }
           : {}),
       },
       res = json({
         role,
-        skipIdentity:
-          role === 'family' &&
-          account?.member_ids?.length === 1 &&
-          family.people.some((person) => person.id === account!.member_ids![0] && !person.archived),
+        skipIdentity: role === 'family' && !!identity?.skipIdentity,
       });
     setSessionCookie(res, req, s);
     return res;
@@ -111,7 +103,10 @@ export const DELETE = withRequestData(async (req: NextRequest) => {
   try {
     originCheck(req);
     const s = decodeSession(req.cookies.get(COOKIE)?.value);
-    if (s && writable())
+    if (s?.deviceId) {
+      const live = await getSession();
+      if (live?.deviceId) await revokeDevice(live.deviceId, live.userId);
+    } else if (s && writable())
       await mutateFamily((f) => {
         f.revokedSessions = f.revokedSessions.filter((x) => x.expires > Date.now());
         f.revokedSessions.push({ id: s.id, expires: s.exp });
@@ -123,17 +118,6 @@ export const DELETE = withRequestData(async (req: NextRequest) => {
     return errorResponse(e);
   }
 });
-export const GET = withRequestData(async () => {
-  try {
-    const s = await getSession();
-    return s
-      ? json({ role: s.role, username: s.username })
-      : json({ error: 'Silakan masuk.' }, 401);
-  } catch (e) {
-    return errorResponse(e);
-  }
-});
-
 export const PATCH = withRequestData(async (req: NextRequest) => {
   try {
     originCheck(req);

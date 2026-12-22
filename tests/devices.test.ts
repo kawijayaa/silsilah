@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import os from 'node:os';
 import {
@@ -13,6 +14,7 @@ import {
   findInvite,
   forgetAccount,
   listDevices,
+  revokeAccountDevices,
   revokeDevice,
   rotateDevice,
   shortenDevice,
@@ -27,6 +29,7 @@ import {
 } from '../src/lib/auth';
 import { seedFamily } from '../src/lib/seed';
 
+const SECRET = 'test-secret';
 let directory: string;
 beforeEach(async () => {
   directory = await mkdtemp(path.join(os.tmpdir(), 'silsilah-devices-'));
@@ -66,7 +69,7 @@ it('invites expire after three days', async () => {
 it('rotation keeps the old token until the new one is seen, then rejects copies of it', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   const { device, token } = await createDevice('account-1', 'invite', 'Phone');
-  const next = (await rotateDevice(device))!;
+  const next = (await rotateDevice(device, SECRET))!;
   // The response carrying the new token may be lost: the old one still works.
   expect(await checkDeviceToken((await findDevice(device.id))!, token)).toBe(true);
   expect(await checkDeviceToken((await findDevice(device.id))!, next)).toBe(true);
@@ -135,4 +138,43 @@ it('session rules: short admin sessions, device sessions bound to accounts, no s
   family.viewerEpoch++;
   expect(sessionValid(device, family)).toBe(true);
   expect(sessionValid({ ...shared, userId: 'account-2' }, family)).toBe(false);
+});
+
+it('renewals from several tabs return one token, whichever response arrives last', async () => {
+  const { device, token } = await createDevice('account-1', 'invite', 'Phone');
+  const [first, second] = await Promise.all([
+    rotateDevice(device, SECRET),
+    rotateDevice(device, SECRET),
+  ]);
+  expect(second).toBe(first);
+  expect(first).not.toBe(token);
+  expect(await checkDeviceToken((await findDevice(device.id))!, first!)).toBe(true);
+  // A renewal that started before the promotion must not replace the promoted token.
+  expect(await rotateDevice(device, SECRET)).toBeNull();
+  expect(await checkDeviceToken((await findDevice(device.id))!, first!)).toBe(true);
+  const next = await rotateDevice((await findDevice(device.id))!, SECRET);
+  expect(next).not.toBe(first);
+  expect(await rotateDevice((await findDevice(device.id))!, 'other-secret')).not.toBe(next);
+});
+it('signs out every device of an account, beyond the page limit, and keeps other accounts', async () => {
+  const template = (await createDevice('account-1', 'passkey', 'Phone')).device;
+  const db = new DatabaseSync(path.join(directory, 'devices.sqlite'));
+  const keys = Object.keys(template) as (keyof typeof template)[];
+  const insert = db.prepare(
+    `INSERT INTO devices (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`,
+  );
+  db.exec('BEGIN');
+  for (let i = 0; i < 204; i++)
+    insert.run(...keys.map((key) => (key === 'id' ? `device-${i}` : template[key])));
+  db.exec('COMMIT');
+  const other = await createDevice('account-2', 'passkey', 'Tablet');
+  await revokeAccountDevices('account-1');
+  const { active } = db
+    .prepare('SELECT COUNT(*) AS active FROM devices WHERE account_id=? AND revoked_at IS NULL')
+    .get('account-1') as { active: number };
+  db.close();
+  expect(active).toBe(0);
+  const fresh = await createDevice('account-1', 'passkey', 'New phone');
+  expect((await listDevices('account-1')).map((d) => d.id)).toEqual([fresh.device.id]);
+  expect((await listDevices('account-2')).map((d) => d.id)).toEqual([other.device.id]);
 });

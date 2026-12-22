@@ -27,6 +27,7 @@ export interface ProfileRequest {
 export const MAX_PENDING_MEMBER_REQUESTS = 20;
 const comparableName = (name: string) =>
   name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('id-ID');
+const linkedIds = (link: MemberLink) => [link.of, ...(link.coParent ? [link.coParent] : [])];
 export const isRequestOwner = (
   session: Pick<Session, 'userId' | 'username'>,
   request: Pick<ProfileRequest, 'userId' | 'username'>,
@@ -98,7 +99,7 @@ export function submitMemberRequest(
       (r) =>
         r.link!.as === link.as &&
         // The same child may be proposed starting from either parent.
-        [r.link!.of, r.link!.coParent].some((id) => id === link.of || id === link.coParent) &&
+        linkedIds(r.link!).some((id) => linkedIds(link).includes(id)) &&
         comparableName(r.changes.name || '') === comparableName(input.name),
     )
   )
@@ -171,12 +172,7 @@ export function autoApproveRequest(f: Family, request: ProfileRequest) {
 }
 function applyRequest(f: Family, request: ProfileRequest) {
   if (request.link) {
-    const { of, coParent } = request.link;
-    if (
-      ![of, ...(coParent ? [coParent] : [])].every((id) =>
-        f.people.some((p) => p.id === id && !p.archived),
-      )
-    )
+    if (!linkedIds(request.link).every((id) => f.people.some((p) => p.id === id && !p.archived)))
       throw new HttpError(409, 'Profil tidak lagi tersedia. Tolak permintaan ini.');
     f.people.push({
       ...request.before,

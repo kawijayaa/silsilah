@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { Education, Family } from './types';
+import type { Family } from './types';
 import { HttpError } from './http';
-import { educationLevels, normalizeEducation, sortEducation } from './profile-fields';
+import { todayInJakarta } from './dates';
+import { normalizeEducation, sortEducation } from './profile-fields';
 const text = (n = 300) => z.string().trim().max(n);
 const year = z
   .string()
@@ -18,19 +19,23 @@ const educationSchema = z
     endYear: year.optional(),
   })
   .transform(normalizeEducation)
-  .refine(
-    (e) => !e.endYear || (!!e.startYear && e.endYear >= e.startYear),
-    'Tahun akhir harus setelah tahun mulai.',
-  );
+  .refine((e) => !e.startYear || !e.endYear || e.endYear >= e.startYear, {
+    error: 'Tahun akhir harus setelah tahun mulai.',
+    path: ['endYear'],
+  });
 export const personSchema = z.object({
   name: text(120).min(1),
   nickname: text(80),
   nicknames: z.array(text(80).min(1)).max(20).default([]),
-  branchIds: z.array(text(100).min(1)).max(50).default([]),
+  /** Always derived from the family tree, so incoming values are ignored. */
+  branchIds: z
+    .unknown()
+    .default([])
+    .transform((): string[] => []),
   gender: z.enum(['male', 'female', 'unknown']),
   dob: text(10).refine(
     (v) => !v || /^\d{4}(-\d{2}(-\d{2})?)?$/.test(v),
-    'Tanggal lahir tidak valid',
+    'Tanggal lahir tidak valid.',
   ),
   residence: text(),
   email: z
@@ -68,14 +73,6 @@ export const personSchema = z.object({
   photo: z.string().max(1100000),
   version: z.number().int().min(0).optional(),
 });
-export function validateEducation(education: Education[]) {
-  for (const record of education) {
-    if (!record.startYear || !record.endYear)
-      throw new HttpError(400, 'Isi tahun mulai dan tahun akhir pendidikan.');
-    if (!educationLevels.includes(record.level as (typeof educationLevels)[number]))
-      throw new HttpError(400, 'Pilih jenjang pendidikan.');
-  }
-}
 export function validateDate(dob: string) {
   if (!dob) return;
   const [y, m, d] = dob.split('-').map(Number);
@@ -85,7 +82,7 @@ export function validateDate(dob: string) {
     (d !== undefined && (d < 1 || d > new Date(Date.UTC(y, m, 0)).getUTCDate()))
   )
     throw new HttpError(400, 'Tanggal lahir tidak valid.');
-  const today = new Date().toISOString().slice(0, dob.length);
+  const today = todayInJakarta().slice(0, dob.length);
   if (dob > today) throw new HttpError(400, 'Tanggal lahir tidak boleh di masa depan.');
 }
 export function validateLifeDates(person: { dob: string; dod?: string; deceased: boolean }) {
@@ -117,6 +114,7 @@ export type MemberLink = z.infer<typeof memberLinkSchema>;
 export function assertMemberLink(f: Family, link: MemberLink) {
   const active = (id: string) => f.people.some((p) => p.id === id && !p.archived);
   if (!active(link.of)) throw new HttpError(404, 'Anggota tidak ditemukan.');
+  if (link.as === 'parent') assertBiologicalParentSlot(f, link.of, link.type);
   if (link.coParent === undefined) return;
   if (link.as !== 'child')
     throw new HttpError(400, 'Orang tua kedua hanya berlaku untuk anak baru.');
@@ -141,6 +139,22 @@ export function linkNewMember(f: Family, personId: string, link: MemberLink) {
   }
   return coParent ? [other, coParent] : [other];
 }
+/** Archived parents do not count: the link of a hidden duplicate cannot be removed in the app. */
+function assertBiologicalParentSlot(f: Family, child: string, type: string) {
+  if (type !== 'biological') return;
+  const active = new Set(f.people.filter((p) => !p.archived).map((p) => p.id));
+  const parents = new Set(
+    f.parents
+      .filter((e) => e.child === child && e.type === 'biological' && active.has(e.parent))
+      .map((e) => e.parent),
+  );
+  if (parents.size >= 2) throw new HttpError(409, TWO_BIOLOGICAL_PARENTS);
+}
+export const TWO_BIOLOGICAL_PARENTS =
+  'Anak ini sudah memiliki dua orang tua biologis. Pilih jenis hubungan lain atau hapus salah satunya.';
+export const PARENT_LINK_EXISTS =
+  'Hubungan orang tua dan anak ini sudah dicatat. Hapus dulu untuk mengganti jenisnya.';
+/** Rules for a new link only; contradictory links already stored keep working. */
 export function assertParentLink(f: Family, parent: string, child: string, type: string) {
   if (parent === child)
     throw new HttpError(400, 'Seseorang tidak dapat menjadi orang tuanya sendiri.');
@@ -151,6 +165,12 @@ export function assertParentLink(f: Family, parent: string, child: string, type:
     throw new HttpError(400, 'Pilih dua anggota yang masih aktif.');
   if (f.parents.some((e) => e.parent === parent && e.child === child && e.type === type))
     throw new HttpError(409, 'Hubungan tersebut sudah ada.');
+  if (
+    type !== 'guardian' &&
+    f.parents.some((e) => e.parent === parent && e.child === child && e.type !== 'guardian')
+  )
+    throw new HttpError(409, PARENT_LINK_EXISTS);
+  assertBiologicalParentSlot(f, child, type);
   const stack = [child],
     seen = new Set<string>();
   while (stack.length) {

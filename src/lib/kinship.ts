@@ -58,6 +58,7 @@ export class Kinship {
   people: Map<string, Family['people'][number]>;
   parents = new Map<string, Family['parents']>();
   cache = new Map<string, Map<string, Witness[]>>();
+  private partners?: Set<string>;
   private adjacency?: Map<string, { id: string; step: string }[]>;
   private routes = new Map<string, Map<string, { previous: string; step: string }>>();
   constructor(public family: Family) {
@@ -65,6 +66,32 @@ export class Kinship {
     for (const e of family.parents)
       if (this.people.has(e.parent) && this.people.has(e.child) && e.type !== 'guardian')
         this.parents.set(e.child, [...(this.parents.get(e.child) || []), e]);
+  }
+  private partnerOf(a: string, b: string) {
+    if (!this.partners) {
+      this.partners = new Set();
+      for (const link of this.family.partners)
+        if (!link.former) this.partners.add(`${link.a}|${link.b}`).add(`${link.b}|${link.a}`);
+    }
+    return this.partners.has(`${a}|${b}`);
+  }
+  /** Siblings who share a parent through links that are not all adoptive. */
+  private siblingLabel(a: string, b: string) {
+    const links = [this.parents.get(a) || [], this.parents.get(b) || []];
+    const ids = (type?: string) =>
+      links.map((side) => [
+        ...new Set(side.filter((x) => !type || x.type === type).map((x) => x.parent)),
+      ]);
+    const same = ([x, y]: string[][]) => x.length === y.length && x.every((id) => y.includes(id));
+    const complete = ([x, y]: string[][]) => x.length >= 2 && y.length >= 2;
+    const biological = ids('biological'),
+      all = ids();
+    if (complete(biological))
+      return same(biological) ? 'Saudara kandung' : 'Saudara seayah / seibu';
+    if (!complete(all)) return 'Saudara (data orang tua belum lengkap)';
+    return same(all) && links.flat().some((x) => x.type === 'unspecified')
+      ? 'Saudara (jenis hubungan belum dicatat)'
+      : 'Saudara seayah / seibu';
   }
   private routesFrom(from: string) {
     const cached = this.routes.get(from);
@@ -173,8 +200,19 @@ export class Kinship {
           });
         }
     }
+    // A recorded parent or child is that first, even when also related by blood another way.
+    const direct = (x: { da: number; db: number }) => Number(x.da + x.db === 1);
+    if (!candidates.some(direct) && this.partnerOf(a, b))
+      return {
+        ...none,
+        label: 'Pasangan',
+        path: [a, b],
+        steps: ['pasangan'],
+        basis: 'Hubungan melalui pasangan atau perwalian',
+      };
     candidates.sort(
       (x, y) =>
+        direct(y) - direct(x) ||
         Number(x.adoptive) - Number(y.adoptive) ||
         x.da + x.db - (y.da + y.db) ||
         x.path.join().localeCompare(y.path.join()),
@@ -205,18 +243,7 @@ export class Kinship {
                 ? 'Cicit'
                 : `Keturunan ${c.db} generasi`;
       } else if (c.da === 1 && c.db === 1) {
-        const pa = (this.parents.get(a) || [])
-            .filter((x) => x.type === 'biological')
-            .map((x) => x.parent),
-          pb = (this.parents.get(b) || [])
-            .filter((x) => x.type === 'biological')
-            .map((x) => x.parent);
-        label =
-          pa.length >= 2 && pa.length === pb.length && pa.every((x) => pb.includes(x))
-            ? 'Saudara kandung'
-            : pa.length >= 2 && pb.length >= 2
-              ? 'Saudara seayah / seibu'
-              : 'Saudara (data orang tua belum lengkap)';
+        label = c.adoptive ? 'Saudara angkat' : this.siblingLabel(a, b);
       } else if (c.da === 2 && c.db === 1) label = gender('Paman', 'Bibi', 'Saudara orang tua');
       else if (c.da === 1 && c.db === 2)
         label = gender('Keponakan laki-laki', 'Keponakan perempuan', 'Keponakan');
@@ -238,7 +265,7 @@ export class Kinship {
           label = c.da > c.db ? 'Sepupu kakek / nenek' : 'Cucu sepupu';
         else if (c.da !== c.db) label += `, berbeda ${Math.abs(c.da - c.db)} generasi`;
       }
-      if (c.adoptive) label += ' (melalui adopsi)';
+      if (c.adoptive && label !== 'Saudara angkat') label += ' (melalui adopsi)';
       return {
         label,
         level: c.da - c.db,
@@ -288,13 +315,10 @@ export class Kinship {
     return none;
   }
 }
-export function generationLabel(r: Pick<Relation, 'levels' | 'level'>) {
-  if (r.levels.length > 1)
-    return `Beberapa tingkat: ${r.levels.map((x) => (x > 0 ? `+${x}` : x)).join(', ')}`;
-  if (r.level === null) return 'Generasi belum diketahui';
-  return r.level === 0
-    ? 'Segenerasi'
-    : `${Math.abs(r.level)} generasi ${r.level > 0 ? 'di atas' : 'di bawah'}`;
+/** Generations to show around the focus: 0 means no limit, and nothing given means 2. */
+export function graphDepth(value: string | null) {
+  const depth = value?.trim() ? Number(value) : NaN;
+  return Number.isFinite(depth) ? Math.max(0, Math.min(6, Math.trunc(depth))) : 2;
 }
 export function searchPeople(people: Summary[], query: string) {
   const normalize = (s: string) =>
@@ -340,6 +364,7 @@ export function visiblePeople(
   limit = 120,
 ) {
   const active = new Set(f.people.filter((p) => !p.archived).map((p) => p.id)),
+    maxDepth = depth || Infinity,
     ids = new Set<string>(),
     queue = [{ id: focus, depth: 0 }];
   if (mode === 'all') return { ids: active, truncated: false };
@@ -369,7 +394,7 @@ export function visiblePeople(
   }
   for (let i = 0; i < queue.length; i++) {
     const q = queue[i];
-    if (q.depth >= depth) continue;
+    if (q.depth >= maxDepth) continue;
     for (const id of adj.get(q.id) || []) insert(id, q.depth + 1);
   }
   return { ids, truncated };

@@ -49,6 +49,9 @@ export function formatTimestamp(value: string, locale = 'id'): string {
   }).format(date);
 }
 
+/** Today's ISO date for the family (WIB, UTC+7), whatever time zone the machine runs in. */
+export const todayInJakarta = (now = new Date()) =>
+  new Date(now.getTime() + 7 * 3600000).toISOString().slice(0, 10);
 /** Completed years, bounded rather than guessed when historical dates are partial. */
 export function memberAge(
   dob: string,
@@ -69,8 +72,7 @@ export function memberAge(
     return [first, last];
   };
   const birth = bounds(dob);
-  const current = new Date(0);
-  current.setUTCFullYear(today.getFullYear(), today.getMonth(), today.getDate());
+  const current = new Date(todayInJakarta(today));
   const end = deceased ? bounds(dod) : [current, current];
   if (!birth || !end || birth[0] > end[1]) return null;
   const years = (start: Date, finish: Date) =>

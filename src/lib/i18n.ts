@@ -33,6 +33,9 @@ export function translate(text: string, locale: Locale): string {
   const adoption = ' (melalui adopsi)';
   if (text.endsWith(adoption))
     return translate(text.slice(0, -adoption.length), locale) + ' (through adoption)';
+  const record = text.match(/^(Anggota|Cabang|Hubungan|Hubungan pasangan) ke-(\d+): (.+)$/);
+  if (record)
+    return `${translate(`${record[1]} ke-${record[2]}`, locale)}: ${translate(record[3], locale)}`;
   const cousin = text.match(/^(Sepupu .+), berbeda (\d+) generasi$/);
   if (cousin) return `${translate(cousin[1], locale)}, ${cousin[2]} generations removed`;
   for (const { regex, value } of patterns) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { performance } from 'node:perf_hooks';
-import { Kinship, generationLabel, searchPeople, visiblePeople } from '../src/lib/kinship';
+import { graphDepth, Kinship, searchPeople, visiblePeople } from '../src/lib/kinship';
 import { seedFamily } from '../src/lib/seed';
 import { translate } from '../src/lib/i18n';
 import { summary } from '../src/lib/types';
@@ -17,7 +17,6 @@ describe('directional Indonesian kinship', () => {
     expect(k.relate('siti', 'rani')).toMatchObject({ label: 'Sepupu pertama', level: 0 });
     expect(k.relate('siti', 'hasan')).toMatchObject({ label: 'Leluhur 5 generasi', level: 5 });
     expect(k.relate('hasan', 'siti').level).toBe(-5);
-    expect(generationLabel(k.relate('siti', 'hasan'))).toBe('5 generasi di atas');
   });
   it('names nieces and nephews using the relative’s gender in both languages', () => {
     for (const [id, indonesian, english] of [
@@ -69,7 +68,6 @@ describe('directional Indonesian kinship', () => {
     g.parents.push({ id: 'alternative', parent: 'ahmad', child: 'siti', type: 'biological' });
     const r = new Kinship(g).relate('siti', 'ahmad');
     expect(r.levels).toEqual([2, 1]);
-    expect(generationLabel(r)).toContain('Beberapa tingkat');
   });
   it('labels adoption and unknown parenthood; guardian links do not establish lineage', () => {
     const g = seedFamily(0);
@@ -265,4 +263,61 @@ it('names grandparent, grandchild, step and cousin affinity paths in both langua
       expect(translate(relation.label, 'en')).not.toBe(relation.label);
       expect(translate(relation.label, 'id')).toBe(relation.label);
     }
+});
+
+it('puts a recorded parent or spouse before a more distant blood relation', () => {
+  const adopted = seedFamily(0);
+  adopted.parents.push({ id: 'adopted', parent: 'budi', child: 'siti', type: 'adoptive' });
+  const k = new Kinship(adopted);
+  expect(k.relate('siti', 'budi')).toMatchObject({ label: 'Ayah (melalui adopsi)', level: 1 });
+  expect(k.relate('budi', 'siti')).toMatchObject({ label: 'Putri (melalui adopsi)', level: -1 });
+  const married = seedFamily(0);
+  expect(new Kinship(married).relate('siti', 'rani').label).toBe('Sepupu pertama');
+  married.partners.push({ id: 'cousins', a: 'rani', b: 'siti', former: false });
+  const wed = new Kinship(married);
+  expect(wed.relate('siti', 'rani')).toMatchObject({ label: 'Pasangan', path: ['siti', 'rani'] });
+  expect(wed.relate('rani', 'siti').steps).toEqual(['pasangan']);
+  married.partners.at(-1)!.former = true;
+  expect(new Kinship(married).relate('siti', 'rani').label).toBe('Sepupu pertama');
+});
+it('describes siblings by the kind of parent links, not as missing data', () => {
+  const label = (change: (family: ReturnType<typeof seedFamily>) => void) => {
+    const family = seedFamily(0);
+    change(family);
+    return new Kinship(family).relate('siti', 'rizky').label;
+  };
+  const retype =
+    (child: string, type: 'adoptive' | 'unspecified') => (f: ReturnType<typeof seedFamily>) => {
+      for (const link of f.parents) if (link.child === child) link.type = type;
+    };
+  expect(label(() => {})).toBe('Saudara kandung');
+  expect(label(retype('rizky', 'adoptive'))).toBe('Saudara angkat');
+  expect(label(retype('rizky', 'unspecified'))).toBe('Saudara (jenis hubungan belum dicatat)');
+  for (const text of ['Saudara angkat', 'Saudara (jenis hubungan belum dicatat)'])
+    expect(translate(text, 'en')).not.toBe(text);
+});
+it('graph depth 0 follows every generation, keeps the member cap, and empty families stay empty', () => {
+  expect(['0', '1', '6', '9', null, '', 'x'].map(graphDepth)).toEqual([0, 1, 6, 6, 2, 2, 2]);
+  const f = seedFamily(0);
+  const line = f.people[0];
+  for (let i = 0; i < 12; i++) {
+    f.people.push({ ...line, id: `old-${i}`, archived: false });
+    f.parents.push({
+      id: `old-link-${i}`,
+      parent: `old-${i}`,
+      child: i ? `old-${i - 1}` : 'hasan',
+      type: 'biological',
+    });
+  }
+  expect(visiblePeople(f, 'siti', 'ancestors', 6).ids.has('old-11')).toBe(false);
+  const all = visiblePeople(f, 'siti', 'ancestors', 0, ['old-5']);
+  expect(all.ids.has('old-11')).toBe(true);
+  expect(all.truncated).toBe(false);
+  const large = visiblePeople(seedFamily(5000), 'hasan', 'descendants', 0);
+  expect(large.ids.size).toBe(120);
+  expect(large.truncated).toBe(true);
+  f.people = [];
+  for (const mode of ['all', 'nearby', 'ancestors'])
+    expect(visiblePeople(f, '', mode, 0).ids.size).toBe(0);
+  expect(new Kinship(f).relate('', '').path).toEqual([]);
 });

@@ -1,8 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
-import { chmod, mkdir } from 'node:fs/promises';
-import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import { databaseClient } from './supabase';
+import { hosted, readOnly, withSqlite } from './storage';
 import { HttpError } from './http';
 
 const WINDOW_MS = 5 * 60_000;
@@ -38,32 +38,26 @@ function buckets(headers: Headers, username: string, secret: string): Bucket[] {
   ].sort((a, b) => a.key.localeCompare(b.key));
 }
 
-async function local<T>(fn: (db: import('node:sqlite').DatabaseSync) => T): Promise<T> {
-  const directory = process.env.SILSILAH_DATA_DIR || path.join(process.cwd(), '.data');
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  const { DatabaseSync } = await import('node:sqlite');
-  const file = path.join(directory, 'login-limits.sqlite');
-  const db = new DatabaseSync(file);
-  try {
-    await chmod(file, 0o600);
-    db.exec(`PRAGMA busy_timeout=5000;
-      CREATE TABLE IF NOT EXISTS login_limits (
+const local = <T>(use: (db: DatabaseSync) => T) =>
+  withSqlite(
+    'login-limits.sqlite',
+    (db) =>
+      db.exec(`CREATE TABLE IF NOT EXISTS login_limits (
         key TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires INTEGER NOT NULL
       );
-      CREATE INDEX IF NOT EXISTS login_limits_expiry ON login_limits(expires);
-      BEGIN IMMEDIATE;`);
-    try {
-      const result = fn(db);
-      db.exec('COMMIT');
-      return result;
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-  } finally {
-    db.close();
-  }
-}
+      CREATE INDEX IF NOT EXISTS login_limits_expiry ON login_limits(expires);`),
+    (db) => {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const result = use(db);
+        db.exec('COMMIT');
+        return result;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  );
 
 /** Reserve BEFORE password hashing. Failed/in-flight attempts consume capacity;
  * success releases only its own reservation, never clears other failures.
@@ -71,9 +65,8 @@ async function local<T>(fn: (db: import('node:sqlite').DatabaseSync) => T): Prom
 export async function reserveLoginAttempt(headers: Headers, username: string, secret: string) {
   try {
     const limits = buckets(headers, username, secret);
-    const hosted = !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
-    if (!hosted && (process.env.VERCEL || process.env.NETLIFY)) throw unavailable();
-    const decision: Decision = hosted
+    if (readOnly()) throw unavailable();
+    const decision: Decision = hosted()
       ? await (async () => {
           const { data, error } = await databaseClient().rpc('reserve_family_login', {
             p_keys: limits.map((bucket) => bucket.key),
@@ -126,7 +119,7 @@ export async function reserveLoginAttempt(headers: Headers, username: string, se
       if (released) return;
       released = true;
       try {
-        if (hosted) {
+        if (hosted()) {
           const { error } = await databaseClient().rpc('release_family_login', {
             p_receipt: decision.receipt,
           });

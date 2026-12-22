@@ -5,14 +5,13 @@ import { createHash } from 'node:crypto';
 import {
   readStoredPhoto,
   preparePhoto,
-  signedPhotoUrl,
   exportPhoto,
   exportPeopleWithPhotos,
   canViewPhoto,
 } from '../src/lib/photo-store';
 import { photoPath, photoSource, isStoredPhoto } from '../src/lib/photo-reference';
 import { seedFamily } from '../src/lib/seed';
-import { submitProfileRequest, reviewProfileRequest } from '../src/lib/profile-requests';
+import { submitProfileRequest } from '../src/lib/profile-requests';
 import { prepareImport, optimizeImportPhotos } from '../src/lib/import-family';
 import type { Session } from '../src/lib/types';
 
@@ -31,7 +30,6 @@ function setup() {
     missing: false,
     failUpload: false,
     corrupt: false,
-    signs: 0,
     downloads: 0,
   };
   const bucket = {
@@ -50,13 +48,6 @@ function setup() {
             error: null,
           }
         : { data: null, error: { statusCode: '404' } };
-    }),
-    createSignedUrl: vi.fn(async (path: string, seconds: number) => {
-      state.signs++;
-      return {
-        data: { signedUrl: `https://storage.invalid/${path}?token=${state.signs}&ttl=${seconds}` },
-        error: null,
-      };
     }),
   };
   database.client = {
@@ -99,7 +90,7 @@ test('hosted uploads verify private profile photos and smaller graph thumbnails'
   expect((await sharp(profile).metadata()).width).toBe(600);
   expect((await sharp(thumbnail).metadata()).width).toBe(160);
   expect(thumbnail.length).toBeLessThan(profile.length);
-  expect(state.downloads).toBe(2);
+  expect(state.downloads).toBe(0);
   expect(ref).toContain(createHash('sha256').update(profile).digest('hex'));
   expect(await preparePhoto(ref, { allowedReference: ref })).toBe(ref);
   await expect(preparePhoto(ref)).rejects.toThrow('Referensi foto tidak valid');
@@ -130,6 +121,7 @@ test('missing/public buckets, failed writes and corrupt verification never produ
   failure.state.failUpload = true;
   await expect(preparePhoto(original)).rejects.toThrow('tidak dapat disimpan');
   const corrupt = setup();
+  await preparePhoto(original);
   corrupt.state.corrupt = true;
   await expect(preparePhoto(original)).rejects.toThrow('Verifikasi foto gagal');
 });
@@ -141,25 +133,6 @@ test('immutable duplicates are verified and retryable after partial upload failu
   objects.delete(photoPath(ref, true)); // A previous interrupted attempt left only the full photo.
   expect(await preparePhoto(original)).toBe(ref);
   expect(objects.size).toBe(2);
-});
-
-test('signed URLs are short lived, reused briefly, then renewed', async () => {
-  const { state } = setup(),
-    ref = await preparePhoto(await image());
-  const now = Date.now();
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(now);
-  const first = await signedPhotoUrl(ref);
-  expect(first).toContain('ttl=120');
-  expect(await signedPhotoUrl(ref)).toBe(first);
-  expect(state.signs).toBe(1);
-  expect(await signedPhotoUrl(ref, true)).toContain('thumbnails/');
-  vi.setSystemTime(now + 110000);
-  expect(await signedPhotoUrl(ref)).not.toBe(first);
-  expect(state.signs).toBe(3);
-  state.public = true;
-  vi.setSystemTime(now + 180000);
-  await expect(signedPhotoUrl(ref)).rejects.toThrow('harus bersifat privat');
 });
 
 test('photo visibility includes current members and only authorized review history', () => {
@@ -174,6 +147,8 @@ test('photo visibility includes current members and only authorized review histo
   expect(canViewPhoto(family, viewer, proposed)).toBe(true);
   expect(canViewPhoto(family, session('family', 'adi', 'other-account'), proposed)).toBe(false);
   expect(canViewPhoto(family, session('family', 'siti', 'other-account'), proposed)).toBe(false);
+  // Authors see the photo of their own request whichever member they currently use.
+  expect(canViewPhoto(family, session('family', 'adi'), proposed)).toBe(true);
   expect(canViewPhoto(family, session('admin'), proposed)).toBe(true);
   expect(canViewPhoto(family, viewer, 'unreferenced')).toBe(false);
   member.archived = true;
@@ -204,7 +179,7 @@ test('portable exports deduplicate downloads and imports regenerate Storage refe
   await optimizeImportPhotos(candidate, new Set(people.map((p) => p.id)), true);
   expect(candidate.people[0].photo).toBe(ref);
   expect(candidate.people[1].photo).toBe(ref);
-  expect(state.downloads - downloads).toBe(2); // Verify one profile/thumbnail pair for both members.
+  expect(state.downloads - downloads).toBe(2); // One already stored profile/thumbnail pair for both.
   const pathsOnly = prepareImport({ people: family.people }, family, 'replace');
   await expect(optimizeImportPhotos(pathsOnly, new Set(people.map((p) => p.id)))).rejects.toThrow(
     'Referensi foto tidak valid',

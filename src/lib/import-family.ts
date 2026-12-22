@@ -1,9 +1,14 @@
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { preparePhoto } from './photo-store';
-import type { Family } from './types';
-import { personSchema, validateLifeDates } from './validation';
-import { branchSchema, validateBranchAssignments } from './branches';
+import type { Family, ParentLink } from './types';
+import {
+  PARENT_LINK_EXISTS,
+  personSchema,
+  TWO_BIOLOGICAL_PARENTS,
+  validateLifeDates,
+} from './validation';
+import { branchSchema } from './branches';
 import { HttpError } from './http';
 const id = z.string().trim().min(1).max(100);
 const importPerson = personSchema.extend({
@@ -40,7 +45,28 @@ export const importSchema = z.object({
     .max(15000)
     .default([]),
 });
-export type ImportData = ReturnType<typeof importSchema.parse>;
+function assertAddedParents(existing: ParentLink[], added: ParentLink[]) {
+  const parentsOf = new Map<string, Map<string, string>>();
+  const record = (link: ParentLink) => {
+    const parents = parentsOf.get(link.child) || new Map<string, string>();
+    if (parents.get(link.parent) !== 'biological') parents.set(link.parent, link.type);
+    parentsOf.set(link.child, parents);
+    return parents;
+  };
+  for (const link of existing) if (link.type !== 'guardian') record(link);
+  for (const link of added) {
+    if (link.type === 'guardian') continue;
+    const previous = parentsOf.get(link.child)?.get(link.parent);
+    // An exact repeat is reported by the duplicate check that follows.
+    if (previous && previous !== link.type) throw new HttpError(409, PARENT_LINK_EXISTS);
+    const parents = record(link);
+    if (
+      link.type === 'biological' &&
+      [...parents.values()].filter((type) => type === 'biological').length > 2
+    )
+      throw new HttpError(409, TWO_BIOLOGICAL_PARENTS);
+  }
+}
 export function prepareImport(input: unknown, family: Family, mode: 'merge' | 'replace') {
   const parsed = importSchema.parse(input);
   const people = parsed.people.map((p) => {
@@ -82,8 +108,8 @@ export function prepareImport(input: unknown, family: Family, mode: 'merge' | 'r
     branchNames.add(name);
   }
   if (candidate.branches.length > 100) throw new HttpError(400, 'Maksimal 100 cabang keluarga.');
-  for (const person of candidate.people)
-    validateBranchAssignments(candidate, person.branchIds || []);
+  // A backup is restored as recorded, even when older data breaks today's rules.
+  if (mode === 'merge') assertAddedParents(family.parents, parents);
   const pairs = new Set<string>();
   const lineage = new Map<string, string[]>(),
     guardians = new Map<string, string[]>();

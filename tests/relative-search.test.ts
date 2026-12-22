@@ -16,6 +16,17 @@ test('relative discovery distinguishes cousins, siblings, ancestors, partners an
   expect(ids('naufal', 'uncles')).toContain('rizky');
   expect(ids('siti', 'nephews')).toContain('alya');
 });
+test('adoption by a relative and marriage between cousins appear under the closer relationship', () => {
+  const family = demoFamily();
+  family.parents.push({ id: 'adopted', parent: 'budi', child: 'siti', type: 'adoptive' });
+  family.partners.push({ id: 'cousins', a: 'naufal', b: 'alya', former: false });
+  const ids = (ref: string, kind: Parameters<typeof findRelatives>[2]) =>
+    findRelatives(family, ref, kind, 5, 0, today).people.map((entry) => entry.person.id);
+  expect(ids('siti', 'parents')).toContain('budi');
+  expect(ids('budi', 'children')).toContain('siti');
+  expect(ids('naufal', 'partners')).toContain('alya');
+  expect(ids('naufal', 'cousins')).not.toContain('alya');
+});
 test('age discovery excludes self, deceased, archived, missing and future dates and respects tolerance', () => {
   const family = demoFamily(),
     ref = family.people.find((p) => p.id === 'siti')!;

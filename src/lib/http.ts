@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession, sameOrigin } from './auth';
+import { describeIssues } from './field-errors';
 export class HttpError extends Error {
   constructor(
     public status: number,
@@ -57,7 +58,7 @@ export function errorResponse(error: unknown) {
       error.status,
     );
   if (error instanceof Error && error.name === 'ZodError')
-    return json({ error: 'Periksa kembali isian formulir.' }, 400);
+    return json(describeIssues((error as Error & { issues?: [] }).issues), 400);
   console.error('Request failed:', error instanceof Error ? error.name : 'unknown');
   return json(
     { error: 'Permintaan belum berhasil. Silakan coba lagi atau hubungi pengelola.' },

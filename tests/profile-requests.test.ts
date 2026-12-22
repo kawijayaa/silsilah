@@ -234,3 +234,32 @@ it('applies new requests at once only while automatic approval is on', () => {
     true,
   );
 });
+
+it('only treats proposals for the same relative as duplicates', () => {
+  const f = seedFamily(0);
+  const other = { ...familySession, userId: 'other', username: 'other' } as Session;
+  for (const as of ['child', 'partner'] as const) {
+    submitMemberRequest(f, familySession, proposed('Ahmad'), {
+      as,
+      of: 'budi',
+      type: 'biological',
+    });
+    expect(() =>
+      submitMemberRequest(f, other, proposed('Ahmad'), { as, of: 'rizky', type: 'biological' }),
+    ).not.toThrow();
+    expect(() =>
+      submitMemberRequest(f, other, proposed('Ahmad'), { as, of: 'budi', type: 'biological' }),
+    ).toThrow(/sudah diajukan/);
+  }
+});
+it('refuses to propose a third biological parent', () => {
+  const f = seedFamily(0);
+  const propose = (type: 'biological' | 'adoptive') =>
+    submitMemberRequest(f, familySession, proposed('Orang Tua'), {
+      as: 'parent',
+      of: 'siti',
+      type,
+    });
+  expect(() => propose('biological')).toThrow(/dua orang tua biologis/);
+  expect(() => propose('adoptive')).not.toThrow();
+});

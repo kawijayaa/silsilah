@@ -70,6 +70,8 @@ export interface Family {
   parents: ParentLink[];
   partners: Partnership[];
   audit: Audit[];
+  /** Member shown first to accounts without an identity; the demo family sets it. */
+  startingPersonId?: string;
   viewerEpoch: number;
   revokedSessions: { id: string; expires: number }[];
 }

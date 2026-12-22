@@ -94,7 +94,7 @@ export function sessionValid(s: Session | null, f: Family) {
   return (
     !!s &&
     // Device sessions are revoked one by one (or all at once) in the device store,
-    // so rotating the shared password does not sign out every personal device.
+    // so ending password sessions does not sign out every personal device.
     (s.role === 'admin' || !!s.deviceId || s.epoch === f.viewerEpoch) &&
     !f.revokedSessions.some((x) => x.id === s.id)
   );
@@ -164,12 +164,25 @@ export function newSession(role: Role, epoch: number, remember: boolean): Sessio
     authAt: now,
   };
 }
+/** Who an account signs in as; a single assigned member needs no identity chooser. */
+export function accountIdentity(
+  account: Pick<Account, 'member_ids' | 'member_id'>,
+  family: Pick<Family, 'people'>,
+) {
+  const single = account.member_ids?.length === 1 ? account.member_ids[0] : null;
+  return {
+    personId: single ?? (account.member_id || undefined),
+    skipIdentity:
+      single !== null && family.people.some((person) => person.id === single && !person.archived),
+  };
+}
 /** Session for a personal device. The cookie lives until the device's absolute expiry. */
 export function deviceSession(
-  account: Pick<Account, 'id' | 'username' | 'member_ids' | 'member_id'>,
+  account: Pick<Account, 'id' | 'username'>,
   device: Pick<Device, 'id' | 'expires_at'>,
   token: string,
   epoch: number,
+  personId?: string,
 ): Session {
   return {
     id: randomUUID(),
@@ -183,8 +196,7 @@ export function deviceSession(
     deviceId: device.id,
     deviceToken: token,
     authAt: Date.now(),
-    personId:
-      account.member_ids?.length === 1 ? account.member_ids[0] : account.member_id || undefined,
+    personId,
   };
 }
 type CookieResponse = { cookies: { set: (name: string, value: string, options: object) => void } };

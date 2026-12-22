@@ -9,6 +9,7 @@ import {
 } from '@simplewebauthn/server';
 import { withRequestData } from '@/lib/request-data';
 import {
+  accountIdentity,
   deviceSession,
   getSession,
   newSession,
@@ -170,13 +171,11 @@ export const POST = withRequestData(async (req: NextRequest) => {
       const current = await getSession();
       // Confirming identity must use the signed-in account's own passkey.
       if (input.confirm === true && current?.userId !== account.id) throw failed();
+      const identity = accountIdentity(account, family);
       const res = json({
         ok: true,
         role: account.role,
-        skipIdentity:
-          account.role === 'admin' ||
-          (account.member_ids?.length === 1 &&
-            family.people.some((p) => p.id === account.member_ids![0] && !p.archived)),
+        skipIdentity: account.role === 'admin' || identity.skipIdentity,
       });
       // Confirming identity for the session already open keeps its device and cookie.
       if (current?.userId === account.id) {
@@ -198,7 +197,11 @@ export const POST = withRequestData(async (req: NextRequest) => {
         'passkey',
         deviceLabel(req.headers.get('user-agent')),
       );
-      setSessionCookie(res, req, deviceSession(account, device, token, family.viewerEpoch));
+      setSessionCookie(
+        res,
+        req,
+        deviceSession(account, device, token, family.viewerEpoch, identity.personId),
+      );
       return clear(res);
     }
     throw new HttpError(400, 'Tindakan tidak dikenali.');

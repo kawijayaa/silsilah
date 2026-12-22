@@ -12,7 +12,8 @@ import {
   updateAccount,
 } from '@/lib/accounts';
 import { readFamily, writable } from '@/lib/store';
-import { forgetAccount } from '@/lib/devices';
+import { forgetAccount, revokeAccountDevices } from '@/lib/devices';
+import { usernamePattern } from '@/lib/usernames';
 export const runtime = 'nodejs';
 export const GET = withRequestData(async () => {
   try {
@@ -47,15 +48,9 @@ const inputSchema = z.object({
   action: z.enum(['create', 'update']),
   id: z.string().max(100).optional(),
   version: z.number().int().optional(),
-  username: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(/^[a-z0-9][a-z0-9._-]{2,49}$/)
-    .optional(),
+  username: z.string().trim().toLowerCase().regex(usernamePattern).optional(),
   password: z.string().min(10).max(128).optional(),
   role: z.enum(['family', 'admin']),
-  memberId: z.string().max(100).nullable().optional(),
   memberIds: z
     .array(z.string().min(1).max(100))
     .min(1)
@@ -75,12 +70,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
     const familyMembers = new Set(
       (await readFamily()).people.filter((person) => !person.archived).map((person) => person.id),
     );
-    if (
-      input.memberId &&
-      !(await readFamily()).people.some((p) => p.id === input.memberId && !p.archived)
-    )
-      throw new HttpError(400, 'Anggota tidak ditemukan.');
-    if (input.memberIds && input.memberIds.some((id) => !familyMembers.has(id)))
+    if (input.memberIds?.some((id) => !familyMembers.has(id)))
       throw new HttpError(400, 'Anggota tidak ditemukan.');
     if (input.action === 'create') {
       if (!input.username) throw new HttpError(400, 'Isi nama pengguna.');
@@ -93,13 +83,8 @@ export const POST = withRequestData(async (req: NextRequest) => {
         username: input.username,
         password_hash: input.password ? await passwordHash(input.password) : '',
         role: input.role,
-        member_id: input.memberIds?.length === 1 ? input.memberIds[0] : input.memberId || null,
-        member_ids:
-          input.memberIds === undefined
-            ? input.memberId
-              ? [input.memberId]
-              : null
-            : input.memberIds,
+        member_id: input.memberIds?.length === 1 ? input.memberIds[0] : null,
+        member_ids: input.memberIds ?? null,
         active: input.active,
       });
       return json({ account: publicAccount(user) }, 201);
@@ -115,32 +100,26 @@ export const POST = withRequestData(async (req: NextRequest) => {
         400,
         'Anda tidak dapat menonaktifkan atau menurunkan peran akun sendiri.',
       );
-    const memberIds =
-      input.memberIds === undefined
-        ? input.memberId === undefined
-          ? previous.member_ids
-          : input.memberId
-            ? [input.memberId]
-            : null
-        : [...new Set(input.memberIds || [])];
-    const assignments = memberIds?.length ? memberIds : null;
-    const defaultId = input.memberId === undefined ? previous.member_id : input.memberId;
+    const assigned = input.memberIds === undefined ? previous.member_ids : input.memberIds;
+    const memberIds = assigned?.length ? assigned : null;
+    // The identity chosen last stays only while it is still one of the assigned members.
+    const chosen =
+      memberIds?.length === 1
+        ? memberIds[0]
+        : input.memberIds === null || (memberIds && !memberIds.includes(previous.member_id || ''))
+          ? null
+          : previous.member_id;
     const updated = await updateAccount(previous, {
       role: input.role,
-      member_ids: assignments,
-      member_id:
-        input.memberIds === null || input.memberId === null
-          ? null
-          : assignments?.length === 1
-            ? assignments[0]
-            : assignments && !assignments.includes(defaultId || '')
-              ? null
-              : defaultId,
+      member_ids: memberIds,
+      member_id: chosen,
       active: input.active,
       ...(input.password ? { password_hash: await passwordHash(input.password) } : {}),
     });
     // A role change or deactivation drops devices and passkeys; they were set up for the old role.
     if (input.role !== previous.role || !input.active) await forgetAccount(previous.id);
+    // A reset often follows a lost phone, so devices signed in earlier must sign in again.
+    else if (input.password) await revokeAccountDevices(previous.id);
     return json({ account: publicAccount(updated) });
   } catch (e) {
     return errorResponse(e);

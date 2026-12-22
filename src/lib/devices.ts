@@ -1,7 +1,7 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { chmod, mkdir } from 'node:fs/promises';
-import path from 'node:path';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
 import { databaseClient } from './supabase';
+import { hosted, readOnly, withSqlite } from './storage';
 import { HttpError } from './http';
 
 /** Invite links set up one device; they are single-use and short-lived. */
@@ -61,18 +61,12 @@ export const tokenHash = (token: string) => createHash('sha256').update(token).d
 export const deviceActive = (device: Device, now = Date.now()) =>
   !device.revoked_at && device.expires_at > now && device.last_seen_at + device.idle_ms > now;
 
-const hosted = () => !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
-const readOnly = () => !hosted() && !!(process.env.VERCEL || process.env.NETLIFY);
 const unavailable = () => new HttpError(503, 'Penyimpanan perangkat belum tersedia.');
-async function local<T>(fn: (db: import('node:sqlite').DatabaseSync) => T): Promise<T> {
-  const directory = process.env.SILSILAH_DATA_DIR || path.join(process.cwd(), '.data');
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  const { DatabaseSync } = await import('node:sqlite');
-  const file = path.join(directory, 'devices.sqlite');
-  const db = new DatabaseSync(file);
-  try {
-    await chmod(file, 0o600);
-    db.exec(`PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;
+const local = <T>(use: (db: DatabaseSync) => T) =>
+  withSqlite(
+    'devices.sqlite',
+    (db) =>
+      db.exec(`PRAGMA journal_mode=WAL;
       CREATE TABLE IF NOT EXISTS invites (id TEXT PRIMARY KEY, account_id TEXT NOT NULL,
         token_hash TEXT NOT NULL UNIQUE, created_by TEXT NOT NULL, created_at INTEGER NOT NULL,
         expires_at INTEGER NOT NULL, used_at INTEGER, device_id TEXT);
@@ -86,12 +80,9 @@ async function local<T>(fn: (db: import('node:sqlite').DatabaseSync) => T): Prom
         created_at INTEGER NOT NULL, last_used_at INTEGER);
       CREATE INDEX IF NOT EXISTS devices_account ON devices(account_id);
       CREATE INDEX IF NOT EXISTS invites_account ON invites(account_id);
-      CREATE INDEX IF NOT EXISTS passkeys_account ON passkeys(account_id);`);
-    return fn(db);
-  } finally {
-    db.close();
-  }
-}
+      CREATE INDEX IF NOT EXISTS passkeys_account ON passkeys(account_id);`),
+    use,
+  );
 const row = <T>(value: unknown) => (value ? ({ ...(value as object) } as T) : null);
 const passkeyRow = (value: unknown) => {
   const passkey = row<Passkey & { transports: string | string[] | null }>(value);
@@ -255,11 +246,32 @@ export async function findDevice(id: string) {
   const [device] = await select<Device>('devices', 'id', id);
   return device || null;
 }
+/** Rows are kept after revocation, so filter before the limit; most recently used first. */
+async function signedInDevices(accountId: string): Promise<Device[]> {
+  if (hosted()) {
+    const { data, error } = await databaseClient()
+      .from('family_devices')
+      .select('*')
+      .eq('account_id', accountId)
+      .is('revoked_at', null)
+      .order('last_seen_at', { ascending: false })
+      .limit(200);
+    if (error) throw unavailable();
+    return data as Device[];
+  }
+  if (readOnly()) return [];
+  return local((db) =>
+    db
+      .prepare(
+        'SELECT * FROM devices WHERE account_id = ? AND revoked_at IS NULL ORDER BY last_seen_at DESC LIMIT 200',
+      )
+      .all(accountId)
+      .map((item) => row<Device>(item)!),
+  );
+}
 export async function listDevices(accountId: string) {
   const now = Date.now();
-  return (await select<Device>('devices', 'account_id', accountId))
-    .filter((device) => deviceActive(device, now))
-    .sort((a, b) => b.last_seen_at - a.last_seen_at);
+  return (await signedInDevices(accountId)).filter((device) => deviceActive(device, now));
 }
 export async function listInvites(accountId: string) {
   const now = Date.now();
@@ -297,9 +309,15 @@ export async function checkDeviceToken(device: Device, token: string) {
     await update('devices', { last_seen_at: now }, { id: device.id, token_hash: presented });
   return true;
 }
-/** Issues a replacement token. The current one keeps working until the new one is seen. */
-export async function rotateDevice(device: Device) {
-  const token = newToken();
+/**
+ * Issues a replacement token. The current one keeps working until the new one is seen.
+ * Deriving it from the current token gives tabs renewing in parallel the same
+ * replacement, so whichever response arrives last still holds a valid token.
+ */
+export async function rotateDevice(device: Device, secret: string) {
+  const token = createHmac('sha256', secret)
+    .update(`device-rotation:${device.id}:${device.token_hash}`)
+    .digest('base64url');
   const rotated = await update(
     'devices',
     { pending_hash: tokenHash(token) },
@@ -325,22 +343,10 @@ export async function revokeDevice(id: string, accountId?: string) {
   return update('devices', { revoked_at: Date.now() }, where);
 }
 export async function revokeAccountDevices(accountId: string) {
-  for (const device of await select<Device>('devices', 'account_id', accountId))
-    if (!device.revoked_at) await revokeDevice(device.id);
+  await update('devices', { revoked_at: Date.now() }, { account_id: accountId, revoked_at: null });
 }
 export async function revokeAllDevices() {
-  if (hosted()) {
-    const { error } = await databaseClient()
-      .from('family_devices')
-      .update({ revoked_at: Date.now() })
-      .is('revoked_at', null);
-    if (error) throw unavailable();
-    return;
-  }
-  if (readOnly()) return;
-  await local((db) =>
-    db.prepare('UPDATE devices SET revoked_at=? WHERE revoked_at IS NULL').run(Date.now()),
-  );
+  await update('devices', { revoked_at: Date.now() }, { revoked_at: null });
 }
 
 export async function savePasskey(passkey: Passkey) {

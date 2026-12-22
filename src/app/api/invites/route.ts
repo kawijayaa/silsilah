@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { withRequestData } from '@/lib/request-data';
-import { deviceSession, setSessionCookie } from '@/lib/auth';
+import { accountIdentity, deviceSession, setSessionCookie } from '@/lib/auth';
 import { body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { findAccount } from '@/lib/accounts';
 import { acceptInvite, deviceLabel, findInvite } from '@/lib/devices';
@@ -23,21 +23,15 @@ export const POST = withRequestData(async (req: NextRequest) => {
     const account = await findAccount(invite.account_id);
     if (!account || !account.active || account.role !== 'family') throw invalid();
     const family = await readFamily();
-    const memberId =
-      account.member_ids?.length === 1 ? account.member_ids[0] : account.member_id || '';
-    const person = family.people.find((p) => p.id === memberId && !p.archived);
+    const { personId, skipIdentity } = accountIdentity(account, family);
+    const person = family.people.find((p) => p.id === personId && !p.archived);
     if (input.action === 'inspect') return json({ name: person?.name || account.username });
     const { device, token } = await acceptInvite(
       invite,
       deviceLabel(req.headers.get('user-agent')),
     );
-    const res = json({
-      ok: true,
-      skipIdentity:
-        account.member_ids?.length === 1 &&
-        family.people.some((p) => p.id === account.member_ids![0] && !p.archived),
-    });
-    setSessionCookie(res, req, deviceSession(account, device, token, family.viewerEpoch));
+    const res = json({ ok: true, skipIdentity });
+    setSessionCookie(res, req, deviceSession(account, device, token, family.viewerEpoch, personId));
     return res;
   } catch (e) {
     return errorResponse(e);

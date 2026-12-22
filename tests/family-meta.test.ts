@@ -75,3 +75,20 @@ test('archived branch founders are visible to administrators only', () => {
   const admin = familyMeta(family, session);
   expect(admin.branches[0].founders.map((p) => p.id)).toEqual([founder.id]);
 });
+
+test('an empty family has no starting person, and no member id is special', () => {
+  const family = seedFamily(0);
+  const viewer = { ...session, personId: undefined };
+  expect(familyMeta(family, viewer).startingPerson?.id).toBe('siti');
+  delete family.startingPersonId;
+  expect(familyMeta(family, viewer).startingPerson?.id).toBe(family.people[0].id);
+  family.people = [];
+  family.parents = [];
+  family.partners = [];
+  expect(familyMeta(family, viewer, '', '')).toMatchObject({
+    startingPerson: null,
+    referencePerson: null,
+    focusPerson: null,
+    count: 0,
+  });
+});

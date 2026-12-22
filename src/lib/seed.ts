@@ -24,6 +24,7 @@ const blank = (
 export function seedFamily(extra = 720): Family {
   const family: Family = {
     revision: 1,
+    startingPersonId: 'siti',
     people: [],
     parents: [],
     partners: [],

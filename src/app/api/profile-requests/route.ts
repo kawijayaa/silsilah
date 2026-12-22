@@ -3,16 +3,11 @@ import { withRequestData } from '@/lib/request-data';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { preparePhoto } from '@/lib/photo-store';
-import { randomUUID } from 'node:crypto';
 import { authorized, body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { readFamily, mutateFamily } from '@/lib/store';
+import { addAudit } from '@/lib/audit';
 import { requireFresh, sessionValid } from '@/lib/auth';
-import {
-  memberLinkSchema,
-  personSchema,
-  validateLifeDates,
-  validateEducation,
-} from '@/lib/validation';
+import { memberLinkSchema, personSchema, validateLifeDates } from '@/lib/validation';
 import {
   autoApproveRequest,
   isRequestOwner,
@@ -87,14 +82,11 @@ export const POST = withRequestData(async (req: NextRequest) => {
         if (!sessionValid(session, f))
           throw new HttpError(401, 'Sesi berakhir. Silakan masuk kembali.');
         f.autoApproveRequests = autoApprove;
-        f.audit.push({
-          id: randomUUID(),
-          at: new Date().toISOString(),
-          actor: session.username,
-          action: `${autoApprove ? 'Menyalakan' : 'Mematikan'} persetujuan otomatis permintaan`,
-          person: '',
-        });
-        f.audit = f.audit.slice(-1000);
+        addAudit(
+          f,
+          session.username,
+          `${autoApprove ? 'Menyalakan' : 'Mematikan'} persetujuan otomatis permintaan`,
+        );
       });
       return json({ autoApprove });
     }
@@ -110,7 +102,6 @@ export const POST = withRequestData(async (req: NextRequest) => {
     const input = action === 'submit' ? personSchema.parse(b.person) : null;
     if (input) {
       validateLifeDates(input);
-      validateEducation(input.education);
       const current = link
         ? undefined
         : (await readFamily()).people.find((p) => p.id === id && !p.archived);
@@ -132,18 +123,16 @@ export const POST = withRequestData(async (req: NextRequest) => {
               session,
               id,
               action,
-              action === 'reject' ? z.string().trim().min(1).max(1000).parse(b.reason) : '',
+              typeof b.reason === 'string' ? b.reason : '',
             );
-      f.audit.push({
-        id: randomUUID(),
-        at: new Date().toISOString(),
-        actor: session.username,
-        action: `${
+      addAudit(
+        f,
+        session.username,
+        `${
           r.autoApproved ? 'Mengajukan dan otomatis menyetujui' : auditVerbs[action]
         } permintaan ${r.link ? 'anggota baru' : 'profil'} ${requestedName(r)}`,
-        person: r.personId,
-      });
-      f.audit = f.audit.slice(-1000);
+        r.personId,
+      );
       // A proposed member has no profile until approved, so point back at the existing one.
       // An approved new member exists now, so it can be opened directly.
       return {

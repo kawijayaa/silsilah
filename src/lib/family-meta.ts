@@ -42,7 +42,7 @@ export function familyMeta(
     storage: storageLabel(),
     startingPerson:
       activeSummary(session.personId) ||
-      activeSummary('siti') ||
+      activeSummary(f.startingPersonId) ||
       (active.length ? summary(active[0]) : null),
     referencePerson: activeSummary(reference),
     focusPerson: activeSummary(focus),

@@ -1,8 +1,8 @@
 import { withRequestData } from '@/lib/request-data';
 import { NextRequest } from 'next/server';
-import { randomUUID } from 'node:crypto';
 import { authorized, body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { mutateFamily, readFamily, writable } from '@/lib/store';
+import { addAudit } from '@/lib/audit';
 import { prepareImport, optimizeImportPhotos, importSchema } from '@/lib/import-family';
 import { sessionValid } from '@/lib/auth';
 export const runtime = 'nodejs';
@@ -15,7 +15,6 @@ export const POST = withRequestData(async (req: NextRequest) => {
     if (!['preview', 'apply'].includes(input.action) || !['merge', 'replace'].includes(input.mode))
       throw new HttpError(400, 'Tindakan tidak dikenali.');
     const family = await readFamily();
-    if (!sessionValid(session, family)) throw new HttpError(401, 'Silakan masuk kembali.');
     if (input.action === 'apply' && family.revision !== input.revision)
       throw new HttpError(409, 'Data berubah setelah pratinjau. Periksa impor kembali.');
     const candidate = prepareImport(input.data, family, input.mode);
@@ -48,14 +47,11 @@ export const POST = withRequestData(async (req: NextRequest) => {
       f.people = candidate.people;
       f.parents = candidate.parents;
       f.partners = candidate.partners;
-      f.audit.push({
-        id: randomUUID(),
-        at: new Date().toISOString(),
-        actor: session.username,
-        action: `Impor JSON (${input.mode}): ${candidate.added.people} anggota`,
-        person: '',
-      });
-      f.audit = f.audit.slice(-1000);
+      addAudit(
+        f,
+        session.username,
+        `Impor JSON (${input.mode}): ${candidate.added.people} anggota`,
+      );
       return { ok: true, ...candidate.added };
     });
     return json(result);

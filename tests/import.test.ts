@@ -3,6 +3,7 @@ import { prepareImport, optimizeImportPhotos } from '../src/lib/import-family';
 import { seedFamily } from '../src/lib/seed';
 import { visiblePeople } from '../src/lib/kinship';
 import { translate } from '../src/lib/i18n';
+import { assertParentLink } from '../src/lib/validation';
 const fixture = () => ({
   people: [
     { id: 'import-parent', name: 'Grandparent', dob: '1920' },
@@ -68,6 +69,28 @@ describe('atomic JSON import preparation', () => {
     expect(() =>
       prepareImport({ people: [{ id: 'bad', name: 'Bad', dob: '2001-02-29' }] }, family, 'merge'),
     ).toThrow('Tanggal');
+  });
+  it('rejects contradictory parents that are added, but restores and keeps those already recorded', () => {
+    const family = seedFamily(0),
+      person = { id: 'third', name: 'Third' };
+    const merge = (parents: object[]) =>
+      prepareImport({ people: [person], parents }, family, 'merge');
+    expect(() => merge([{ parent: 'third', child: 'siti' }])).toThrow('dua orang tua biologis');
+    expect(() => merge([{ parent: 'third', child: 'siti', type: 'adoptive' }])).not.toThrow();
+    expect(() => merge([{ parent: 'rahmat', child: 'siti', type: 'adoptive' }])).toThrow(
+      'sudah dicatat',
+    );
+    family.people.push({ ...family.people[0], ...person });
+    family.parents.push(
+      { id: 'old-1', parent: 'third', child: 'siti', type: 'biological' },
+      { id: 'old-2', parent: 'rahmat', child: 'siti', type: 'adoptive' },
+    );
+    expect(prepareImport(family, family, 'replace').parents).toEqual(family.parents);
+    expect(
+      prepareImport({ people: [{ id: 'new', name: 'New' }] }, family, 'merge').parents,
+    ).toEqual(family.parents);
+    expect(() => assertParentLink(family, 'budi', 'siti', 'adoptive')).not.toThrow();
+    expect(() => assertParentLink(family, 'budi', 'siti', 'biological')).toThrow();
   });
   it('rejects malformed imported photos before committing any data', async () => {
     const family = seedFamily(0),

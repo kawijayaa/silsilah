@@ -32,12 +32,13 @@ export function sortEducation(education: Education[]) {
     .map(normalizeEducation)
     .sort(
       (a, b) =>
-        (b.startYear || '').localeCompare(a.startYear || '') ||
+        (b.startYear || b.endYear || '').localeCompare(a.startYear || a.endYear || '') ||
         (b.endYear || '').localeCompare(a.endYear || ''),
     );
 }
 export function educationYears(e: Education) {
-  return e.startYear ? `${e.startYear}–${e.endYear || '…'}` : e.years || '';
+  if (!e.startYear && !e.endYear) return e.years || '';
+  return `${e.startYear || '…'}–${e.endYear || '…'}`;
 }
 export function normalizePerson(person: Person): Person {
   return {
@@ -50,4 +51,11 @@ export function normalizePerson(person: Person): Person {
     socialLinks: person.socialLinks || [],
     education: sortEducation(person.education),
   };
+}
+/** Digits for wa.me, which needs a country code; numbers starting with 0 are Indonesian. */
+export function whatsappNumber(phone: string) {
+  const digits = phone.replace(/[^0-9]/g, '');
+  if (phone.trim().startsWith('+')) return digits;
+  if (digits.startsWith('00')) return digits.slice(2);
+  return digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
 }

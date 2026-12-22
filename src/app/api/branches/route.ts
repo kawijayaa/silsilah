@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server';
-import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { withRequestData } from '@/lib/request-data';
 import { authorized, body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { mutateFamily } from '@/lib/store';
+import { addAudit } from '@/lib/audit';
 import { sessionValid } from '@/lib/auth';
 import { branchSchema, deleteBranch, saveBranch } from '@/lib/branches';
 export const runtime = 'nodejs';
@@ -33,14 +33,11 @@ export const POST = withRequestData(async (req: NextRequest) => {
               branchSchema.shape.id.parse(input.id),
               branchSchema.shape.version.parse(input.version),
             );
-      family.audit.push({
-        id: randomUUID(),
-        at: new Date().toISOString(),
-        actor: session.username,
-        action: `${action === 'save' ? 'Menyimpan' : 'Menghapus'} cabang keluarga ${branch.name}`,
-        person: '',
-      });
-      family.audit = family.audit.slice(-1000);
+      addAudit(
+        family,
+        session.username,
+        `${action === 'save' ? 'Menyimpan' : 'Menghapus'} cabang keluarga ${branch.name}`,
+      );
       return { id: branch.id };
     });
     return json(result);

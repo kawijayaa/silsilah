@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { databaseClient } from './supabase';
+import { dataDir, hosted, openSqlite, readOnly } from './storage';
 import { RevisionCache } from './revision-cache';
 import { timed } from './request-data';
 import { demoFamily } from './demo-family';
@@ -16,15 +17,9 @@ function normalizeFamily(f: Family): Family {
     people: f.people.map(normalizePerson),
   });
 }
-const dataDir = () => process.env.SILSILAH_DATA_DIR || path.join(process.cwd(), '.data');
-const hosted = () => !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
-export const writable = () => !(process.env.VERCEL || process.env.NETLIFY) || hosted();
+export const writable = () => !readOnly();
 export const storageLabel = () =>
-  hosted()
-    ? 'Supabase'
-    : process.env.VERCEL || process.env.NETLIFY
-      ? 'Demo tanpa penyimpanan'
-      : 'Penyimpanan lokal';
+  hosted() ? 'Supabase' : readOnly() ? 'Demo tanpa penyimpanan' : 'Penyimpanan lokal';
 function initialFamily(): Family {
   return process.env.NODE_ENV === 'production'
     ? { ...seedFamily(0), people: [], parents: [], partners: [], audit: [] }
@@ -32,10 +27,10 @@ function initialFamily(): Family {
       ? demoFamily()
       : seedFamily();
 }
-const client = databaseClient;
-let snapshot: { client: ReturnType<typeof client>; cache: RevisionCache<Family> } | undefined;
+let snapshot:
+  { client: ReturnType<typeof databaseClient>; cache: RevisionCache<Family> } | undefined;
 function snapshotCache() {
-  const c = client();
+  const c = databaseClient();
   if (snapshot?.client !== c) snapshot = { client: c, cache: new RevisionCache((f) => f.revision) };
   return snapshot!.cache;
 }
@@ -44,7 +39,7 @@ export function readFamily(fresh = false): Promise<Family> {
 }
 async function loadFamily(fresh = false): Promise<Family> {
   if (hosted()) {
-    const c = client();
+    const c = databaseClient();
     if (!fresh) {
       const cache = snapshotCache();
       // Cold instances need the data anyway; avoid an extra database round trip.
@@ -82,7 +77,7 @@ async function loadFamily(fresh = false): Promise<Family> {
     snapshotCache().remember(family);
     return family;
   }
-  if (process.env.VERCEL || process.env.NETLIFY) throw new Error('Penyimpanan belum tersedia.');
+  if (readOnly()) throw new Error('Penyimpanan belum tersedia.');
   try {
     return normalizeFamily(JSON.parse(await readFile(path.join(dataDir(), 'family.json'), 'utf8')));
   } catch (e) {
@@ -99,7 +94,7 @@ export async function mutateFamily<T>(change: (family: Family) => T): Promise<T>
         result = change(family);
       updateBranchMembership(family);
       family.revision = revision + 1;
-      const { data, error } = await client()
+      const { data, error } = await databaseClient()
         .from('family_data')
         .update({ data: family, version: family.revision })
         .eq('id', 1)
@@ -113,21 +108,7 @@ export async function mutateFamily<T>(change: (family: Family) => T): Promise<T>
     }
     throw new Error('Data sedang diubah pengelola lain. Silakan coba lagi.');
   }
-  await mkdir(dataDir(), { recursive: true, mode: 0o700 });
-  const lock = path.join(dataDir(), 'write.lock');
-  let locked = false;
-  for (let i = 0; i < 100; i++) {
-    try {
-      await mkdir(lock);
-      locked = true;
-      break;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      await new Promise((r) => setTimeout(r, 50));
-    }
-  }
-  if (!locked) throw new Error('Penyimpanan sedang digunakan. Silakan coba lagi.');
-  try {
+  return withWriteLock(async () => {
     const family = structuredClone(await readFamily(true)),
       result = change(family);
     updateBranchMembership(family);
@@ -136,7 +117,24 @@ export async function mutateFamily<T>(change: (family: Family) => T): Promise<T>
     await writeFile(temp, JSON.stringify(family), { mode: 0o600 });
     await rename(temp, path.join(dataDir(), 'family.json'));
     return result;
+  });
+}
+/** SQLite holds the lock, so the operating system releases it if the process dies. */
+async function withWriteLock<T>(write: () => Promise<T>): Promise<T> {
+  const lock = await openSqlite('write-lock.sqlite');
+  try {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        lock.exec('PRAGMA busy_timeout=0; BEGIN IMMEDIATE');
+        break;
+      } catch (error) {
+        if (!/locked|busy/i.test((error as Error).message)) throw error;
+        if (attempt >= 100) throw new Error('Penyimpanan sedang digunakan. Silakan coba lagi.');
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    }
+    return await write();
   } finally {
-    await rm(lock, { recursive: true, force: true });
+    lock.close();
   }
 }

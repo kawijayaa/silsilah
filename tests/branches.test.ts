@@ -70,7 +70,7 @@ test('branch validation and versions prevent stale edits and duplicate names', (
   deleteBranch(family, branch.id, branch.version);
   expect(family.people.every((person) => !person.branchIds!.length)).toBe(true);
 });
-test('JSON backups preserve branches and reject invalid founder and membership references', () => {
+test('JSON backups preserve branches and reject unknown founders', () => {
   const family = seedFamily(0);
   saveBranch(family, { name: 'Wiratama', founderIds: ['hasan'], includeSpouses: false });
   const imported = prepareImport(family, family, 'replace');
@@ -82,5 +82,7 @@ test('JSON backups preserve branches and reject invalid founder and membership r
       'replace',
     ),
   ).toThrow();
-  expect(() => prepareImport({ ...family, branches: [] }, family, 'replace')).toThrow();
+  // Membership is derived, so people exported with a branch import without it.
+  const people = family.people.map((person) => ({ ...person, branchIds: ['gone'] }));
+  expect(prepareImport({ people }, family, 'replace').people[0].branchIds).toEqual([]);
 });

@@ -44,11 +44,6 @@ export function updateBranchMembership(family: Family): Family {
   }
   return family;
 }
-export function validateBranchAssignments(family: Pick<Family, 'branches'>, ids: string[]) {
-  const valid = new Set((family.branches || []).map((branch) => branch.id));
-  if (new Set(ids).size !== ids.length || ids.some((id) => !valid.has(id)))
-    throw new HttpError(400, 'Cabang keluarga tidak valid.');
-}
 export function saveBranch(
   family: Family,
   input: Omit<FamilyBranch, 'id' | 'version'> & { id?: string; version?: number },

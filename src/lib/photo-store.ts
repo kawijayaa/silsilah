@@ -5,12 +5,11 @@ import { HttpError } from './http';
 import { isStoredPhoto, photoPath } from './photo-reference';
 import type { Family, Person, Session } from './types';
 import { PhotoCache } from './photo-cache';
+import { isRequestOwner } from './profile-requests';
+import { hosted } from './storage';
 import { timed } from './request-data';
 
 export const PHOTO_BUCKET = 'family-photos';
-export const PHOTO_URL_SECONDS = 120;
-export const photoStorageEnabled = () =>
-  !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 const digest = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 const images = new WeakMap<ReturnType<typeof databaseClient>, PhotoCache>();
 const states = new WeakMap<
@@ -18,14 +17,13 @@ const states = new WeakMap<
   {
     checkedUntil: number;
     checking?: Promise<void>;
-    signed: Map<string, { url: string; expires: number }>;
   }
 >();
 async function privateBucket() {
-  if (!photoStorageEnabled()) throw new HttpError(503, 'Supabase Storage belum tersedia.');
+  if (!hosted()) throw new HttpError(503, 'Supabase Storage belum tersedia.');
   const client = databaseClient();
   let state = states.get(client);
-  if (!state) states.set(client, (state = { checkedUntil: 0, signed: new Map() }));
+  if (!state) states.set(client, (state = { checkedUntil: 0 }));
   if (state.checkedUntil <= Date.now()) {
     if (!state.checking)
       state.checking = (async () => {
@@ -42,9 +40,18 @@ async function privateBucket() {
       if (state.checking === checking) state.checking = undefined;
     }
   }
-  return { bucket: client.storage.from(PHOTO_BUCKET), state };
+  return client.storage.from(PHOTO_BUCKET);
 }
 
+type Bucket = Awaited<ReturnType<typeof privateBucket>>;
+async function download(bucket: Bucket, path: string) {
+  const { data, error } = await bucket.download(path);
+  return error || !data ? null : Buffer.from(await data.arrayBuffer());
+}
+function assertDigest(content: Buffer, path: string) {
+  if (digest(content) !== path.slice('profiles/'.length, -'.webp'.length))
+    throw new HttpError(503, 'Verifikasi foto gagal.');
+}
 export async function optimizePhoto(photo: string): Promise<Buffer> {
   const match = photo.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
   if (!match || photo.length > 1100000)
@@ -77,12 +84,12 @@ export async function optimizePhoto(photo: string): Promise<Buffer> {
   }
 }
 
-/** Upload immutable objects and read both back before committing any reference.
+/** Upload immutable objects before committing any reference.
  * Old/unreferenced objects are retained: deleting them could break request history
  * or race with another writer using the same content-addressed photo.
  */
 export async function storePhotoBuffer(photo: Buffer): Promise<string> {
-  const { bucket } = await privateBucket();
+  const bucket = await privateBucket();
   const reference = `storage:profiles/${digest(photo)}.webp`;
   const thumbnail = await sharp(photo)
     .resize(160, 160, { fit: 'inside', withoutEnlargement: true })
@@ -92,20 +99,17 @@ export async function storePhotoBuffer(photo: Buffer): Promise<string> {
     [false, true].map(async (small) => {
       const content = small ? thumbnail : photo,
         path = photoPath(reference, small);
-      // A duplicate immutable path is safe only when the existing bytes verify.
-      await bucket.upload(path, content, {
+      const { error: failed } = await bucket.upload(path, content, {
         contentType: 'image/webp',
         cacheControl: '0',
         upsert: false,
       });
-      const { data, error } = await bucket.download(path);
-      if (error || !data)
-        throw new HttpError(503, 'Foto tidak dapat disimpan ke Supabase Storage.');
-      const saved = Buffer.from(await data.arrayBuffer());
+      if (!failed) return;
+      // The same photo may already be stored; accept it only if the bytes match.
+      const saved = await download(bucket, path);
+      if (!saved) throw new HttpError(503, 'Foto tidak dapat disimpan ke Supabase Storage.');
       if (!saved.equals(content))
         throw new HttpError(503, 'Verifikasi foto gagal. Foto lama tetap tersimpan.');
-      // If an upload failed for another reason but a matching object already exists,
-      // verification still proves the reference can safely be committed.
     }),
   );
   return reference;
@@ -125,24 +129,9 @@ export async function preparePhoto(
     return photo;
   }
   const optimized = await optimizePhoto(photo);
-  return options.persist !== false && photoStorageEnabled()
+  return options.persist !== false && hosted()
     ? storePhotoBuffer(optimized)
     : `data:image/webp;base64,${optimized.toString('base64')}`;
-}
-
-/** Authorize before calling. URLs expire even when held in a server-instance cache. */
-export async function signedPhotoUrl(reference: string, thumbnail = false) {
-  const { bucket, state } = await privateBucket();
-  const path = photoPath(reference, thumbnail),
-    now = Date.now();
-  const cached = state.signed.get(path);
-  if (cached && cached.expires > now + 15000) return cached.url;
-  const { data, error } = await bucket.createSignedUrl(path, PHOTO_URL_SECONDS);
-  if (error || !data) throw new HttpError(503, 'Foto tidak tersedia. Coba lagi.');
-  state.signed.delete(path);
-  state.signed.set(path, { url: data.signedUrl, expires: now + PHOTO_URL_SECONDS * 1000 });
-  if (state.signed.size > 512) state.signed.delete(state.signed.keys().next().value!);
-  return data.signedUrl;
 }
 
 /** Immutable paths isolate photo changes and credentials. Never caches authorization. */
@@ -152,12 +141,10 @@ export async function readStoredPhoto(reference: string, thumbnail = false) {
   if (!cache) images.set(client, (cache = new PhotoCache()));
   const path = photoPath(reference, thumbnail);
   return cache.read(path, async () => {
-    const { bucket } = await privateBucket();
-    const { data, error } = await timed('storage_download', () => bucket.download(path));
-    if (error || !data) throw new HttpError(503, 'Foto tidak tersedia. Coba lagi.');
-    const content = Buffer.from(await data.arrayBuffer());
-    if (!thumbnail && digest(content) !== path.slice('profiles/'.length, -'.webp'.length))
-      throw new HttpError(503, 'Verifikasi foto gagal.');
+    const bucket = await privateBucket();
+    const content = await timed('storage_download', () => download(bucket, path));
+    if (!content) throw new HttpError(503, 'Foto tidak tersedia. Coba lagi.');
+    if (!thumbnail) assertDigest(content, path);
     return content;
   });
 }
@@ -171,24 +158,19 @@ export function canViewPhoto(family: Family, session: Session, reference: string
     return true;
   return !!family.profileRequests?.some(
     (request) =>
-      (session.role === 'admin' ||
-        (request.personId === session.personId &&
-          (request.userId
-            ? request.userId === session.userId
-            : request.username === session.username))) &&
+      (session.role === 'admin' || isRequestOwner(session, request)) &&
       (request.before.photo === reference || request.changes.photo === reference),
   );
 }
 
 export async function exportPhoto(photo: string) {
   if (!isStoredPhoto(photo)) return photo;
-  const { bucket } = await privateBucket();
-  const { data, error } = await bucket.download(photoPath(photo));
-  if (error || !data)
+  const bucket = await privateBucket(),
+    path = photoPath(photo);
+  const content = await download(bucket, path);
+  if (!content)
     throw new HttpError(503, 'Foto tidak dapat disertakan dalam salinan JSON. Coba lagi.');
-  const content = Buffer.from(await data.arrayBuffer());
-  if (digest(content) !== photoPath(photo).slice('profiles/'.length, -'.webp'.length))
-    throw new HttpError(503, 'Verifikasi foto gagal.');
+  assertDigest(content, path);
   return `data:image/webp;base64,${content.toString('base64')}`;
 }
 

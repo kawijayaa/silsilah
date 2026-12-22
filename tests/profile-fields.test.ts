@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest';
-import { normalizePerson, sortEducation } from '../src/lib/profile-fields';
-import { personSchema, validateEducation } from '../src/lib/validation';
+import {
+  educationYears,
+  normalizePerson,
+  sortEducation,
+  whatsappNumber,
+} from '../src/lib/profile-fields';
+import { personSchema } from '../src/lib/validation';
 import { seedFamily } from '../src/lib/seed';
 it('preserves legacy education and sorts newer studies first', () => {
   const records = sortEducation([
@@ -27,20 +32,22 @@ it('retains preferred nicknames and deduplicates aliases while migrating legacy 
   expect(normalized.socialLinks).toEqual([]);
 });
 
-it('requires education level and both years for API writes while still reading legacy data', () => {
-  const record = {
-    institution: 'University',
-    qualification: 'Engineering',
-    years: '',
-    level: 'S1',
-    startYear: '2000',
-    endYear: '2004',
-  };
-  expect(() => validateEducation([record])).not.toThrow();
-  expect(() => validateEducation([{ ...record, startYear: '' }])).toThrow();
-  expect(() => validateEducation([{ ...record, endYear: '' }])).toThrow();
-  expect(() => validateEducation([{ ...record, level: '' }])).toThrow();
-  expect(() =>
-    personSchema.parse({ ...seedFamily(0).people[0], education: [{ ...record, endYear: '1999' }] }),
-  ).toThrow();
+it('accepts education with unknown years or level but rejects reversed years', () => {
+  const save = (record: object) =>
+    personSchema.parse({
+      ...seedFamily(0).people[0],
+      education: [{ institution: 'SDN 1', qualification: '', ...record }],
+    }).education[0];
+  expect(save({ level: 'SD' })).toMatchObject({ level: 'SD', startYear: '', endYear: '' });
+  expect(save({})).toMatchObject({ level: '' });
+  expect(educationYears(save({ startYear: '1980' }))).toBe('1980–…');
+  expect(educationYears(save({ endYear: '1986' }))).toBe('…–1986');
+  expect(educationYears(save({}))).toBe('');
+  expect(() => save({ startYear: '2000', endYear: '1999' })).toThrow();
+});
+it('gives WhatsApp numbers a country code', () => {
+  expect(whatsappNumber('0812-3456-789')).toBe('628123456789');
+  expect(whatsappNumber('+62 812 3456 789')).toBe('628123456789');
+  expect(whatsappNumber('62812 3456 789')).toBe('628123456789');
+  expect(whatsappNumber('0044 20 7946 0000')).toBe('442079460000');
 });

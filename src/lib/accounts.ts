@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, chmod } from 'node:fs/promises';
-import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import { databaseClient } from './supabase';
+import { hosted, readOnly, withSqlite } from './storage';
 import type { Role } from './types';
 import { HttpError } from './http';
 export interface Account {
@@ -27,42 +27,31 @@ export function accountVersion(user: Account) {
     .digest('hex')
     .slice(0, 24);
 }
-const hosted = () => !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
-const client = databaseClient;
-async function local<T>(fn: (db: import('node:sqlite').DatabaseSync) => T): Promise<T> {
-  const directory = process.env.SILSILAH_DATA_DIR || path.join(process.cwd(), '.data');
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  const { DatabaseSync } = await import('node:sqlite');
-  const file = path.join(directory, 'accounts.sqlite');
-  const db = new DatabaseSync(file);
-  try {
-    db.exec(
-      "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('family','admin')), member_id TEXT, active INTEGER NOT NULL DEFAULT 1, version INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+const local = <T>(use: (db: DatabaseSync) => T) => withSqlite('accounts.sqlite', prepare, use);
+function prepare(db: DatabaseSync) {
+  db.exec(
+    "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('family','admin')), member_id TEXT, active INTEGER NOT NULL DEFAULT 1, version INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+  );
+  const migrated = () =>
+    (db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).some(
+      (column) => column.name === 'member_ids',
     );
-    const columns = db.prepare('PRAGMA table_info(users)').all() as { name: string }[];
-    if (!columns.some((column) => column.name === 'member_ids')) {
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        // Recheck under the write lock in case another request migrated first.
-        const lockedColumns = db.prepare('PRAGMA table_info(users)').all() as { name: string }[];
-        if (!lockedColumns.some((column) => column.name === 'member_ids')) {
-          db.exec('ALTER TABLE users ADD COLUMN member_ids TEXT');
-          const update = db.prepare('UPDATE users SET member_ids=? WHERE id=?');
-          for (const row of db
-            .prepare('SELECT id,member_id FROM users WHERE member_id IS NOT NULL')
-            .all() as { id: string; member_id: string }[])
-            update.run(JSON.stringify([row.member_id]), row.id);
-        }
-        db.exec('COMMIT');
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
+  if (migrated()) return;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    // Recheck under the write lock in case another request migrated first.
+    if (!migrated()) {
+      db.exec('ALTER TABLE users ADD COLUMN member_ids TEXT');
+      const update = db.prepare('UPDATE users SET member_ids=? WHERE id=?');
+      for (const row of db
+        .prepare('SELECT id,member_id FROM users WHERE member_id IS NOT NULL')
+        .all() as { id: string; member_id: string }[])
+        update.run(JSON.stringify([row.member_id]), row.id);
     }
-    await chmod(file, 0o600);
-    return fn(db);
-  } finally {
-    db.close();
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
   }
 }
 const fromRow = (row: unknown): Account | null =>
@@ -78,7 +67,7 @@ const fromRow = (row: unknown): Account | null =>
     : null;
 export async function listAccounts(): Promise<Account[]> {
   if (hosted()) {
-    const { data, error } = await client()
+    const { data, error } = await databaseClient()
       .from('family_users')
       .select(
         'id,username,password_hash,role,member_id,member_ids,active,version,created_at,updated_at',
@@ -88,7 +77,7 @@ export async function listAccounts(): Promise<Account[]> {
     if (error) throw new HttpError(503, 'Penyimpanan akun belum tersedia.');
     return data as Account[];
   }
-  if (process.env.VERCEL || process.env.NETLIFY) return [];
+  if (readOnly()) return [];
   return local((db) =>
     db
       .prepare('SELECT * FROM users ORDER BY username LIMIT 1000')
@@ -101,7 +90,7 @@ export async function findAccount(
   by: 'id' | 'username' = 'id',
 ): Promise<Account | null> {
   if (hosted()) {
-    const { data, error } = await client()
+    const { data, error } = await databaseClient()
       .from('family_users')
       .select(
         'id,username,password_hash,role,member_id,member_ids,active,version,created_at,updated_at',
@@ -111,7 +100,7 @@ export async function findAccount(
     if (error) throw new HttpError(503, 'Penyimpanan akun belum tersedia.');
     return data as Account | null;
   }
-  if (process.env.VERCEL || process.env.NETLIFY) return null;
+  if (readOnly()) return null;
   return local((db) => fromRow(db.prepare(`SELECT * FROM users WHERE ${by} = ?`).get(value)));
 }
 export async function createAccount(
@@ -136,7 +125,7 @@ export async function createAccount(
       updated_at: now,
     };
   if (hosted()) {
-    const { error } = await client().from('family_users').insert(account);
+    const { error } = await databaseClient().from('family_users').insert(account);
     if (error)
       throw new HttpError(
         error.code === '23505' ? 409 : 503,
@@ -144,8 +133,7 @@ export async function createAccount(
       );
     return account;
   }
-  if (process.env.VERCEL || process.env.NETLIFY)
-    throw new HttpError(403, 'Demo ini hanya dapat dibaca.');
+  if (readOnly()) throw new HttpError(403, 'Demo ini hanya dapat dibaca.');
   return local((db) => {
     try {
       db.prepare(
@@ -182,7 +170,7 @@ export async function updateAccount(
     updated_at: new Date().toISOString(),
   };
   if (hosted()) {
-    const { data, error } = await client()
+    const { data, error } = await databaseClient()
       .from('family_users')
       .update({
         role: next.role,
@@ -223,7 +211,7 @@ export async function updateAccount(
 
 export async function deleteAccount(previous: Account): Promise<void> {
   if (hosted()) {
-    const { data, error } = await client()
+    const { data, error } = await databaseClient()
       .from('family_users')
       .delete()
       .eq('id', previous.id)
@@ -233,8 +221,7 @@ export async function deleteAccount(previous: Account): Promise<void> {
     if (!data?.length) throw new HttpError(409, 'Akun telah berubah. Muat ulang daftar akun.');
     return;
   }
-  if (process.env.VERCEL || process.env.NETLIFY)
-    throw new HttpError(403, 'Demo ini hanya dapat dibaca.');
+  if (readOnly()) throw new HttpError(403, 'Demo ini hanya dapat dibaca.');
   await local((db) => {
     const result = db
       .prepare('DELETE FROM users WHERE id=? AND version=?')

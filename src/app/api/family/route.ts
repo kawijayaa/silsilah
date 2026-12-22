@@ -7,9 +7,9 @@ import { cachedGraph } from '@/lib/graph-cache';
 import { NextRequest } from 'next/server';
 import { authorized, errorResponse, HttpError, json } from '@/lib/http';
 import { readFamily } from '@/lib/store';
-import { summary } from '@/lib/types';
-import { generationLabel, Kinship, searchPeople, visiblePeople } from '@/lib/kinship';
-import { sessionValid } from '@/lib/auth';
+import { summary, type ParentLink, type Partnership } from '@/lib/types';
+import { translate } from '@/lib/i18n';
+import { graphDepth, Kinship, searchPeople, visiblePeople } from '@/lib/kinship';
 import { isStoredPhoto } from '@/lib/photo-reference';
 import { exportPeopleWithPhotos } from '@/lib/photo-store';
 import { storedPhotoResponse } from '@/lib/photo-response';
@@ -18,7 +18,6 @@ export const GET = withRequestData(async (req: NextRequest) => {
   try {
     const session = await authorized(),
       f = await readFamily();
-    if (!sessionValid(session, f)) throw new HttpError(401, 'Silakan masuk kembali.');
     const q = req.nextUrl.searchParams,
       kind = q.get('kind') || 'graph',
       active = f.people.filter((p) => !p.archived);
@@ -70,22 +69,18 @@ export const GET = withRequestData(async (req: NextRequest) => {
     if (kind === 'profile') {
       const p = active.find((p) => p.id === q.get('id'));
       if (!p) throw new HttpError(404, 'Anggota tidak ditemukan.');
-      const ref = q.get('ref') || 'siti',
+      const ref = q.get('ref') || session.personId || '',
         kinship = new Kinship(f);
+      const relative = <T extends ParentLink | Partnership>(link: T, id: string) => {
+        const other = byId.get(id);
+        return other ? [{ ...link, person: summary(other) }] : [];
+      };
       const links = f.parents
         .filter((e) => e.parent === p.id || e.child === p.id)
-        .map((e) => ({
-          ...e,
-          person: summary(byId.get(e.parent === p.id ? e.child : e.parent) || p),
-        }))
-        .filter((e) => active.some((x) => x.id === (e.parent === p.id ? e.child : e.parent)));
+        .flatMap((e) => relative(e, e.parent === p.id ? e.child : e.parent));
       const partners = f.partners
         .filter((e) => e.a === p.id || e.b === p.id)
-        .map((e) => ({
-          ...e,
-          person: summary(byId.get(e.a === p.id ? e.b : e.a) || p),
-        }))
-        .filter((e) => active.some((x) => x.id === (e.a === p.id ? e.b : e.a)));
+        .flatMap((e) => relative(e, e.a === p.id ? e.b : e.a));
       return json({ person: p, relation: kinship.relate(ref, p.id), links, partners });
     }
     if (kind === 'photo') {
@@ -139,7 +134,10 @@ export const GET = withRequestData(async (req: NextRequest) => {
         .filter(
           (entry) =>
             (!person || entry.person === person) &&
-            (!text || `${entry.action} ${entry.actor}`.toLocaleLowerCase('id-ID').includes(text)),
+            (!text ||
+              [entry.action, entry.actor, translate(entry.action, 'en')].some((value) =>
+                value.toLocaleLowerCase('id-ID').includes(text),
+              )),
         );
       return json({
         entries: entries.slice(offset, offset + limit),
@@ -171,13 +169,12 @@ export const GET = withRequestData(async (req: NextRequest) => {
         },
       );
     }
-    const focus = q.get('focus') || 'siti',
-      ref = q.get('ref') || 'siti',
-      depth = Math.max(1, Math.min(6, Number(q.get('depth')) || 2)),
+    const start = familyMeta(f, session).startingPerson?.id || '';
+    const focus = q.get('focus') || start,
+      ref = q.get('ref') || start,
+      depth = graphDepth(q.get('depth')),
       mode = q.get('mode') || 'all';
-    // One `p` parameter per member keeps IDs containing commas intact; the
-    // comma-separated `path` form remains for older clients.
-    const extra = (q.has('p') ? q.getAll('p') : (q.get('path') || '').split(',')).slice(0, 100);
+    const extra = q.getAll('p').slice(0, 100);
     const branch = q.get('branch');
     if (branch && !(f.branches || []).some((item) => item.id === branch))
       throw new HttpError(404, 'Cabang keluarga tidak ditemukan.');

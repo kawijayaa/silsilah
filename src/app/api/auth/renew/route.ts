@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { withRequestData } from '@/lib/request-data';
-import { getSession, setSessionCookie } from '@/lib/auth';
+import { config, getSession, setSessionCookie } from '@/lib/auth';
 import { errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { findDevice, rotateDevice, ROTATE_MS } from '@/lib/devices';
 export const runtime = 'nodejs';
@@ -16,7 +16,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
     // A pending token means the last response was lost or is still in flight: reissue.
     if (!device.pending_hash && Date.now() - device.rotated_at < ROTATE_MS)
       return json({ ok: true });
-    const token = await rotateDevice(device);
+    const token = await rotateDevice(device, config().secret);
     const res = json({ ok: true });
     if (token)
       setSessionCookie(res, req, { ...session, deviceToken: token, exp: device.expires_at });

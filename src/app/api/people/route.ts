@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { authorized, body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { mutateFamily, readFamily } from '@/lib/store';
+import { addAudit } from '@/lib/audit';
 import { preparePhoto } from '@/lib/photo-store';
 import {
   assertParentLink,
@@ -11,9 +12,7 @@ import {
   memberLinkSchema,
   personSchema,
   validateLifeDates,
-  validateEducation,
 } from '@/lib/validation';
-import { validateBranchAssignments } from '@/lib/branches';
 import { sessionValid } from '@/lib/auth';
 export const runtime = 'nodejs';
 export const POST = withRequestData(async (req: NextRequest) => {
@@ -28,7 +27,6 @@ export const POST = withRequestData(async (req: NextRequest) => {
     if (b.action === 'save') {
       input = personSchema.parse(b.person);
       validateLifeDates(input);
-      validateEducation(input.education);
       const current = (await readFamily()).people.find((p) => p.id === b.id && !p.archived);
       input.photo = await preparePhoto(input.photo, { allowedReference: current?.photo });
     }
@@ -38,7 +36,6 @@ export const POST = withRequestData(async (req: NextRequest) => {
       let personId = String(b.id || ''),
         action = '';
       if (b.action === 'save' && input) {
-        validateBranchAssignments(f, input.branchIds);
         if (personId) {
           const p = f.people.find((p) => p.id === personId && !p.archived);
           if (!p) throw new HttpError(404, 'Anggota tidak ditemukan.');
@@ -61,21 +58,6 @@ export const POST = withRequestData(async (req: NextRequest) => {
       } else if (b.action === 'archive' || b.action === 'restore') {
         const p = f.people.find((p) => p.id === personId);
         if (!p) throw new HttpError(404, 'Anggota tidak ditemukan.');
-        if (b.action === 'restore') {
-          for (const e of f.parents.filter((e) => e.parent === personId || e.child === personId)) {
-            const other = f.people.find(
-              (x) => x.id === (e.parent === personId ? e.child : e.parent),
-            );
-            if (other && !other.archived) {
-              const copy = {
-                ...f,
-                people: f.people.map((x) => (x.id === personId ? { ...x, archived: false } : x)),
-                parents: f.parents.filter((x) => x.id !== e.id),
-              };
-              assertParentLink(copy, e.parent, e.child, e.type);
-            }
-          }
-        }
         p.archived = b.action === 'archive';
         p.version++;
         action = `${p.archived ? 'Mengarsipkan' : 'Memulihkan'} ${p.name}`;
@@ -100,20 +82,17 @@ export const POST = withRequestData(async (req: NextRequest) => {
         action = `Menambah hubungan ${f.people.find((p) => p.id === from)!.name} → ${f.people.find((p) => p.id === to)!.name}`;
       } else if (b.action === 'unlink') {
         const id = String(b.linkId || '');
-        const found = f.parents.find((e) => e.id === id) || f.partners.find((e) => e.id === id);
-        if (!found) throw new HttpError(404, 'Hubungan tidak ditemukan.');
+        const parent = f.parents.find((e) => e.id === id),
+          partner = f.partners.find((e) => e.id === id);
+        if (!parent && !partner) throw new HttpError(404, 'Hubungan tidak ditemukan.');
+        const [from, to] = parent ? [parent.parent, parent.child] : [partner!.a, partner!.b];
+        const name = (id: string) => f.people.find((p) => p.id === id)?.name || '—';
         f.parents = f.parents.filter((e) => e.id !== id);
         f.partners = f.partners.filter((e) => e.id !== id);
-        action = 'Menghapus hubungan keluarga';
+        personId = to;
+        action = `Menghapus hubungan ${name(from)} → ${name(to)}`;
       } else throw new HttpError(400, 'Tindakan tidak dikenali.');
-      f.audit.push({
-        id: randomUUID(),
-        at: new Date().toISOString(),
-        actor: session.username,
-        action,
-        person: personId,
-      });
-      f.audit = f.audit.slice(-1000);
+      addAudit(f, session.username, action, personId);
       return { id: personId };
     });
     return json(result);
