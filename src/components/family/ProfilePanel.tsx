@@ -160,7 +160,7 @@ export default function ProfilePanel({
                 </Button>
               )}
             </div>
-            <ProfileDetails person={person} />
+            <ProfileDetails person={person} contactsHidden={profile.contactsHidden} />
             <Relatives profile={profile} onSelect={onSelect} />
             {role === 'family' && writable && (
               <section className="family-profile-requests">
@@ -320,7 +320,7 @@ function Tags({ values }: { values: string[] }) {
     </div>
   );
 }
-function ProfileDetails({ person }: { person: Person }) {
+function ProfileDetails({ person, contactsHidden }: { person: Person; contactsHidden?: boolean }) {
   const { t, locale } = usePreferences();
   const age = memberAge(person.dob, person.deceased, person.dod);
   const links = (person.socialLinks || []).filter((link) => /^https?:\/\//i.test(link.url));
@@ -372,6 +372,10 @@ function ProfileDetails({ person }: { person: Person }) {
               </p>
             ))}
           </div>
+        ) : contactsHidden ? (
+          <span className="muted">
+            {t('Kontak anak hanya terlihat oleh orang tua, wali, dan pengelola.')}
+          </span>
         ) : null}
       </Field>
       <Field label={t('Riwayat pendidikan')}>

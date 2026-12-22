@@ -5,6 +5,8 @@ export const ownUrlPage = (page: Page) =>
   page === 'manage' || page === 'requests' || page === 'proposals';
 export type Profile = {
   person: Person;
+  /** A child's contact details, withheld from accounts outside the immediate family. */
+  contactsHidden?: boolean;
   relation: Relation;
   links: (ParentLink & { person: Summary })[];
   partners: (Partnership & { person: Summary })[];

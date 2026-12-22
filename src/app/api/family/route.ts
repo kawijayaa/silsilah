@@ -1,6 +1,7 @@
 import { canChooseIdentity } from '@/lib/member-access';
 import { memberAge } from '@/lib/dates';
 import { findRelatives, relativeKinds, type RelativeKind } from '@/lib/relative-search';
+import { canSeeContacts, withoutContacts } from '@/lib/privacy';
 import { familyMeta } from '@/lib/family-meta';
 import { timed, withRequestData } from '@/lib/request-data';
 import { cachedGraph } from '@/lib/graph-cache';
@@ -81,7 +82,14 @@ export const GET = withRequestData(async (req: NextRequest) => {
       const partners = f.partners
         .filter((e) => e.a === p.id || e.b === p.id)
         .flatMap((e) => relative(e, e.a === p.id ? e.b : e.a));
-      return json({ person: p, relation: kinship.relate(ref, p.id), links, partners });
+      const contactsHidden = !canSeeContacts(session, p, f);
+      return json({
+        person: contactsHidden ? withoutContacts(p) : p,
+        contactsHidden,
+        relation: kinship.relate(ref, p.id),
+        links,
+        partners,
+      });
     }
     if (kind === 'photo') {
       const p = active.find((p) => p.id === q.get('id'));
