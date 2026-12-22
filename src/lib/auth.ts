@@ -23,6 +23,8 @@ export function isDemo() {
 const DEMO_PASSWORDS = ['keluarga123', 'admin12345'];
 /** Demo builds keep a sample family login so the family view can be tried. */
 export const DEMO_FAMILY = { username: 'keluarga', password: 'keluarga123' };
+/** The sample login is a household account: whoever tries it picks one of these. */
+export const DEMO_FAMILY_MEMBERS = ['adi', 'siti', 'budi', 'naufal', 'rahmat'];
 /** Production cookies are always Secure: TLS often terminates before the app. */
 export function secureCookie(request: NextRequest) {
   return process.env.NODE_ENV === 'production' || request.nextUrl.protocol === 'https:';
@@ -301,6 +303,7 @@ export async function demoFamilyAccount(): Promise<Account | null> {
       password_hash: await passwordHash(DEMO_FAMILY.password),
       role: 'family',
       member_id: null,
+      member_ids: DEMO_FAMILY_MEMBERS,
     });
   } catch (error) {
     if (error instanceof HttpError && error.status === 409)

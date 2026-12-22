@@ -1,10 +1,13 @@
 'use client';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
-import { Copy, Fingerprint, Link2, MessageCircle, Plus, Smartphone, Trash2 } from 'lucide-react';
+import { Fingerprint, KeyRound, Link2, Plus, Smartphone, Trash2 } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import type { PublicAccount } from '@/lib/accounts';
+import RecoveryCodeCard from './RecoveryCodeCard';
+import ShareLink, { inviteUrl } from './ShareLink';
 import { api, Modal } from './shared';
 import { confirmAction } from './Confirmation';
 import { withFreshIdentity } from './Reauth';
@@ -21,6 +24,8 @@ type Overview = {
   }[];
   passkeys: { id: string; label: string; createdAt: number; lastUsedAt: number | null }[];
   invite: { expiresAt: number } | null;
+  code: { createdAt: number } | null;
+  helperIds: string[];
 };
 export default function DeviceAccess({
   account,
@@ -28,7 +33,7 @@ export default function DeviceAccess({
   self = false,
   onClose,
 }: {
-  account: PublicAccount;
+  account: PublicAccount & { members?: { id: string; name: string | null }[] };
   writable: boolean;
   /** The signed-in user's own account, which can add a passkey on this device. */
   self?: boolean;
@@ -41,7 +46,7 @@ export default function DeviceAccess({
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [link, setLink] = useState(''),
-    [qr, setQr] = useState('');
+    [code, setCode] = useState('');
   const date = (value: number) =>
     new Date(value).toLocaleDateString(locale === 'en' ? 'en-GB' : 'id-ID', {
       day: 'numeric',
@@ -61,25 +66,19 @@ export default function DeviceAccess({
       });
     return () => controller.abort();
   }, [account.id, revision]);
-  async function act(action: string, id?: string) {
+  async function act(action: string, id?: string, helperIds?: string[]) {
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      const result = await api<{ token?: string }>('/api/devices', {
+      const result = await api<{ token?: string; code?: string }>('/api/devices', {
         method: 'POST',
-        body: JSON.stringify({ action, accountId: account.id, id }),
+        body: JSON.stringify({ action, accountId: account.id, id, helperIds }),
       });
-      if (result.token) {
-        // The fragment never leaves the browser, so servers and previews never see the token.
-        const url = `${window.location.origin}/masuk/undangan#${result.token}`;
-        setLink(url);
-        setQr(await QRCode.toDataURL(url, { margin: 1, width: 440 }));
-      }
-      if (action === 'cancel-invite') {
-        setLink('');
-        setQr('');
-      }
+      if (result.token) setLink(inviteUrl(result.token));
+      if (result.code) setCode(result.code);
+      if (action === 'cancel-invite') setLink('');
+      if (action === 'delete-code') setCode('');
       setRevision((value) => value + 1);
       return true;
     } catch (e) {
@@ -130,46 +129,11 @@ export default function DeviceAccess({
                 )}
               </p>
               {link ? (
-                <div className="invite-qr">
-                  {qr && <img src={qr} alt={t('Kode QR undangan')} />}
-                  <input
-                    readOnly
-                    value={link}
-                    aria-label={t('Tautan undangan')}
-                    onFocus={(e) => e.target.select()}
-                  />
-                  <div className="invite-actions">
-                    <Button
-                      variant="outline"
-
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(link);
-                          setNotice(t('Tautan disalin.'));
-                        } catch {
-                          setError(t('Salin tautan secara manual.'));
-                        }
-                      }}
-                    >
-                      <Copy size={16} />
-                      {t('Salin tautan')}
-                    </Button>
-                    <a
-                      className={buttonVariants({ variant: 'outline' })}
-                      href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <MessageCircle size={16} />
-                      {t('Kirim lewat WhatsApp')}
-                    </a>
-                  </div>
-                  <small className="muted">
-                    {t(
-                      'Tautan hanya ditampilkan sekali, berlaku 3 hari, dan hanya untuk satu perangkat.',
-                    )}
-                  </small>
-                </div>
+                <ShareLink
+                  link={link}
+                  message={shareText}
+                  note="Tautan hanya ditampilkan sekali, berlaku 3 hari, dan hanya untuk satu perangkat."
+                />
               ) : overview?.invite ? (
                 <p className="muted">
                   {t(`Ada undangan aktif hingga ${date(overview.invite.expiresAt)}.`)}
@@ -199,6 +163,58 @@ export default function DeviceAccess({
                 <small className="muted">{t('Aktifkan akun sebelum membuat undangan.')}</small>
               )}
             </section>
+            <section>
+              <h3>{t('Kode pemulihan di kertas')}</h3>
+              <p className="muted">
+                {overview?.code
+                  ? t(
+                      `Kode dibuat ${date(overview.code.createdAt)}. Kode baru menggantikan yang lama.`,
+                    )
+                  : t(
+                      'Cetak dan serahkan langsung. Kode ini membuka akun jika ponselnya hilang atau rusak.',
+                    )}
+              </p>
+              {code && (
+                <RecoveryCodeCard
+                  code={code}
+                  name={
+                    account.members
+                      ?.map((member) => member.name)
+                      .filter(Boolean)
+                      .join(', ') || account.username
+                  }
+                />
+              )}
+              <div className="invite-actions">
+                <Button
+                  variant="outline"
+                  disabled={!writable || busy || !account.active}
+                  onClick={() => act('create-code')}
+                >
+                  <KeyRound size={16} />
+                  {t(overview?.code ? 'Buat kode baru' : 'Buat kode pemulihan')}
+                </Button>
+                {overview?.code && (
+                  <Button
+                    variant="outline"
+                    disabled={!writable || busy}
+                    onClick={() => act('delete-code')}
+                  >
+                    {t('Hapus kode')}
+                  </Button>
+                )}
+              </div>
+            </section>
+            {overview && (
+              <Helpers
+                account={account}
+                selected={overview.helperIds}
+                disabled={!writable || busy}
+                onSave={async (ids) => {
+                  if (await act('set-helpers', undefined, ids)) setNotice(t('Pembantu disimpan.'));
+                }}
+              />
+            )}
             <section>
               <h3>{t('Perangkat yang masuk')}</h3>
               {!overview ? (
@@ -331,5 +347,80 @@ export default function DeviceAccess({
         </section>
       </div>
     </Modal>
+  );
+}
+
+type AccountOption = PublicAccount & { members?: { id: string; name: string | null }[] };
+/** Relatives an admin trusts to let this account back in. */
+function Helpers({
+  account,
+  selected,
+  disabled,
+  onSave,
+}: {
+  account: PublicAccount;
+  selected: string[];
+  disabled: boolean;
+  onSave: (ids: string[]) => void;
+}) {
+  const { t } = usePreferences();
+  const [options, setOptions] = useState<AccountOption[] | null>(null),
+    [chosen, setChosen] = useState(selected),
+    [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let stale = false;
+    api<{ accounts: AccountOption[] }>('/api/accounts', { silent: true })
+      .then((result) => {
+        if (stale) return;
+        const usable = result.accounts.filter(
+          (option) => option.role === 'family' && option.active && option.id !== account.id,
+        );
+        setOptions(usable);
+        // A helper whose account was disabled can no longer help, so saving drops them.
+        setChosen((ids) => ids.filter((id) => usable.some((option) => option.id === id)));
+      })
+      .catch(() => {
+        if (!stale) setFailed(true);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [account.id]);
+  const changed = [...chosen].sort().join() !== [...selected].sort().join();
+  return (
+    <section>
+      <h3>{t('Keluarga yang dapat membantu')}</h3>
+      <p className="muted">
+        {t(
+          'Pilih kerabat yang dipercaya untuk membuatkan tautan masuk jika anggota ini terkunci. Mereka tidak melihat kata sandi. Maksimal 5.',
+        )}
+      </p>
+      {failed && <p className="error">{t('Daftar akun gagal dimuat.')}</p>}
+      {options && !options.length && <p className="muted">{t('Belum ada akun keluarga lain.')}</p>}
+      <div className="helper-options">
+        {options?.map((option) => {
+          const names = (option.members || []).map((member) => member.name).filter(Boolean);
+          return (
+            <Label className="checkbox" key={option.id}>
+              <Checkbox
+                checked={chosen.includes(option.id)}
+                disabled={disabled || (chosen.length >= 5 && !chosen.includes(option.id))}
+                onCheckedChange={(value) =>
+                  setChosen((ids) =>
+                    value === true ? [...ids, option.id] : ids.filter((id) => id !== option.id),
+                  )
+                }
+              />
+              {names.join(', ') || option.username}
+            </Label>
+          );
+        })}
+      </div>
+      {changed && options && (
+        <Button disabled={disabled} onClick={() => onSave(chosen)}>
+          {t('Simpan pembantu')}
+        </Button>
+      )}
+    </section>
   );
 }

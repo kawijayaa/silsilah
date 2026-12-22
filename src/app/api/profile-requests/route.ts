@@ -1,4 +1,4 @@
-import { canRequestProfileChange } from '@/lib/member-access';
+import { canRequestProfileChange, isLinkedAccount } from '@/lib/member-access';
 import { withRequestData } from '@/lib/request-data';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
@@ -6,7 +6,7 @@ import { preparePhoto } from '@/lib/photo-store';
 import { authorized, body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { readFamily, mutateFamily } from '@/lib/store';
 import { addAudit } from '@/lib/audit';
-import { requireFresh, sessionValid } from '@/lib/auth';
+import { isFresh, requireFresh, sessionValid } from '@/lib/auth';
 import { memberLinkSchema, personSchema, validateLifeDates } from '@/lib/validation';
 import {
   autoApproveRequest,
@@ -47,15 +47,18 @@ export const GET = withRequestData(async (req: NextRequest) => {
         )
         .map((r) => {
           const personName = f.people.find((p) => p.id === r.personId)?.name || requestedName(r);
+          const actingName =
+            r.actingPersonId && f.people.find((p) => p.id === r.actingPersonId)?.name;
           const linkName = r.link && f.people.find((p) => p.id === r.link!.of)?.name;
           const coParentName = r.link?.coParent
             ? f.people.find((p) => p.id === r.link!.coParent)?.name
             : undefined;
-          if (!compact) return { ...r, personName, linkName, coParentName };
+          if (!compact) return { ...r, personName, actingName, linkName, coParentName };
           const { before: _before, changes, ...metadata } = r;
           return {
             ...metadata,
             personName,
+            actingName,
             linkName,
             coParentName,
             changedFields: Object.keys(changes),
@@ -90,6 +93,11 @@ export const POST = withRequestData(async (req: NextRequest) => {
       });
       return json({ autoApprove });
     }
+    if (action === 'submit' && session.role === 'family' && !isLinkedAccount(session))
+      throw new HttpError(
+        403,
+        'Minta pengelola menautkan akun ini ke profil Anda terlebih dahulu.',
+      );
     // Submitting without an id proposes a new member joined to an existing one.
     const link = action === 'submit' && !b.id ? memberLinkSchema.parse(b.link) : undefined;
     const id = link ? '' : z.string().min(1).max(100).parse(b.id);
@@ -97,8 +105,6 @@ export const POST = withRequestData(async (req: NextRequest) => {
       throw new HttpError(403, 'Hanya anggota keluarga yang dapat mengajukan anggota baru.');
     if (action === 'submit' && !link && !canRequestProfileChange(session, id))
       throw new HttpError(403, 'Anda hanya dapat mengajukan perubahan profil sendiri.');
-    // A long-lived device session may only view; changes need a recent identity check.
-    if (action === 'submit') requireFresh(session);
     const input = action === 'submit' ? personSchema.parse(b.person) : null;
     if (input) {
       validateLifeDates(input);
@@ -110,21 +116,24 @@ export const POST = withRequestData(async (req: NextRequest) => {
     const result = await mutateFamily((f) => {
       if (!sessionValid(session, f))
         throw new HttpError(401, 'Sesi berakhir. Silakan masuk kembali.');
-      const r =
-        action === 'submit'
-          ? autoApproveRequest(
-              f,
-              link
-                ? submitMemberRequest(f, session, input!, link)
-                : submitProfileRequest(f, session, id, input!),
-            )
-          : reviewProfileRequest(
-              f,
-              session,
-              id,
-              action,
-              typeof b.reason === 'string' ? b.reason : '',
-            );
+      const submitted =
+        action === 'submit' &&
+        (link
+          ? submitMemberRequest(f, session, input!, link)
+          : submitProfileRequest(f, session, id, input!));
+      // Anyone signed in may propose, because an admin reviews it. Skipping that review
+      // needs a recent identity check, so a borrowed phone cannot change the tree.
+      const r = submitted
+        ? isFresh(session)
+          ? autoApproveRequest(f, submitted)
+          : submitted
+        : reviewProfileRequest(
+            f,
+            session,
+            id,
+            action as 'approve' | 'reject',
+            typeof b.reason === 'string' ? b.reason : '',
+          );
       addAudit(
         f,
         session.username,

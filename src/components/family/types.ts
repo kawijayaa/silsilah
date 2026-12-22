@@ -1,8 +1,8 @@
 import type { ParentLink, Partnership, Person, Relation, Summary } from '@/lib/types';
-export type Page = 'tree' | 'relations' | 'manage' | 'requests' | 'proposals';
+export type Page = 'tree' | 'relations' | 'manage' | 'requests' | 'proposals' | 'account';
 /** Pages with their own URL, reached by a full navigation and without the graph. */
 export const ownUrlPage = (page: Page) =>
-  page === 'manage' || page === 'requests' || page === 'proposals';
+  page === 'manage' || page === 'requests' || page === 'proposals' || page === 'account';
 export type Profile = {
   person: Person;
   /** A child's contact details, withheld from accounts outside the immediate family. */

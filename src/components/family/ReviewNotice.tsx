@@ -63,7 +63,7 @@ export default function ReviewNotice({
         {reviewed.map((request) => (
           <p key={request.id}>
             {t(
-              `${request.link ? 'Usulan anggota baru' : 'Perubahan profil'} ${request.personName} ${request.status === 'approved' ? 'disetujui' : 'ditolak'}.`,
+              `${request.link ? 'Permintaan anggota baru' : 'Perubahan profil'} ${request.personName} ${request.status === 'approved' ? 'disetujui' : 'ditolak'}.`,
             )}
             {request.status === 'rejected' && request.rejectionReason && (
               <small>

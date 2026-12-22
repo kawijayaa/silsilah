@@ -23,7 +23,7 @@ const fields: Record<string, string> = {
   username:
     'Nama pengguna harus 3–50 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung.',
   password: 'Kata sandi harus 10–128 karakter.',
-  memberIds: 'Maksimal 50 anggota per akun.',
+  memberIds: 'Maksimal 5 anggota per akun.',
   founderIds: 'Pilih satu atau dua leluhur pendiri.',
 };
 const records: Record<string, string> = {

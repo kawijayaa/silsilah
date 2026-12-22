@@ -12,6 +12,7 @@ test('initial metadata keeps family and admin visibility separate', () => {
     role: 'family',
     username: 'test',
     personId: 'siti',
+    memberIds: ['siti'],
     exp: 1,
     epoch: 1,
     credentialVersion: 'test',

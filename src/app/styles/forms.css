@@ -273,3 +273,136 @@
     justify-self: end;
   }
 }
+/* Recovery codes, helpers and account notices */
+.recovery-code {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.code-card {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 420px;
+  padding: 20px;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  background: var(--paper);
+  text-align: center;
+}
+.code-card h4 {
+  display: none;
+  font-size: 1.125rem;
+}
+/* Cameras need dark squares on white, also in the dark theme. */
+.code-card img {
+  width: 200px;
+  height: 200px;
+  padding: 8px;
+  border-radius: 6px;
+  background: #fff;
+}
+.recovery-digits {
+  font-size: clamp(1.125rem, 5.5vw, 1.375rem);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.code-card ol {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 16px 0 0 20px;
+  border-top: 1px solid var(--line);
+  list-style: decimal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.code-card-note {
+  max-width: 420px;
+  color: var(--muted);
+}
+.scam-note {
+  padding: 12px 14px;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+}
+.helper-options {
+  max-height: 320px;
+  overflow-y: auto;
+}
+.bulk-invite {
+  display: grid;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.bulk-invite summary {
+  min-height: 44px;
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.bulk-invite img {
+  width: 200px;
+  height: 200px;
+}
+.my-access {
+  max-width: 640px;
+}
+.my-access h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.my-access section > button {
+  justify-self: start;
+}
+.access-events {
+  display: grid;
+  gap: 10px;
+}
+.access-events small {
+  display: block;
+}
+.access-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--control-line);
+  background: var(--accent-soft);
+}
+.access-notice > svg {
+  flex: none;
+}
+.access-notice-text {
+  flex: 1 1 260px;
+}
+.access-notice ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media print {
+  body:has(.code-card) * {
+    visibility: hidden;
+  }
+  body:has(.code-card) .code-card,
+  body:has(.code-card) .code-card * {
+    visibility: visible;
+  }
+  body:has(.code-card) .code-card {
+    position: fixed;
+    inset: 0 auto auto 0;
+    border-color: #000;
+    background: #fff;
+    color: #000;
+  }
+  .code-card h4 {
+    display: block;
+  }
+}

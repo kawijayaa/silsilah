@@ -57,7 +57,7 @@ test('a device invite signs in once without a password and can be revoked on its
     // The token is dropped from the address bar and history straight away.
     expect(new URL(phone.url()).hash).toBe('');
     await phone.getByRole('button', { name: 'Masuk sebagai Siti Nurhaliza' }).click();
-    await phone.getByRole('button', { name: 'Nanti saja' }).click();
+    // This browser has no screen lock, so the fingerprint offer is skipped.
     await expect(phone).toHaveURL(`${origin}/`);
     expect((await phone.request.get('/api/family?kind=meta')).ok()).toBe(true);
 
@@ -272,6 +272,87 @@ test('an admin account adds its own passkey and signs in with it to a short admi
       await page.request.delete('/api/accounts', {
         headers,
         data: { id: current.id, version: current.version },
+      });
+  }
+});
+
+test('a locked-out relative gets back in with a printed code or a trusted helper', async ({
+  page,
+  browser,
+}) => {
+  const elder = await passwordlessAccount(page.request);
+  const created = await page.request.post('/api/accounts', {
+    headers,
+    data: {
+      action: 'create',
+      username: `helper-${Date.now()}`,
+      password: 'helper-password',
+      role: 'family',
+      memberIds: ['adi'],
+    },
+  });
+  const helper = (await created.json()).account as { id: string; username: string };
+  const phone = await newContext(browser);
+  const helperPhone = await newContext(browser);
+  const newPhone = await newContext(browser);
+  try {
+    await page.goto('/kelola/akun');
+    await page.getByRole('button', { name: `Perangkat ${elder.username}`, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: `Perangkat ${elder.username}`, exact: true });
+    await dialog.getByRole('checkbox', { name: 'Aditya Pratama', exact: true }).check();
+    await dialog.getByRole('button', { name: 'Simpan pembantu' }).click();
+    await expect(dialog.getByText('Pembantu disimpan.')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Buat kode pemulihan' }).click();
+    const code = (await dialog.locator('.recovery-digits').textContent())!;
+
+    const first = await phone.newPage();
+    await first.goto('/masuk');
+    await first.getByText('Tidak bisa masuk?').click();
+    await first.getByRole('link', { name: 'Masuk dengan kode pemulihan' }).click();
+    await first.getByLabel('Kode pemulihan').fill('AAAA-AAAA-AAAA-AAAA');
+    await first.getByRole('button', { name: 'Lanjut' }).click();
+    await expect(first.getByRole('alert').first()).toBeVisible();
+    await first.getByLabel('Kode pemulihan').fill(code.toLowerCase());
+    await first.getByRole('button', { name: 'Lanjut' }).click();
+    await first.getByRole('button', { name: 'Masuk sebagai Siti Nurhaliza' }).click();
+    await expect(first).toHaveURL(`${origin}/`);
+
+    const assistant = await helperPhone.newPage();
+    await assistant.goto('/masuk');
+    await assistant.getByLabel('Nama pengguna', { exact: true }).fill(helper.username);
+    await assistant.getByLabel('Kata sandi', { exact: true }).fill('helper-password');
+    await assistant.getByRole('button', { name: 'Masuk', exact: true }).click();
+    await expect(assistant).toHaveURL(`${origin}/`);
+    await assistant.goto('/akun');
+    await assistant.getByRole('button', { name: 'Bantu Siti Nurhaliza' }).click();
+    const link = await assistant.getByLabel('Tautan undangan').inputValue();
+    const second = await newPhone.newPage();
+    await second.goto(link);
+    await second.getByRole('button', { name: 'Masuk sebagai Siti Nurhaliza' }).click();
+    await expect(second).toHaveURL(`${origin}/`);
+
+    // The first phone hears about the second and can sign it out.
+    await first.goto('/');
+    await expect(first.locator('.access-notice')).toContainText(helper.username);
+    await first.getByRole('link', { name: 'Tidak, periksa' }).click();
+    await first
+      .getByRole('button', { name: /^Keluarkan / })
+      .first()
+      .click();
+    await first
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Keluarkan', exact: true })
+      .click();
+    await expect(first.getByText('Perangkat dikeluarkan.')).toBeVisible();
+    expect((await second.request.get('/api/family?kind=meta')).status()).toBe(401);
+  } finally {
+    await phone.close();
+    await helperPhone.close();
+    await newPhone.close();
+    for (const { id } of [elder, helper])
+      await page.request.delete('/api/accounts', {
+        headers,
+        data: { id, version: 1 },
       });
   }
 });

@@ -51,7 +51,7 @@ test('management subpages have their own URLs, work with Back, and reject unknow
 
 test('the requests page filters by status with counts', async ({ page }) => {
   await page.goto('/permintaan');
-  const tabs = page.getByRole('group', { name: 'Status usulan' });
+  const tabs = page.getByRole('group', { name: 'Status permintaan' });
   await expect(tabs.getByRole('button', { name: /^Menunggu tinjauan/ })).toHaveAttribute(
     'aria-pressed',
     'true',

@@ -36,13 +36,18 @@ const statusLabels = {
 export default function MemberProposals({
   relative,
   writable,
+  linked,
 }: {
   relative?: Summary;
   writable: boolean;
+  /** Whether an admin has linked this account to a member; others can only look. */
+  linked: boolean;
 }) {
   const { t, locale } = usePreferences();
   // A profile's "propose a relative" link opens the form with that person filled in.
-  const [adding, setAdding] = useState<{ of?: Summary } | null>(relative ? { of: relative } : null);
+  const [adding, setAdding] = useState<{ of?: Summary } | null>(
+    relative && linked ? { of: relative } : null,
+  );
   const [notice, setNotice] = useState('');
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,19 +77,24 @@ export default function MemberProposals({
   return (
     <div className="member-proposals">
       <SectionHeader
-        description={t('Anggota baru ditambahkan setelah usulan disetujui pengelola.')}
+        description={t('Anggota baru ditambahkan setelah permintaan disetujui pengelola.')}
       >
         <Button
-          disabled={!writable}
+          disabled={!writable || !linked}
           onClick={() => {
             setNotice('');
             setAdding({});
           }}
         >
           <UserPlus size={16} />
-          {t('Usulkan anggota')}
+          {t('Ajukan anggota baru')}
         </Button>
       </SectionHeader>
+      {!linked && (
+        <p className="scam-note">
+          {t('Minta pengelola menautkan akun ini ke profil Anda terlebih dahulu.')}
+        </p>
+      )}
       {notice && (
         <p className="success" role="status">
           {notice}
@@ -102,19 +112,19 @@ export default function MemberProposals({
               t(
                 status === 'approved'
                   ? 'Anggota baru langsung ditambahkan.'
-                  : 'Usulan dikirim untuk ditinjau.',
+                  : 'Permintaan dikirim untuk ditinjau.',
               ),
             );
             setReload((value) => value + 1);
           }}
         />
       )}
-      <section aria-label={t('Usulan saya')}>
+      <section aria-label={t('Permintaan saya')}>
         {loading && !proposals.length && (
           <Skeleton
             className="skeleton skeleton-panel"
             role="status"
-            aria-label={t('Memuat usulan…')}
+            aria-label={t('Memuat permintaan…')}
           />
         )}
         {loadError && (
@@ -130,7 +140,7 @@ export default function MemberProposals({
           </p>
         )}
         {!loading && !loadError && !proposals.length && (
-          <p className="table-empty">{t('Belum ada usulan.')}</p>
+          <p className="table-empty">{t('Belum ada permintaan.')}</p>
         )}
         {!!proposals.length && (
           <div className="table-wrap">

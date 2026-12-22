@@ -7,6 +7,7 @@ import {
   LogOut,
   Network,
   Settings2,
+  ShieldCheck,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -25,10 +26,13 @@ const sharedItems = [
 ] as const;
 const roleItems = {
   admin: [
-    { id: 'requests', label: 'Usulan', icon: ClipboardList },
+    { id: 'requests', label: 'Permintaan', icon: ClipboardList },
     { id: 'manage', label: 'Kelola keluarga', icon: LayoutDashboard },
   ],
-  family: [{ id: 'proposals', label: 'Usulan', icon: UserPlus }],
+  family: [
+    { id: 'proposals', label: 'Permintaan saya', icon: UserPlus },
+    { id: 'account', label: 'Akun saya', icon: ShieldCheck },
+  ],
 } as const;
 
 export default function Sidebar({
@@ -97,7 +101,7 @@ export default function Sidebar({
                 <Badge
                   variant="secondary"
                   className="pending-badge"
-                  aria-label={t('Usulan menunggu tinjauan')}
+                  aria-label={t('Permintaan menunggu tinjauan')}
                 >
                   {pendingRequests}
                 </Badge>

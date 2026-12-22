@@ -14,7 +14,6 @@ import {
   getSession,
   newSession,
   isFresh,
-  requireFresh,
   seal,
   secureCookie,
   setSessionCookie,
@@ -25,13 +24,14 @@ import { accountVersion, findAccount } from '@/lib/accounts';
 import {
   createDevice,
   deviceLabel,
-  findDevice,
   findPasskey,
   listPasskeys,
   savePasskey,
-  shortenDevice,
+  markPasskeyDevice,
   usePasskey,
 } from '@/lib/devices';
+import { isHousehold } from '@/lib/member-access';
+import { recordAccess } from '@/lib/recovery';
 import { readFamily, writable } from '@/lib/store';
 import { CHALLENGE_COOKIE, CHALLENGE_MS, relyingParty } from '@/lib/passkeys';
 export const runtime = 'nodejs';
@@ -74,10 +74,23 @@ export const POST = withRequestData(async (req: NextRequest) => {
       if (!session.userId)
         throw new HttpError(403, 'Sidik jari hanya tersedia untuk akun pribadi.');
       if (!writable()) throw new HttpError(403, 'Demo ini hanya dapat dibaca.');
-      // A borrowed, already signed-in phone must not be able to add its own passkey.
-      requireFresh(session);
       const account = await findAccount(session.userId);
       if (!account) throw new HttpError(401, 'Silakan masuk kembali.');
+      if (account.role === 'family' && isHousehold(account.member_ids))
+        throw new HttpError(
+          403,
+          'Sidik jari tidak tersedia untuk akun yang dipakai bersama di satu ponsel.',
+        );
+      // A borrowed, already signed-in phone must not be able to add someone else's passkey.
+      // Without a password or passkey there is nothing to confirm with, though, so the first
+      // passkey may be added later if it is held by this phone and opened by its screen lock.
+      const first =
+        !isFresh(session) &&
+        !!session.deviceId &&
+        !account.password_hash &&
+        !(await listPasskeys(account.id)).length;
+      if (!isFresh(session) && !first)
+        throw new HttpError(403, 'Konfirmasi ulang identitas Anda.', 'reauth');
       if (input.action === 'register-options') {
         const existing = await listPasskeys(account.id);
         if (existing.length >= 10) throw new HttpError(400, 'Maksimal 10 sidik jari per akun.');
@@ -95,7 +108,11 @@ export const POST = withRequestData(async (req: NextRequest) => {
             id: p.id,
             transports: p.transports || undefined,
           })),
-          authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+          authenticatorSelection: {
+            residentKey: 'required',
+            userVerification: 'required',
+            ...(first ? { authenticatorAttachment: 'platform' as const } : {}),
+          },
         });
         return challengeCookie(
           'passkey-register',
@@ -106,8 +123,11 @@ export const POST = withRequestData(async (req: NextRequest) => {
       const expected = takeChallenge('passkey-register');
       if (!expected || expected.userId !== account.id)
         throw new HttpError(400, 'Waktu pendaftaran habis. Coba lagi.');
+      const registration = input.response as RegistrationResponseJSON;
+      if (first && registration?.authenticatorAttachment !== 'platform')
+        throw new HttpError(400, 'Gunakan sidik jari, wajah, atau kunci layar ponsel ini.');
       const verification = await verifyRegistrationResponse({
-        response: input.response as RegistrationResponseJSON,
+        response: registration,
         expectedChallenge: expected.challenge,
         expectedOrigin: rp.origin,
         expectedRPID: rp.id,
@@ -128,11 +148,14 @@ export const POST = withRequestData(async (req: NextRequest) => {
         created_at: Date.now(),
         last_used_at: null,
       });
-      // Once a passkey exists, this device follows the shorter passkey session policy.
-      if (session.deviceId) {
-        const device = await findDevice(session.deviceId);
-        if (device) await shortenDevice(device, 'passkey');
-      }
+      if (session.deviceId) await markPasskeyDevice(session.deviceId);
+      await recordAccess(
+        account.id,
+        'passkey',
+        account.username,
+        deviceLabel(req.headers.get('user-agent')),
+        session.deviceId || null,
+      );
       return clear(json({ ok: true }));
     }
 
@@ -196,7 +219,11 @@ export const POST = withRequestData(async (req: NextRequest) => {
         account.id,
         'passkey',
         deviceLabel(req.headers.get('user-agent')),
+        undefined,
+        // A passkey held on another phone may be signing in on someone else's computer.
+        response.authenticatorAttachment === 'platform' ? 'personal' : 'borrowed',
       );
+      await recordAccess(account.id, 'device-passkey', account.username, device.label, device.id);
       setSessionCookie(
         res,
         req,

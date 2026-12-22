@@ -17,7 +17,7 @@ import {
   revokeAccountDevices,
   revokeDevice,
   rotateDevice,
-  shortenDevice,
+  markPasskeyDevice,
 } from '../src/lib/devices';
 import {
   ADMIN_SESSION_MS,
@@ -93,7 +93,7 @@ it('device sessions slide while used, stop when idle or past the cap, and can be
   // Used on day 20, so still inside the 30-day idle window on day 45.
   expect(deviceActive((await findDevice(device.id))!)).toBe(true);
   expect(deviceActive((await findDevice(other.device.id))!)).toBe(false);
-  vi.setSystemTime(start + DEVICE_POLICY.invite.absolute + 1);
+  vi.setSystemTime(start + DEVICE_POLICY.personal.absolute + 1);
   expect(deviceActive((await findDevice(device.id))!)).toBe(false);
   vi.setSystemTime(start);
   expect(await revokeDevice(device.id, 'someone-else')).toBe(false);
@@ -104,13 +104,13 @@ it('device sessions slide while used, stop when idle or past the cap, and can be
   expect(await listDevices('account-1')).toEqual([]);
 });
 
-it('adding a passkey moves the device to the one-week policy', async () => {
+it('adding a passkey never shortens how long the device stays signed in', async () => {
   const { device } = await createDevice('account-1', 'invite', 'Phone');
-  await shortenDevice(device, 'passkey');
-  const shortened = (await findDevice(device.id))!;
-  expect(shortened.method).toBe('passkey');
-  expect(shortened.expires_at).toBeLessThanOrEqual(Date.now() + DEVICE_POLICY.passkey.absolute);
-  expect(shortened.idle_ms).toBe(DEVICE_POLICY.passkey.idle);
+  await markPasskeyDevice(device.id);
+  expect(await findDevice(device.id)).toEqual({ ...device, method: 'passkey' });
+  const borrowed = await createDevice('account-1', 'passkey', 'Laptop', undefined, 'borrowed');
+  expect(borrowed.device.idle_ms).toBe(DEVICE_POLICY.borrowed.idle);
+  expect(borrowed.device.expires_at).toBeLessThanOrEqual(Date.now() + 7 * 86400000);
 });
 
 it('session rules: short admin sessions, device sessions bound to accounts, no shared family login, freshness', () => {

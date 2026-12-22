@@ -73,6 +73,7 @@ async function image(format: 'png' | 'webp' = 'png', width = 1200, height = 600)
 const session = (role: 'family' | 'admin', personId = 'siti', userId = 'account-1'): Session => ({
   role,
   personId,
+  memberIds: [personId],
   userId,
   username: 'keluarga',
   id: 'session-1',

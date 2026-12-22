@@ -11,13 +11,38 @@ import {
   publicAccount,
   updateAccount,
 } from '@/lib/accounts';
+import { createInvite, INVITE_MS } from '@/lib/devices';
+import { MAX_ACCOUNT_MEMBERS } from '@/lib/member-access';
+import { auditAccess } from '@/lib/recovery';
+import { memberAge } from '@/lib/dates';
+import { suggestUsername } from '@/lib/usernames';
 import { readFamily, writable } from '@/lib/store';
 import { forgetAccount, revokeAccountDevices } from '@/lib/devices';
 import { usernamePattern } from '@/lib/usernames';
 export const runtime = 'nodejs';
-export const GET = withRequestData(async () => {
+/** Living members of a branch (or everyone) whom no account is linked to yet. */
+async function candidates(branch: string) {
+  const linked = new Set((await listAccounts()).flatMap((account) => account.member_ids || []));
+  return (await readFamily()).people
+    .filter(
+      (person) =>
+        !person.archived &&
+        !person.deceased &&
+        !linked.has(person.id) &&
+        (!branch || person.branchIds?.includes(branch)),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, 'id'))
+    .map((person) => ({
+      id: person.id,
+      name: person.name,
+      age: memberAge(person.dob)?.min ?? null,
+    }));
+}
+export const GET = withRequestData(async (req: NextRequest) => {
   try {
     const session = await authorized(true);
+    if (req.nextUrl.searchParams.get('kind') === 'candidates')
+      return json({ people: await candidates(req.nextUrl.searchParams.get('branch') || '') });
     const c = config();
     const names = new Map((await readFamily()).people.map((person) => [person.id, person.name]));
     return json({
@@ -65,13 +90,31 @@ export const POST = withRequestData(async (req: NextRequest) => {
     originCheck(req);
     const session = await authorized(true);
     if (!writable()) throw new HttpError(403, 'Demo ini hanya dapat dibaca.');
-    const input = inputSchema.parse(await body(req, 12000)),
+    const raw = await body(req, 12000);
+    if (raw?.action === 'bulk') return await inviteMany(raw, session.username);
+    const input = inputSchema.parse(raw),
       c = config();
     const familyMembers = new Set(
       (await readFamily()).people.filter((person) => !person.archived).map((person) => person.id),
     );
     if (input.memberIds?.some((id) => !familyMembers.has(id)))
       throw new HttpError(400, 'Anggota tidak ditemukan.');
+    if (input.role === 'family') {
+      // Existing accounts that break these rules can still be disabled or have a password reset.
+      const before = input.id ? (await findAccount(input.id))?.member_ids || [] : [];
+      if (
+        input.action === 'create'
+          ? !input.memberIds
+          : // A disabled account may be unlinked, for example after its member is archived.
+            input.memberIds === null && input.active
+      )
+        throw new HttpError(400, 'Tautkan akun keluarga ke setidaknya satu anggota.');
+      if (
+        (input.memberIds?.length || 0) > MAX_ACCOUNT_MEMBERS &&
+        input.memberIds!.some((id) => !before.includes(id))
+      )
+        throw new HttpError(400, 'Maksimal 5 anggota per akun.');
+    }
     if (input.action === 'create') {
       if (!input.username) throw new HttpError(400, 'Isi nama pengguna.');
       // Family members can rely on invite links and passkeys instead of a password.
@@ -87,6 +130,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
         member_ids: input.memberIds ?? null,
         active: input.active,
       });
+      await auditAccess(session.username, `Membuat akun ${user.username}`);
       return json({ account: publicAccount(user) }, 201);
     }
     const previous = await findAccount(input.id || '');
@@ -120,11 +164,42 @@ export const POST = withRequestData(async (req: NextRequest) => {
     if (input.role !== previous.role || !input.active) await forgetAccount(previous.id);
     // A reset often follows a lost phone, so devices signed in earlier must sign in again.
     else if (input.password) await revokeAccountDevices(previous.id);
+    await auditAccess(
+      session.username,
+      `${input.password ? 'Mengatur ulang kata sandi akun' : 'Mengubah akun'} ${updated.username}`,
+    );
     return json({ account: publicAccount(updated) });
   } catch (e) {
     return errorResponse(e);
   }
 });
+
+/** Creates one passwordless account with an invite link for each chosen member. */
+async function inviteMany(raw: unknown, actor: string) {
+  const { personIds } = z
+    .object({ personIds: z.array(z.string().min(1).max(100)).min(1).max(30) })
+    .parse(raw);
+  const available = new Map((await candidates('')).map((person) => [person.id, person]));
+  const chosen = [...new Set(personIds)].map((id) => available.get(id));
+  if (chosen.some((person) => !person))
+    throw new HttpError(409, 'Sebagian anggota sudah memiliki akun. Muat ulang daftar.');
+  const taken = [config().admin, ...(await listAccounts()).map((account) => account.username)];
+  const invites: { name: string; username: string; token: string }[] = [];
+  for (const person of chosen) {
+    const account = await createAccount({
+      username: suggestUsername(person!, taken),
+      password_hash: '',
+      role: 'family',
+      member_id: person!.id,
+      member_ids: [person!.id],
+    });
+    taken.push(account.username);
+    const { token } = await createInvite(account.id, actor);
+    invites.push({ name: person!.name, username: account.username, token });
+  }
+  await auditAccess(actor, `Membuat ${invites.length} akun dengan undangan`);
+  return json({ invites, expiresAt: Date.now() + INVITE_MS }, 201);
+}
 
 export const DELETE = withRequestData(async (req: NextRequest) => {
   try {
@@ -144,6 +219,7 @@ export const DELETE = withRequestData(async (req: NextRequest) => {
       throw new HttpError(409, 'Akun telah berubah. Muat ulang daftar akun.');
     await forgetAccount(account.id);
     await deleteAccount(account);
+    await auditAccess(session.username, `Menghapus akun ${account.username}`);
     return json({ ok: true });
   } catch (e) {
     return errorResponse(e);

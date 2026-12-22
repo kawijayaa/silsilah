@@ -1,4 +1,4 @@
-import { canRequestProfileChange } from './member-access';
+import { canRequestProfileChange, isLinkedAccount } from './member-access';
 import { randomUUID } from 'node:crypto';
 import type { Family, Person, Session } from './types';
 import { HttpError } from './http';
@@ -10,6 +10,8 @@ export interface ProfileRequest {
   personId: string;
   username: string;
   userId?: string;
+  /** Which member of the account was selected; several people can share a household account. */
+  actingPersonId?: string;
   createdAt: string;
   status: 'pending' | 'approved' | 'rejected';
   rejectionReason?: string;
@@ -69,6 +71,7 @@ export function submitProfileRequest(
     personId,
     username: session.username,
     userId: session.userId,
+    actingPersonId: session.personId,
     createdAt: new Date().toISOString(),
     status: 'pending',
     baseVersion: person.version,
@@ -86,6 +89,8 @@ export function submitMemberRequest(
 ) {
   if (session.role !== 'family')
     throw new HttpError(403, 'Hanya anggota keluarga yang dapat mengajukan anggota baru.');
+  if (!isLinkedAccount(session))
+    throw new HttpError(403, 'Minta pengelola menautkan akun ini ke profil Anda terlebih dahulu.');
   assertMemberLink(f, link);
   const requests = (f.profileRequests ||= []);
   const pending = requests.filter((r) => r.link && r.status === 'pending');
@@ -129,6 +134,7 @@ export function submitMemberRequest(
     personId: blank.id,
     username: session.username,
     userId: session.userId,
+    actingPersonId: session.personId,
     createdAt: new Date().toISOString(),
     status: 'pending',
     baseVersion: 0,

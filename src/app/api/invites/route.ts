@@ -4,6 +4,8 @@ import { accountIdentity, deviceSession, setSessionCookie } from '@/lib/auth';
 import { body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { findAccount } from '@/lib/accounts';
 import { acceptInvite, deviceLabel, findInvite } from '@/lib/devices';
+import { isHousehold } from '@/lib/member-access';
+import { invitedByHelper, recordAccess } from '@/lib/recovery';
 import { readFamily } from '@/lib/store';
 export const runtime = 'nodejs';
 const invalid = () =>
@@ -30,7 +32,16 @@ export const POST = withRequestData(async (req: NextRequest) => {
       invite,
       deviceLabel(req.headers.get('user-agent')),
     );
-    const res = json({ ok: true, skipIdentity });
+    const helper = invitedByHelper(invite.created_by);
+    await recordAccess(
+      account.id,
+      helper ? 'device-helper' : 'device-invite',
+      helper || invite.created_by,
+      device.label,
+      device.id,
+    );
+    // Whoever unlocks a shared phone could use its passkey, so households are not offered one.
+    const res = json({ ok: true, skipIdentity, household: isHousehold(account.member_ids) });
     setSessionCookie(res, req, deviceSession(account, device, token, family.viewerEpoch, personId));
     return res;
   } catch (e) {

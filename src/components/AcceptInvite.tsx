@@ -1,17 +1,21 @@
 'use client';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useEffect, useRef, useState } from 'react';
 import { Fingerprint } from 'lucide-react';
 import Brand from './Brand';
 import { api } from './shared';
 import { usePreferences } from './Preferences';
-import { addPasskey, passkeyError, passkeysSupported } from './passkey-client';
+import { addPasskey, passkeyError, screenLockAvailable } from './passkey-client';
 type Step =
   | { kind: 'loading' }
+  | { kind: 'code' }
   | { kind: 'invalid'; message: string }
   | { kind: 'ready'; name: string }
   | { kind: 'passkey'; destination: string };
-export default function AcceptInvite() {
+/** Signs in one device with an invite link, or with a printed recovery code. */
+export default function AcceptInvite({ recovery = false }: { recovery?: boolean }) {
   const { t } = usePreferences();
   const [token, setToken] = useState('');
   const [step, setStep] = useState<Step>({ kind: 'loading' });
@@ -24,27 +28,50 @@ export default function AcceptInvite() {
     const value = read.current;
     window.history.replaceState(null, '', window.location.pathname);
     setToken(value);
+    if (!value && recovery) {
+      setStep({ kind: 'code' });
+      return;
+    }
     if (!value) {
       setStep({ kind: 'invalid', message: t('Tautan undangan tidak lengkap.') });
       return;
     }
-    api<{ name: string }>('/api/invites', {
-      method: 'POST',
-      body: JSON.stringify({ action: 'inspect', token: value }),
-    })
+    send<{ name: string }>('inspect', value)
       .then((result) => setStep({ kind: 'ready', name: result.name }))
-      .catch((e) => setStep({ kind: 'invalid', message: (e as Error).message }));
+      .catch((e) => {
+        // A mistyped or badly scanned code can be corrected; a dead link cannot.
+        if (recovery) {
+          setError((e as Error).message);
+          setStep({ kind: 'code' });
+        } else setStep({ kind: 'invalid', message: (e as Error).message });
+      });
   }, []);
+  function send<T>(action: 'inspect' | 'accept', secret: string) {
+    return api<T>(recovery ? '/api/recovery' : '/api/invites', {
+      method: 'POST',
+      body: JSON.stringify({ action, [recovery ? 'code' : 'token']: secret }),
+    });
+  }
+  async function check(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      setStep({ kind: 'ready', name: (await send<{ name: string }>('inspect', token)).name });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function accept() {
     setBusy(true);
     setError('');
     try {
-      const result = await api<{ skipIdentity: boolean }>('/api/invites', {
-        method: 'POST',
-        body: JSON.stringify({ action: 'accept', token }),
-      });
+      const result = await send<{ skipIdentity: boolean; household: boolean }>('accept', token);
       const destination = result.skipIdentity ? '/' : '/masuk/siapa';
-      if (passkeysSupported()) setStep({ kind: 'passkey', destination });
+      if (!result.household && (await screenLockAvailable()))
+        setStep({ kind: 'passkey', destination });
       else window.location.href = destination;
     } catch (e) {
       setError((e as Error).message);
@@ -70,6 +97,38 @@ export default function AcceptInvite() {
           <Brand size={28} />
         </div>
         {step.kind === 'loading' && <p role="status">{t('Memeriksa undangan…')}</p>}
+        {step.kind === 'code' && (
+          <form className="recovery-form" onSubmit={check}>
+            <h1>{t('Masuk dengan kode pemulihan')}</h1>
+            <p>{t('Ketik kode 16 karakter dari kertas yang Anda simpan.')}</p>
+            <Label className="field">
+              <span>{t('Kode pemulihan')}</span>
+              <Input
+                className="recovery-input"
+                required
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                maxLength={40}
+                placeholder="XXXX-XXXX-XXXX-XXXX"
+                value={token}
+                disabled={busy}
+                onChange={(event) => setToken(event.target.value.toUpperCase())}
+              />
+            </Label>
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <Button size="lg" className="w-full" type="submit" aria-busy={busy} disabled={busy}>
+              {t('Lanjut')}
+            </Button>
+            <a className="identify-help" href="/masuk">
+              {t('Ke halaman masuk')}
+            </a>
+          </form>
+        )}
         {step.kind === 'invalid' && (
           <>
             <h1>{t('Undangan tidak dapat digunakan')}</h1>

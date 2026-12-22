@@ -123,3 +123,50 @@
   fill: var(--ink);
   font-size: 12px;
 }
+/* Sign-in help and recovery */
+.login-trouble summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.login-trouble ul {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.login-trouble strong {
+  display: block;
+}
+.login-trouble a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--link);
+  text-decoration: underline;
+}
+/* Keep the language and theme controls on screen on short laptops. */
+@media (min-width: 900px) and (max-height: 800px) {
+  .login-form-side {
+    padding: 16px 0;
+  }
+  .login-card,
+  .login-card form {
+    gap: 12px;
+  }
+  .login-footer {
+    margin-top: 12px;
+  }
+}
+.recovery-form {
+  display: grid;
+  gap: 16px;
+}
+.recovery-input {
+  font-size: 1.25rem;
+  letter-spacing: 0.06em;
+}

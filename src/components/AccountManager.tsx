@@ -12,6 +12,8 @@ import SectionHeader from './SectionHeader';
 import DeviceAccess from './DeviceAccess';
 import type { PublicAccount } from '@/lib/accounts';
 import type { Summary } from '@/lib/types';
+import { isHousehold, MAX_ACCOUNT_MEMBERS } from '@/lib/member-access';
+import BulkInvites from './BulkInvites';
 import { suggestUsername } from '@/lib/usernames';
 import { api, Field, Modal, PersonPicker } from './shared';
 import { confirmAction } from './Confirmation';
@@ -44,7 +46,8 @@ export default function AccountManager({
     [loading, setLoading] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string>();
   const [deleting, setDeleting] = useState<string | null>(null);
-  const [devices, setDevices] = useState<PublicAccount | null>(null);
+  const [devices, setDevices] = useState<AccountRow | null>(null);
+  const [bulk, setBulk] = useState(false);
   const [ending, setEnding] = useState(false);
   const [query, setQuery] = useState('');
   async function endFamilySessions() {
@@ -130,6 +133,9 @@ export default function AccountManager({
           'Siapa yang dapat masuk, perannya, dan anggota keluarga yang ditugaskan kepadanya.',
         )}
       >
+        <Button variant="outline" disabled={!writable} onClick={() => setBulk(true)}>
+          {t('Undang banyak anggota')}
+        </Button>
         <Button disabled={!writable} onClick={() => setEditing(null)}>
           <Plus size={18} />
           {t('Tambah akun')}
@@ -195,7 +201,7 @@ export default function AccountManager({
                     {t(account.role === 'admin' ? 'Pengelola' : 'Keluarga')}
                   </td>
                   <td data-label={t('Anggota')}>
-                    <MemberNames members={account.members} />
+                    <MemberNames account={account} />
                   </td>
                   <td data-label={t('Status')}>
                     <span className={`status-pill ${account.active ? 'on' : 'off'}`}>
@@ -288,6 +294,14 @@ export default function AccountManager({
           {t('Akhiri semua sesi')}
         </Button>
       </section>
+      {bulk && (
+        <BulkInvites
+          onClose={(created) => {
+            setBulk(false);
+            if (created) setRevision((value) => value + 1);
+          }}
+        />
+      )}
       {devices && (
         <DeviceAccess
           account={devices}
@@ -311,14 +325,27 @@ export default function AccountManager({
   );
 }
 /** Assigned members, shortened to the first two names. */
-function MemberNames({ members }: { members?: AccountRow['members'] }) {
+function MemberNames({ account }: { account: AccountRow }) {
   const { t } = usePreferences();
-  if (!members?.length) return <span className="muted">{t('Semua anggota')}</span>;
+  const members = account.members;
+  if (!members?.length)
+    return account.role === 'admin' ? (
+      <span className="muted">{t('Semua anggota')}</span>
+    ) : (
+      <Badge variant="outline" className="unlinked-badge">
+        {t('Belum ditautkan')}
+      </Badge>
+    );
   const names = members.map((member) => member.name || t('Profil tidak tersedia'));
   return (
     <span title={names.join(', ')}>
       {names.slice(0, 2).join(', ')}
       {names.length > 2 && <span className="muted"> {t(`+${names.length - 2} lainnya`)}</span>}
+      {account.role === 'family' && isHousehold(account.member_ids) && (
+        <Badge variant="secondary" className="table-badge">
+          {t('Rumah tangga')}
+        </Badge>
+      )}
     </span>
   );
 }
@@ -394,9 +421,10 @@ function AccountEditor({
     const known = new Set(members.map((person) => person.id));
     const fresh = people.filter((person) => !known.has(person.id) && !!known.add(person.id));
     if (!fresh.length) return;
-    setError(members.length + fresh.length > 50 ? t('Maksimal 50 anggota per akun.') : '');
+    const most = Math.max(MAX_ACCOUNT_MEMBERS, members.length);
+    setError(members.length + fresh.length > most ? t('Maksimal 5 anggota per akun.') : '');
     setMemberTouched(true);
-    setMembers([...members, ...fresh].slice(0, 50));
+    setMembers([...members, ...fresh].slice(0, most));
   }
   useProgress(
     username !== startUsername ||
@@ -409,6 +437,10 @@ function AccountEditor({
   );
   async function save(event: React.FormEvent) {
     event.preventDefault();
+    if (role === 'family' && !members.length && (account ? memberTouched && active : true)) {
+      setError(t('Tautkan akun keluarga ke setidaknya satu anggota.'));
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -486,20 +518,22 @@ function AccountEditor({
           </NativeSelect>
         </Field>
         <div className="field">
-          <span>{t('Anggota yang ditugaskan (opsional)')}</span>
+          <span>
+            {t(role === 'family' ? 'Siapa yang memakai akun ini' : 'Profil pengelola (opsional)')}
+          </span>
           <PersonPicker
             onSelect={(person) => {
               if (members.some((member) => member.id === person.id)) return;
-              if (members.length >= 50) {
-                setError(t('Maksimal 50 anggota per akun.'));
-                return;
-              }
               addMembers([{ id: person.id, name: person.name }]);
             }}
           />
           <small className="muted">
             {t(
-              'Tanpa penugasan, pengguna memilih profil sendiri. Pengelola tetap memiliki akses penuh.',
+              role === 'admin'
+                ? 'Pengelola memiliki akses penuh ke semua profil.'
+                : members.length > 1
+                  ? 'Akun rumah tangga: hanya untuk orang yang memakai satu ponsel bersama. Sidik jari tidak ditawarkan.'
+                  : 'Pilih satu orang. Tambahkan lainnya hanya jika mereka memakai ponsel yang sama.',
             )}
           </small>
         </div>
@@ -532,7 +566,7 @@ function AccountEditor({
                   {t('Hapus')}
                 </Button>
               </div>
-              {!!groups.length && (
+              {!!groups.length && members.length < MAX_ACCOUNT_MEMBERS && (
                 <div
                   className="account-member-relatives"
                   role="group"

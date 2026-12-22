@@ -1,6 +1,6 @@
 'use client';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePreferences, PreferenceControls } from './Preferences';
@@ -30,7 +30,7 @@ export default function Login({
   const [username, setUsername] = useState(''),
     [password, setPassword] = useState(''),
     [show, setShow] = useState(false),
-    [remember, setRemember] = useState(false),
+    [remember, setRemember] = useState(true),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [ready, setReady] = useState(false),
@@ -167,10 +167,12 @@ export default function Login({
                   </Label>
                   <Label className="checkbox">
                     <Checkbox
+                      name="remember"
                       checked={remember}
+                      disabled={!ready || busy}
                       onCheckedChange={(value) => setRemember(value === true)}
-                    />{' '}
-                    {t('Ingat saya di perangkat pribadi')}
+                    />
+                    {t('Tetap masuk di perangkat ini')}
                   </Label>
                   {error && (
                     <p role="alert" className="error">
@@ -189,17 +191,32 @@ export default function Login({
               )}
             </>
           )}
-          <p className="login-help">
-            {t('Lupa kata sandi? Hubungi pengelola keluarga.')}
-            {configured && passkeys && !passkeyFirst && (
-              <>
-                {' · '}
-                <button type="button" className="link-button" disabled={busy} onClick={passkey}>
-                  {t('Masuk dengan sidik jari atau wajah')}
-                </button>
-              </>
-            )}
-          </p>
+          {configured && passkeys && !passkeyFirst && (
+            <p className="login-help">
+              <button type="button" className="link-button" disabled={busy} onClick={passkey}>
+                {t('Masuk dengan sidik jari atau wajah')}
+              </button>
+            </p>
+          )}
+          <details className="login-trouble">
+            <summary>{t('Tidak bisa masuk?')}</summary>
+            <ul>
+              <li>
+                <strong>{t('Minta bantuan keluarga')}</strong>
+                {t(
+                  'Telepon kerabat yang ditunjuk membantu Anda. Mereka dapat mengirim tautan masuk dari menu Akun saya.',
+                )}
+              </li>
+              <li>
+                <strong>{t('Punya kode di kertas?')}</strong>
+                <a href="/masuk/pemulihan">{t('Masuk dengan kode pemulihan')}</a>
+              </li>
+              <li>
+                <strong>{t('Tidak punya keduanya?')}</strong>
+                {t('Hubungi pengelola keluarga untuk undangan baru.')}
+              </li>
+            </ul>
+          </details>
           {demo && (
             <aside className="demo-note">
               <strong>{t('Data contoh')}</strong>

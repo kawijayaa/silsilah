@@ -159,15 +159,15 @@ function Overview({ meta, link }: { meta: Meta | null; link: ReturnType<typeof u
     <>
       <SectionHeader
         title={t('Ringkasan')}
-        description={t('Usulan yang menunggu dan perubahan terakhir.')}
+        description={t('Permintaan yang menunggu dan perubahan terakhir.')}
       />
       <p className="overview-pending">
         {pending ? (
           <a className="link-button" href="/permintaan">
-            {t(`${pending} usulan menunggu tinjauan`)}
+            {t(`${pending} permintaan menunggu tinjauan`)}
           </a>
         ) : (
-          t('Tidak ada usulan yang menunggu.')
+          t('Tidak ada permintaan yang menunggu.')
         )}
       </p>
       <section className="panel">

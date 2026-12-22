@@ -252,7 +252,7 @@ export default function MemberEditor({
       const shown =
         key && (shownFields.has(key.split('.')[0]) || /^(education|socialLinks)\.\d/.test(key));
       if (key && shown) setFieldError({ field: key, message });
-      else setError((requestMode ? t('Usulan gagal dikirim.') + ' ' : '') + message);
+      else setError((requestMode ? t('Permintaan gagal dikirim.') + ' ' : '') + message);
       setBusy(false);
     }
   }
@@ -756,7 +756,7 @@ export default function MemberEditor({
             aria-busy={busy || photoBusy}
             disabled={busy || photoBusy || !!cropImage}
           >
-            {busy ? t('Menyimpan…') : requestMode ? t('Kirim usulan') : t('Simpan profil')}
+            {busy ? t('Menyimpan…') : requestMode ? t('Kirim permintaan') : t('Simpan profil')}
           </Button>
         </div>
       </form>

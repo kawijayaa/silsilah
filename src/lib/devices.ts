@@ -6,12 +6,19 @@ import { HttpError } from './http';
 
 /** Invite links set up one device; they are single-use and short-lived. */
 export const INVITE_MS = 3 * 86400000;
-/** Device sessions slide while used, up to an absolute cap per sign-in method. */
+/** A trusted relative makes these while the person is on the phone or in the room. */
+export const HELPER_INVITE_MS = 30 * 60000;
+/**
+ * Device sessions slide while used, up to an absolute cap. Adding a passkey must never
+ * shorten them: that would punish the people who set up the safer sign-in.
+ */
 export const DEVICE_POLICY = {
-  invite: { idle: 30 * 86400000, absolute: 180 * 86400000 },
-  passkey: { idle: 7 * 86400000, absolute: 7 * 86400000 },
+  personal: { idle: 30 * 86400000, absolute: 180 * 86400000 },
+  /** Signed in with a passkey held on another phone, so this may be someone else's computer. */
+  borrowed: { idle: 7 * 86400000, absolute: 7 * 86400000 },
 } as const;
-export type DeviceMethod = keyof typeof DEVICE_POLICY;
+export type DevicePolicy = keyof typeof DEVICE_POLICY;
+export type DeviceMethod = 'invite' | 'passkey';
 /** Sensitive actions need a sign-in, passkey or password check this recent. */
 export const FRESH_MS = 15 * 60000;
 /** Device tokens rotate at most this often; a copied cookie dies on the next rotation. */
@@ -78,6 +85,17 @@ const local = <T>(use: (db: DatabaseSync) => T) =>
       CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, account_id TEXT NOT NULL,
         public_key TEXT NOT NULL, counter INTEGER NOT NULL, transports TEXT, label TEXT NOT NULL,
         created_at INTEGER NOT NULL, last_used_at INTEGER);
+      CREATE TABLE IF NOT EXISTS helpers (id TEXT PRIMARY KEY, account_id TEXT NOT NULL,
+        helper_id TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE (account_id, helper_id));
+      CREATE TABLE IF NOT EXISTS recovery_codes (id TEXT PRIMARY KEY, account_id TEXT NOT NULL,
+        code_hash TEXT NOT NULL UNIQUE, created_by TEXT NOT NULL, created_at INTEGER NOT NULL,
+        used_at INTEGER);
+      CREATE TABLE IF NOT EXISTS access_events (id TEXT PRIMARY KEY, account_id TEXT NOT NULL,
+        kind TEXT NOT NULL, actor TEXT NOT NULL, detail TEXT NOT NULL, device_id TEXT,
+        created_at INTEGER NOT NULL, seen_at INTEGER);
+      CREATE INDEX IF NOT EXISTS helpers_helper ON helpers(helper_id);
+      CREATE INDEX IF NOT EXISTS recovery_codes_account ON recovery_codes(account_id);
+      CREATE INDEX IF NOT EXISTS access_events_account ON access_events(account_id);
       CREATE INDEX IF NOT EXISTS devices_account ON devices(account_id);
       CREATE INDEX IF NOT EXISTS invites_account ON invites(account_id);
       CREATE INDEX IF NOT EXISTS passkeys_account ON passkeys(account_id);`),
@@ -90,7 +108,7 @@ const passkeyRow = (value: unknown) => {
     passkey.transports = JSON.parse(passkey.transports);
   return passkey as Passkey | null;
 };
-function insert(table: string, record: Record<string, unknown>) {
+export function insert(table: string, record: Record<string, unknown>) {
   if (hosted())
     return databaseClient()
       .from(`family_${table}`)
@@ -111,7 +129,7 @@ function insert(table: string, record: Record<string, unknown>) {
     );
   });
 }
-async function select<T>(
+export async function select<T>(
   table: string,
   column: string,
   value: string,
@@ -135,7 +153,7 @@ async function select<T>(
   );
 }
 /** Conditional update: `where` must still match, so concurrent changes cannot be lost. */
-async function update(
+export async function update(
   table: string,
   patch: Record<string, string | number | null>,
   where: Record<string, string | number | null>,
@@ -164,7 +182,7 @@ async function update(
       ).changes;
   });
 }
-async function remove(table: string, column: string, value: string) {
+export async function remove(table: string, column: string, value: string) {
   if (hosted()) {
     const { error } = await databaseClient().from(`family_${table}`).delete().eq(column, value);
     if (error) throw unavailable();
@@ -174,7 +192,7 @@ async function remove(table: string, column: string, value: string) {
   await local((db) => db.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).run(value));
 }
 
-export async function createInvite(accountId: string, createdBy: string) {
+export async function createInvite(accountId: string, createdBy: string, ttl = INVITE_MS) {
   const token = newToken(),
     now = Date.now();
   // Pending invites for the account are replaced: only the newest link works.
@@ -186,7 +204,7 @@ export async function createInvite(accountId: string, createdBy: string) {
     token_hash: tokenHash(token),
     created_by: createdBy,
     created_at: now,
-    expires_at: now + INVITE_MS,
+    expires_at: now + ttl,
     used_at: null,
     device_id: null,
   };
@@ -221,6 +239,7 @@ export async function createDevice(
   method: DeviceMethod,
   label: string,
   id: string = randomUUID(),
+  policy: DevicePolicy = 'personal',
 ) {
   const token = newToken(),
     now = Date.now();
@@ -235,8 +254,8 @@ export async function createDevice(
     created_at: now,
     last_seen_at: now,
     rotated_at: now,
-    expires_at: now + DEVICE_POLICY[method].absolute,
-    idle_ms: DEVICE_POLICY[method].idle,
+    expires_at: now + DEVICE_POLICY[policy].absolute,
+    idle_ms: DEVICE_POLICY[policy].idle,
     revoked_at: null,
   };
   await insert('devices', { ...device });
@@ -325,17 +344,9 @@ export async function rotateDevice(device: Device, secret: string) {
   );
   return rotated ? token : null;
 }
-export async function shortenDevice(device: Device, method: DeviceMethod) {
-  const now = Date.now();
-  await update(
-    'devices',
-    {
-      method,
-      idle_ms: Math.min(device.idle_ms, DEVICE_POLICY[method].idle),
-      expires_at: Math.min(device.expires_at, now + DEVICE_POLICY[method].absolute),
-    },
-    { id: device.id },
-  );
+/** Records that this device now has a passkey, without touching how long it stays signed in. */
+export async function markPasskeyDevice(id: string) {
+  await update('devices', { method: 'passkey' }, { id });
 }
 export async function revokeDevice(id: string, accountId?: string) {
   const where: Record<string, string | null> = { id, revoked_at: null };
@@ -378,6 +389,10 @@ export async function forgetAccount(accountId: string) {
   await cancelInvites(accountId);
   await revokeAccountDevices(accountId);
   await remove('passkeys', 'account_id', accountId);
+  await remove('recovery_codes', 'account_id', accountId);
+  await remove('helpers', 'account_id', accountId);
+  await remove('helpers', 'helper_id', accountId);
+  await remove('access_events', 'account_id', accountId);
 }
 export function deviceLabel(userAgent: string | null) {
   const ua = userAgent || '';

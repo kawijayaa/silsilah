@@ -284,10 +284,11 @@ test("an assigned member's partner, children and parents can be added in one cli
   await expect(dialog.locator('.selected-account-member')).toHaveCount(2);
   await expect(shortcuts.getByRole('button', { name: /^Pasangan/ })).toHaveCount(0);
   const all = shortcuts.getByRole('button', { name: /^Semua \(\d+\)$/ });
-  const added = Number((await all.textContent())!.match(/\d+/)![0]);
   await all.click();
-  await expect(dialog.locator('.selected-account-member')).toHaveCount(2 + added);
+  await expect(dialog.locator('.selected-account-member')).toHaveCount(5);
+  // A household account holds five people, so the shortcuts disappear once it is full.
   await expect(shortcuts).toHaveCount(0);
+  await expect(dialog.getByText('Maksimal 5 anggota per akun.')).toBeVisible();
   await expect(dialog.locator('.selected-account-member strong')).toContainText([
     'Siti Nurhaliza',
     'Naufal Aditya',

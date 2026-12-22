@@ -1,6 +1,7 @@
 'use client';
 import {
   browserSupportsWebAuthn,
+  platformAuthenticatorIsAvailable,
   startAuthentication,
   startRegistration,
   type PublicKeyCredentialCreationOptionsJSON,
@@ -10,6 +11,9 @@ import { translate } from '@/lib/i18n';
 import { api, currentLocale } from './shared';
 
 export const passkeysSupported = () => typeof window !== 'undefined' && browserSupportsWebAuthn();
+/** Whether this phone itself has a screen lock, fingerprint or face to sign in with. */
+export const screenLockAvailable = async () =>
+  passkeysSupported() && (await platformAuthenticatorIsAvailable().catch(() => false));
 /** The user closing the fingerprint prompt is not an error worth showing. */
 export const passkeyCancelled = (error: unknown) =>
   error instanceof Error && (error.name === 'NotAllowedError' || error.name === 'AbortError');

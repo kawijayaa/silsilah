@@ -11,6 +11,7 @@ import {
 const familySession = {
   role: 'family',
   personId: 'siti',
+  memberIds: ['siti'],
   username: 'member',
   userId: 'account',
 } as Session;

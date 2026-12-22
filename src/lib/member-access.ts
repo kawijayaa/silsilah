@@ -2,12 +2,16 @@ import type { Session } from './types';
 export function canChooseIdentity(session: Pick<Session, 'role' | 'memberIds'>, id: string) {
   return session.role === 'admin' || session.memberIds == null || session.memberIds.includes(id);
 }
-/** For now, a family account with no assigned members may request changes to any profile. */
+/** Choosing an identity proves nothing, so proposing changes needs a link made by an admin. */
+export function isLinkedAccount(session: Pick<Session, 'role' | 'memberIds'>) {
+  return session.role === 'family' && !!session.memberIds?.length;
+}
+/** One account for people who share a phone; which of them is using it is self-declared. */
+export const isHousehold = (memberIds?: string[] | null) => (memberIds?.length || 0) > 1;
+export const MAX_ACCOUNT_MEMBERS = 5;
 export function canRequestProfileChange(
   session: Pick<Session, 'role' | 'memberIds' | 'personId'>,
   id: string,
 ) {
-  return (
-    session.role === 'family' && (!session.memberIds?.length || session.memberIds.includes(id))
-  );
+  return isLinkedAccount(session) && session.memberIds!.includes(id);
 }

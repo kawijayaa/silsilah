@@ -109,7 +109,7 @@ test('a password reset signs out devices; other account edits keep them', async 
   const edited = await save(1, { memberIds: ['siti', 'naufal'] });
   expect(edited).toMatchObject({ member_ids: ['siti', 'naufal'], member_id: 'siti' });
   expect(deviceActive((await findDevice(device.id))!)).toBe(true);
-  const cleared = await save(edited.version, { memberIds: null, password: 'a-new-password' });
-  expect(cleared).toMatchObject({ member_ids: null, member_id: null });
+  const reset = await save(edited.version, { password: 'a-new-password' });
+  expect(reset).toMatchObject({ member_ids: ['siti', 'naufal'] });
   expect(deviceActive((await findDevice(device.id))!)).toBe(false);
 });

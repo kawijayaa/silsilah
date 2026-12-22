@@ -50,21 +50,23 @@ Use **Kelola keluarga → Akun** to create accounts, assign roles and members, r
 
 The default admin comes from `ADMIN_USERNAME` and `ADMIN_PASSWORD`. It remains available independently of stored accounts and cannot be modified in the application. There is no shared family login: each family member uses a personal account created in **Kelola keluarga → Akun**, with a password, a device invite or a passkey. `FAMILY_USERNAME` / `FAMILY_PASSWORD` are no longer read. Stored usernames cannot reuse the environment admin's username. Local demo builds create a sample `keluarga` family account on its first sign-in.
 
-A family account with one assigned member opens that profile automatically after login. Accounts with multiple assignments choose among those members; unassigned accounts can choose any active member. This identity sets the default graph target and relationship reference. Stored accounts remember the choice separately from their assignments; the current session also keeps it in a signed HttpOnly cookie.
+Every family account is linked to at least one member. An account for one person opens that profile automatically. A **household account** is linked to up to five people who share one phone; they choose who is using it, proposals record that choice, and fingerprint sign-in is not offered. The choice is self-declared, so do not use a household account for people with their own phones. Accounts created before this rule without a member still work, but can only look until an admin links them; **Akun** marks them **Belum ditautkan**.
 
 Local accounts live in **SQLite** (`accounts.sqlite`); family records live in `family.json`. Hosted accounts live in the private Supabase `family_users` table, alongside the versioned `family_data` table. Native data is in `.data`; Compose uses `/var/lib/silsilah` in its named volume.
 
-Account assignments and deletion: before deploying this version to Supabase, run `supabase/account-assignments.sql` in the SQL Editor (also included in `supabase/schema.sql`). Existing linked members become explicit assignments. SQLite migrates automatically. Admins can assign one or multiple members, remove assignments, and delete database accounts. A family account with one assigned member skips identity selection; multiple assignments limit the chooser to those members. The full family tree and profiles remain readable, while edit requests from assigned accounts are limited to their assigned profiles. Unassigned accounts retain identity selection and can request changes to any active profile. Environment accounts and the currently signed-in admin cannot be deleted. Changing assignments revokes existing sessions; deleting an account prevents further requests immediately.
+Account assignments and deletion: before deploying this version to Supabase, run `supabase/account-assignments.sql` in the SQL Editor (also included in `supabase/schema.sql`). Existing linked members become explicit assignments. SQLite migrates automatically. Admins can assign one or multiple members, remove assignments, and delete database accounts. A family account with one assigned member skips identity selection; multiple assignments limit the chooser to those members. The full family tree and profiles remain readable, while edit requests from assigned accounts are limited to their assigned profiles. Unlinked accounts can only look. Environment accounts and the currently signed-in admin cannot be deleted. Changing assignments revokes existing sessions; deleting an account prevents further requests immediately.
 
 ## Profile edit requests
 
-Family users can open an assigned profile (or any profile if their account is unassigned) and choose **Ajukan perubahan profil**. Changes stay pending until an admin opens the **Usulan** page at `/permintaan` and approves or rejects them with a reason. Pending requests appear as a sidebar badge. The list shows compact summaries. Each request has an admin-only detail page at `/permintaan/[id]`, with review actions and profile-style comparisons. An arrow connects original and proposed values, including education, tags, contacts, and photos. On smaller screens, comparison values stack vertically. Users see a compact history of their three latest requests (with an option to show all), status, changed field names, and any rejection reason on their profile. Submission feedback appears inside the profile dialog, above its blur layer, with theme-aware contrast; only one request may be pending per profile.
+Family users can open an assigned profile and choose **Ajukan perubahan profil**. Changes stay pending until an admin opens the **Permintaan** page at `/permintaan` and approves or rejects them with a reason. Pending requests appear as a sidebar badge. The list shows compact summaries. Each request has an admin-only detail page at `/permintaan/[id]`, with review actions and profile-style comparisons. An arrow connects original and proposed values, including education, tags, contacts, and photos. On smaller screens, comparison values stack vertically. Users see a compact history of their three latest requests (with an option to show all), status, changed field names, and any rejection reason on their profile. Submission feedback appears inside the profile dialog, above its blur layer, with theme-aware contrast; only one request may be pending per profile.
 
-Family users can also propose new relatives on the **Usulan** page at `/usulan`, reached from the sidebar or from **Usulkan anggota baru** on a profile, which fills in that person. **Tambah anggota** opens the full form, including the photo, with the relationship and related member at the top; coming from a profile opens it with that person already chosen. A new child can name both parents at once, in this form and in the admin **Tambah anak** form; the second parent is suggested when the first has exactly one current partner. Likely duplicates are flagged once before sending. The same page lists the user's proposals with status and any rejection reason. The member and relationship are created together only when an admin approves the request on `/permintaan`. Admins can turn on **Setujui usulan secara otomatis** at the top of `/permintaan`; while it is on, profile changes and new-member proposals are applied as soon as they are sent (marked as approved automatically in the audit log), and requests already waiting still need a manual review. Proposals are visible only to their author and admins, each account may hold up to 20 pending, and the same name cannot be proposed twice for the same relationship while one is pending.
+Family users can also ask to add relatives on the **Permintaan saya** page at `/usulan`, reached from the sidebar or from **Ajukan anggota baru** on a profile, which fills in that person. **Tambah anggota** opens the full form, including the photo, with the relationship and related member at the top; coming from a profile opens it with that person already chosen. A new child can name both parents at once, in this form and in the admin **Tambah anak** form; the second parent is suggested when the first has exactly one current partner. Likely duplicates are flagged once before sending. The same page lists the user's proposals with status and any rejection reason. The member and relationship are created together only when an admin approves the request on `/permintaan`. Admins can turn on **Setujui permintaan secara otomatis** at the top of `/permintaan`; while it is on, profile changes and new-member proposals are applied as soon as they are sent (marked as approved automatically in the audit log), and requests already waiting still need a manual review. Proposals are visible only to their author and admins, each account may hold up to 20 pending, and the same name cannot be proposed twice for the same relationship while one is pending.
 
 Approval applies only changed fields and increments the profile version. If the profile was edited, archived, or replaced after submission, the admin must reject the request and ask for a new one. Replacing the tree through JSON import rejects pending requests. Requests and review history live in the existing private family snapshot, so no additional Supabase migration is needed.
 
-Admins control which profiles assigned accounts can request changes for. Unassigned accounts can request changes to any active profile, and the identity they select at login does not prove who they are. Every request waits for admin review unless **Setujui usulan secara otomatis** is on; then requests, including those from unassigned accounts, are applied immediately. Assign members to every family account before turning it on.
+Accounts can only request changes for the profiles they are linked to, and unlinked accounts cannot send requests. A phone that signed in long ago can still send requests, but they always wait for review: **Setujui permintaan secara otomatis** only applies to people who confirmed their identity in the last 15 minutes.
+
+A child's email, phone and social links are shown only to admins, the child's own account, and accounts linked to a parent or guardian. A member counts as a child while their recorded birth date makes them, or could make them, under 18; members without a birth date are not treated as children.
 
 ## Using the graph
 
@@ -108,7 +110,7 @@ without a schema migration or new environment variables.
 Use **Kelola keluarga → Impor JSON**. Select a file up to **10 MB**, choose a mode, preview it, then apply it. Preview does not save changes. If the tree changes after preview, preview again before applying.
 
 - **Tambahkan ke silsilah saat ini:** adds members and relationships. Existing member IDs cannot be reused. Relationships may reference existing or imported IDs.
-- **Ganti seluruh silsilah:** replaces members and relationships, with an additional confirmation. Use this to restore an application export. Authentication settings, database accounts, and existing administrator history remain intact. Unassigned viewers whose selected member was removed choose another profile on their next visit. Assigned accounts need an admin to update their assignments if the assigned profiles are removed.
+- **Ganti seluruh silsilah:** replaces members and relationships, with an additional confirmation. Use this to restore an application export. Authentication settings, database accounts, and existing administrator history remain intact. Unlinked viewers whose selected member was removed choose another profile on their next visit. Assigned accounts need an admin to update their assignments if the assigned profiles are removed.
 
 Format: `{ "people": [...], "parents": [...], "partners": [...] }`. Members require `id` and `name`; other profile fields are optional. Parent links require `parent` and `child`, and optionally `type` (`biological`, `adoptive`, `unspecified`, `guardian`). Partners require `a` and `b`, and optionally `former`. Relationship IDs are generated if omitted. `branchIds` is ignored because branches are calculated from relationships. Download the example from the import panel or see [public/contoh-impor.json](public/contoh-impor.json).
 
@@ -120,7 +122,7 @@ Use **Unduh salinan JSON** for a member/relationship/photo export. Stored photos
 
 For Netlify or Vercel, use the Next.js integration and Node.js 22+:
 
-1. Create a Supabase project and run [supabase/schema.sql](supabase/schema.sql), [supabase/photo-storage.sql](supabase/photo-storage.sql), [supabase/login-rate-limits.sql](supabase/login-rate-limits.sql), then [supabase/device-sessions.sql](supabase/device-sessions.sql).
+1. Create a Supabase project and run [supabase/schema.sql](supabase/schema.sql), [supabase/photo-storage.sql](supabase/photo-storage.sql), [supabase/login-rate-limits.sql](supabase/login-rate-limits.sql), [supabase/device-sessions.sql](supabase/device-sessions.sql), then [supabase/account-recovery.sql](supabase/account-recovery.sql).
 2. Configure `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the server. Never use `NEXT_PUBLIC_*` for the service key.
 3. Set `SESSION_SECRET` (at least 32 characters), `ADMIN_USERNAME`, and `ADMIN_PASSWORD`.
 4. Deploy with `npm run build`.
@@ -138,13 +140,17 @@ then offered fingerprint/face sign-in (a passkey).
 
 - Invite links are single-use, expire after 3 days, and are stored only as hashes.
   The token is in the URL fragment, so it never reaches server logs or link previews.
-- Invite-only devices stay signed in for up to 180 days and sign out after 30 days
-  unused. Devices with a passkey use one-week sessions; signing back in is one tap.
+- Personal devices stay signed in for up to 180 days and sign out after 30 days
+  unused. Adding a passkey does not shorten this. Signing in with a passkey held on
+  another phone, for example on a borrowed computer, lasts one week.
 - Each device's token rotates daily, so a copied cookie stops working. Every device
   is listed with its last use and can be signed out on its own. Signing out on the
   device itself, or resetting the account's password, revokes it too.
-- Sending a profile-change request needs a fresh check (passkey or password within
-  15 minutes), so a borrowed, unlocked phone can only browse.
+- Someone who skipped the passkey offer can add one later under **Akun saya**. If the
+  account has no password or passkey to confirm with, only that phone's own screen
+  lock is accepted.
+- **Undang banyak anggota** creates up to 30 passwordless accounts with invite links
+  at once, one branch at a time.
 - Administrator sessions last at most 12 hours.
 - Admin accounts created in **Akun** can add a passkey from the fingerprint icon on
   their own row, then sign in with it. A passkey sign-in gives the same 12-hour
@@ -158,6 +164,27 @@ For an existing deployment, run [supabase/device-sessions.sql](supabase/device-s
 before deploying this version. Passkeys are bound to the site's domain; behind a
 proxy that rewrites the `Host` header, set `APP_ORIGIN` (e.g. `https://silsilah.example`).
 Passkeys need a domain name and HTTPS (or `localhost`), not a bare IP address.
+
+### Getting back in
+
+Family members have three ways back in, listed under **Tidak bisa masuk?** on the
+sign-in page. None needs a password.
+
+- **Trusted helpers.** In an account's device panel, choose up to five relatives. A
+  helper opens **Akun saya → Bantu keluarga masuk** and gets a link or QR code that
+  works for 30 minutes on one phone. Helpers must confirm their own identity first and
+  never see a password. Removing a helper cancels links they have not used.
+- **Printed recovery code.** Created by the member under **Akun saya** or by an admin.
+  It signs in one device, once, at `/masuk/pemulihan`. A new code replaces the old one,
+  and only its hash is stored. Keep it on paper: whoever holds it can open the account.
+- **An admin** can send a new invite.
+
+New sign-ins appear as a notice on the account's other devices, where the owner can
+sign out one they do not recognise. Invites, recoveries, password resets and account
+changes are also listed in the admin history.
+
+For an existing deployment, run [supabase/account-recovery.sql](supabase/account-recovery.sql)
+after `device-sessions.sql` and **before deploying this version**.
 
 ### Shared login limits
 

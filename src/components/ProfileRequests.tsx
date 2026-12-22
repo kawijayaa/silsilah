@@ -20,6 +20,7 @@ import { formatDisplayDate, formatTimestamp } from '@/lib/dates';
 import { usePreferences } from './Preferences';
 type RequestView = Omit<ProfileRequest, 'before' | 'changes'> & {
   personName: string;
+  actingName?: string;
   before?: ProfileValues;
   changes?: Partial<ProfileValues>;
   changedFields?: (keyof ProfileValues)[];
@@ -127,7 +128,7 @@ export default function ProfileRequests({
       });
       setRejectId(null);
       setReason('');
-      setSuccess(t(action === 'approve' ? 'Usulan disetujui.' : 'Usulan ditolak.'));
+      setSuccess(t(action === 'approve' ? 'Permintaan disetujui.' : 'Permintaan ditolak.'));
       await load();
       onRefresh?.();
     } catch (e) {
@@ -238,7 +239,7 @@ export default function ProfileRequests({
     <article
       className={`management-card profile-requests ${admin && !requestId ? 'request-list' : ''}`}
     >
-      {!standalone && <h2>{t('Usulan perubahan profil')}</h2>}
+      {!standalone && <h2>{t('Permintaan perubahan profil')}</h2>}
       {admin && !requestId && autoApprove !== null && (
         <div className="auto-approve">
           <Checkbox
@@ -248,17 +249,17 @@ export default function ProfileRequests({
             onCheckedChange={(checked) => toggleAutoApprove(checked === true)}
           />
           <div>
-            <Label htmlFor="auto-approve">{t('Setujui usulan secara otomatis')}</Label>
+            <Label htmlFor="auto-approve">{t('Setujui permintaan secara otomatis')}</Label>
             <p>
               {t(
-                'Perubahan profil dan usulan anggota baru langsung diterapkan saat dikirim. Usulan yang sudah menunggu tetap perlu ditinjau.',
+                'Perubahan profil dan anggota baru langsung diterapkan saat dikirim. Permintaan yang sudah menunggu tetap perlu ditinjau.',
               )}
             </p>
           </div>
         </div>
       )}
       {admin && !requestId && (
-        <div className="segmented status-tabs" role="group" aria-label={t('Status usulan')}>
+        <div className="segmented status-tabs" role="group" aria-label={t('Status permintaan')}>
           {(
             [
               ['pending', 'Menunggu tinjauan'],
@@ -286,7 +287,7 @@ export default function ProfileRequests({
         <Skeleton
           className="skeleton skeleton-panel"
           role="status"
-          aria-label={t('Memuat usulan…')}
+          aria-label={t('Memuat permintaan…')}
         />
       )}
       {busy && <p role="status">{t('Menyimpan…')}</p>}
@@ -315,7 +316,9 @@ export default function ProfileRequests({
       {!loading && !loadError && !visible.length && (
         <p className={standalone ? 'table-empty' : 'muted'}>
           {t(
-            status === 'pending' && admin ? 'Tidak ada usulan yang menunggu.' : 'Belum ada usulan.',
+            status === 'pending' && admin
+              ? 'Tidak ada permintaan yang menunggu.'
+              : 'Belum ada permintaan.',
           )}
         </p>
       )}
@@ -346,7 +349,10 @@ export default function ProfileRequests({
                         .map((key) => t(labels[key]))
                         .join(', ')}
                   </td>
-                  <td data-label={t('Diajukan oleh')}>{r.username}</td>
+                  <td data-label={t('Diajukan oleh')}>
+                    {r.username}
+                    {r.actingName && <small className="cell-note">{r.actingName}</small>}
+                  </td>
                   <td data-label={t('Tanggal')} className="nowrap">
                     {formatTimestamp(r.createdAt, locale)}
                   </td>
@@ -385,7 +391,7 @@ export default function ProfileRequests({
               <div className="request-card-identity">
                 <h3 className="request-member-name">{r.personName}</h3>
                 <p className="request-metadata">
-                  {admin && `${r.username} · `}
+                  {admin && `${r.username}${r.actingName ? ` (${r.actingName})` : ''} · `}
                   {formatTimestamp(r.createdAt, locale)}
                 </p>
               </div>
@@ -437,9 +443,9 @@ export default function ProfileRequests({
                           )}
                           <section
                             className="request-value request-proposed"
-                            aria-label={t('Usulan')}
+                            aria-label={t('Yang diminta')}
                           >
-                            <h4>{t('Usulan')}</h4>
+                            <h4>{t('Yang diminta')}</h4>
                             <div>{value(key, r.changes?.[key])}</div>
                           </section>
                         </dd>
@@ -514,7 +520,7 @@ export default function ProfileRequests({
         ))}
       {!admin && visible.length > 3 && (
         <Button size="text" variant="link" onClick={() => setShowAll(!showAll)}>
-          {t(showAll ? 'Tampilkan lebih sedikit' : 'Lihat semua usulan')}
+          {t(showAll ? 'Tampilkan lebih sedikit' : 'Lihat semua permintaan')}
         </Button>
       )}
     </article>

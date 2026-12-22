@@ -29,6 +29,8 @@ import { ownUrlPage, type Page, type Profile, type Toast } from './family/types'
 import { useTreeView, type InitialTreeView } from './family/useTreeView';
 import ManagePage from './ManagePage';
 import MemberEditor, { type QuickAdd } from './MemberEditor';
+import AccessNotice from './AccessNotice';
+import MyAccess from './MyAccess';
 import MemberProposals from './MemberProposals';
 import { usePreferences } from './Preferences';
 import ProfileRequests from './ProfileRequests';
@@ -50,13 +52,15 @@ const pageUrls: Record<Page, string> = {
   manage: '/kelola',
   requests: '/permintaan',
   proposals: '/usulan',
+  account: '/akun',
 };
 const pageTitles: Record<Page, string> = {
   tree: 'Silsilah keluarga',
   relations: 'Cari hubungan',
   manage: 'Kelola keluarga',
-  requests: 'Usulan',
-  proposals: 'Usulan',
+  requests: 'Permintaan',
+  proposals: 'Permintaan saya',
+  account: 'Akun saya',
 };
 /** What is open above the page. Only one editor is open at a time. */
 type Editor =
@@ -298,7 +302,7 @@ export default function FamilyApp({
               <Menu size={23} />
             </Button>
             <div>
-              <h1>{t(requestId ? 'Detail usulan' : pageTitles[page])}</h1>
+              <h1>{t(requestId ? 'Detail permintaan' : pageTitles[page])}</h1>
               {hasTree && (
                 <span>
                   {meta?.count ?? '…'} {t('anggota tercatat')}
@@ -344,6 +348,7 @@ export default function FamilyApp({
             </Button>
           </div>
         )}
+        {role === 'family' && page !== 'account' && <AccessNotice />}
         <div className="workspace-content">
           {hasTree ? (
             <section className="tree-section">
@@ -419,8 +424,13 @@ export default function FamilyApp({
                   notify={notify}
                 />
               )}
+              {page === 'account' && role === 'family' && <MyAccess />}
               {page === 'proposals' && role === 'family' && (
-                <MemberProposals relative={proposalRelative} writable={meta?.writable !== false} />
+                <MemberProposals
+                  relative={proposalRelative}
+                  writable={meta?.writable !== false}
+                  linked={!!memberIds?.length}
+                />
               )}
               {page === 'requests' && role === 'admin' && (
                 <>
@@ -435,7 +445,7 @@ export default function FamilyApp({
                         }}
                       >
                         <ArrowLeft size={20} aria-hidden="true" />
-                        {t('Semua usulan')}
+                        {t('Semua permintaan')}
                       </a>
                     </header>
                   )}
@@ -561,7 +571,7 @@ export default function FamilyApp({
                 role === 'family'
                   ? status === 'approved'
                     ? 'Perubahan langsung diterapkan.'
-                    : 'Usulan dikirim untuk ditinjau.'
+                    : 'Permintaan dikirim untuk ditinjau.'
                   : editor.person
                     ? 'Profil diperbarui.'
                     : 'Anggota baru ditambahkan.',
