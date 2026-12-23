@@ -112,6 +112,10 @@
 .search-field input {
   padding-inline: 40px 48px;
 }
+/* The field has its own clear button. */
+.search-field input::-webkit-search-cancel-button {
+  display: none;
+}
 .search-field button {
   position: absolute;
   right: 0;
@@ -178,6 +182,22 @@
 }
 .modal.wide {
   width: min(760px, calc(100vw - 24px));
+}
+/* Near the top, so the results below the search box stay above a phone's keyboard. */
+@media (min-height: 520px) {
+  .modal.search-modal {
+    top: 8dvh;
+    translate: -50% 0;
+    overflow: visible;
+  }
+}
+/* The founder search near the end of this short form would otherwise make it scroll. */
+@media (min-height: 680px) {
+  .modal:has(> .branch-form) {
+    top: 8dvh;
+    translate: -50% 0;
+    overflow: visible;
+  }
 }
 .modal-heading {
   display: flex;

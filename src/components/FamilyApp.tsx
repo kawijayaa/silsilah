@@ -567,7 +567,7 @@ export default function FamilyApp({
         />
       )}
       {refPicker && (
-        <Modal title={t('Lihat keluarga dari siapa?')} onClose={() => setRefPicker(false)}>
+        <Modal search title={t('Lihat keluarga dari siapa?')} onClose={() => setRefPicker(false)}>
           <p className="modal-description">
             {t('Sebutan hubungan pada setiap kartu akan mengikuti orang ini.')}
           </p>

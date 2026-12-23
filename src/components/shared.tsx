@@ -125,6 +125,7 @@ export function Modal({
   children,
   onClose,
   wide = false,
+  search = false,
   busy = false,
   guard = true,
 }: {
@@ -133,6 +134,8 @@ export function Modal({
   onClose: () => void;
   busy?: boolean;
   wide?: boolean;
+  /** For a dialog that only looks someone up: the results may hang below it. */
+  search?: boolean;
   /** Set to false when closing loses nothing, even if a form underneath has changes. */
   guard?: boolean;
 }) {
@@ -151,7 +154,7 @@ export function Modal({
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
-        className={`modal shadcn-dialog ${wide ? 'wide' : ''}`}
+        className={`modal shadcn-dialog ${wide ? 'wide' : ''} ${search ? 'search-modal' : ''}`}
         onEscapeKeyDown={(event) => {
           const openSearch =
             event.target instanceof Element &&

@@ -182,3 +182,30 @@ test('shadcn controls support calendar keyboard dismissal and reduced motion', a
   await expect(page.locator('.confirmation-modal')).toHaveCount(0);
   await page.locator('.modal').getByRole('button', { name: 'Tutup', exact: true }).click();
 });
+
+test('searching in the "seen from" dialog never makes the dialog scroll', async ({ page }) => {
+  await page.request.post('/api/sesi', {
+    headers: { Origin: 'http://127.0.0.1:3100' },
+    data: { username: 'admin', password: 'admin12345' },
+  });
+  for (const [width, height] of [
+    [1280, 720],
+    [320, 568],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?fokus=siti&dari=naufal');
+    // Phones start with these choices folded away.
+    if (width < 760) await page.getByRole('button', { name: /Dilihat dari:/ }).click();
+    await page.locator('.reference-select').click();
+    const dialog = page.getByRole('dialog', { name: 'Lihat keluarga dari siapa?' });
+    await dialog.getByRole('combobox').fill('a');
+    const results = dialog.getByRole('listbox');
+    await expect(results.getByRole('option').first()).toBeVisible();
+    expect(await dialog.evaluate((box) => getComputedStyle(box).overflowY)).toBe('visible');
+    const box = (await results.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    // The last result can still be reached and picked.
+    await results.getByRole('option').last().click();
+    await expect(dialog).toHaveCount(0);
+  }
+});
