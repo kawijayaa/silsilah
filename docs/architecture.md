@@ -18,7 +18,7 @@ Sessions use signed HttpOnly cookies, bcrypt password verification, origin check
 
 Hosted family data uses a single JSON snapshot with optimistic revision checks; local writes are serialized and atomic. Accounts use separate database records. Hosted photos use private Supabase Storage; embedded photos remain supported for local development and older data. Normalized family tables remain a possible next optimization for large snapshots. Hosted behavior is tested with simulated Storage operations; the configured deployment still needs a real upload/export smoke test.
 
-Relationships without a kinship term are described through recorded relatives rather than guessed names. Video, arbitrary historical undo, and pedigree-route enumeration are not implemented. See [PLAN.md](../PLAN.md) for the longer-term architecture and release checks.
+Relationships without a kinship term are described through recorded relatives rather than guessed names. Video, arbitrary historical undo, and pedigree-route enumeration are not implemented.
 
 ## Caching
 
@@ -97,10 +97,6 @@ Copy [.env.example](../.env.example) to `.env` for Compose or `.env.local` for n
 
 Browser tests run on port 3100 using `.data/e2e`, independently of development data. They cover permissions, login identity, account roles/revocation, editing, import/restore, full-tree filtering, initial close-up/recentering, localization, themes, keyboard access, and mobile layouts.
 
-## Audits and plans
+Run `npx playwright test --config playwright.audit.config.ts` for the desktop/mobile and light/dark screenshot walkthrough using only the isolated fictional demo. Run browser suites sequentially; they share port 3100. Performance regression tests are included in `npm test`.
 
-See [UI_UX_AUDIT.md](../UI_UX_AUDIT.md) for the findings, fixes, coverage and local performance measurements. Run `npx playwright test --config playwright.audit.config.ts` for the desktop/mobile and light/dark screenshot walkthrough using only the isolated fictional demo. Run browser suites sequentially; they share port 3100. Performance regression tests are included in `npm test`.
-
-- [GRAPH_SORTING.md](../GRAPH_SORTING.md): how the tree is sorted and placed
-- [USER_TESTING_AUDIT.md](USER_TESTING_AUDIT.md): what was changed after user testing
-- [PLAN.md](../PLAN.md): the original plan; parts of it are out of date
+See [GRAPH_SORTING.md](../GRAPH_SORTING.md) for how the tree is sorted and placed.
