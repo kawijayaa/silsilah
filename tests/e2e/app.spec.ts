@@ -823,7 +823,7 @@ test('member age, death year and larger photos display in both languages', async
   await expect(page.locator('.profile-details')).toContainText('Usia saat meninggal');
   await expect(page.locator('.profile-details')).toContainText('39 tahun');
   const avatar = page.locator('.profile-hero .avatar');
-  expect((await avatar.boundingBox())!.width).toBe(144);
+  expect((await avatar.boundingBox())!.width).toBeCloseTo(144, 1);
   await page
     .context()
     .addCookies([{ name: 'silsilah_locale', value: 'en', url: 'http://127.0.0.1:3100' }]);

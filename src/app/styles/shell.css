@@ -11,7 +11,10 @@
   padding: 20px 12px 12px;
   border-right: 1px solid var(--line);
   background: var(--paper);
-  transition: transform 0.18s;
+  /* Visibility waits for the slide, so the phone drawer also leaves the way it came. */
+  transition:
+    transform 0.18s ease-out,
+    visibility 0.18s;
 }
 .sidebar .brand {
   margin: 0 12px 24px;
@@ -351,6 +354,7 @@
     inset: 0;
     width: 100%;
     background: var(--scrim);
+    animation: appear 0.18s ease-out;
   }
   .sidebar-toggle {
     display: none;

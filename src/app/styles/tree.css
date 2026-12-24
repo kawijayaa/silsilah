@@ -168,6 +168,7 @@
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--canvas) 80%, transparent);
+  animation: appear 0.15s ease-out 0.15s backwards;
 }
 .graph-loading-card {
   display: flex;
@@ -340,6 +341,22 @@
 }
 .member-card.reference .level-badge {
   color: var(--reference);
+}
+/* Opening a card rearranges the tree. The cards slide so the eye can follow them;
+   new relatives and the redrawn lines wait until the places are clear. */
+.card-moved {
+  animation: card-move 0.25s ease-out;
+}
+.card-new {
+  animation: appear 0.2s ease-out 0.15s backwards;
+}
+.settling .react-flow__edges {
+  animation: appear 0.2s ease-out 0.2s backwards;
+}
+@keyframes card-move {
+  from {
+    translate: var(--from-x) var(--from-y);
+  }
 }
 /* The target is 44px; the visible pill is smaller and straddles the card's edge,
    inside the margin the connection lines keep clear. */

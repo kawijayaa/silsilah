@@ -228,8 +228,15 @@
   gap: 12px;
 }
 
-/* Loading */
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Loading. Each indicator waits a moment, so a quick answer does not make it flash. */
 .loading {
+  animation: appear 0.15s ease-out 0.15s backwards;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -241,6 +248,7 @@
   z-index: 10000;
   inset: 0 0 auto;
   height: 3px;
+  animation: appear 0.15s ease-out 0.15s backwards;
   overflow: hidden;
   pointer-events: none;
 }
@@ -298,6 +306,14 @@
   bottom: 24px;
   max-width: min(440px, calc(100vw - 32px));
   box-shadow: var(--shadow);
+  animation: toast-in 0.2s ease-out;
+}
+/* Rises from the corner, so it is noticed while the eyes are elsewhere. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
 }
 .profile-feedback {
   position: sticky;

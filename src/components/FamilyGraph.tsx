@@ -24,6 +24,7 @@ import {
   type NodeProps,
   type Node,
   type Edge,
+  type Viewport,
   MiniMap,
   getViewportForBounds,
   Panel,
@@ -273,7 +274,14 @@ const NONE: string[] = [];
 const SMALL_ZOOM = 0.6;
 /** The smallest zoom the tree may choose by itself: names stay about 13px. */
 const READABLE_ZOOM = 0.8;
-const motion = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250);
+const motion = (duration = 250) =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : duration;
+/** One press of a zoom or pan button. */
+const STEP_MS = 150;
+/** Outlasts the card and line animations in tree.css. */
+const SETTLE_MS = 500;
+const MIN_ZOOM = 0.00001;
+const MAX_ZOOM = 1.6;
 type Box = { left: number; right: number; top: number; bottom: number };
 const corner = (box: Box) => ({ x: box.right - CARD_WIDTH, y: box.bottom - CARD_HEIGHT });
 function boxOf(points: Point[]): Box {
@@ -323,6 +331,8 @@ function Graph({
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<CardData>>([]);
   const [layoutVersion, setLayoutVersion] = useState(0);
+  /** Cards are moving to new places after one was opened or closed. */
+  const [settling, setSettling] = useState(false);
   const [layoutBusy, setLayoutBusy] = useState(false),
     [layoutError, setLayoutError] = useState('');
   const family = useMemo(() => graphFamily(graph, selected || focus), [graph, focus, selected]);
@@ -629,6 +639,7 @@ function Graph({
         if (cancelled) return;
         setRoutes(parentRoutes(drawn, positions));
         setPartnerRoutes(lateralLanes(drawn, positions, CARD_WIDTH).edges);
+        const arrival = arrivals(positions);
         keepInPlace(positions);
         const [withChildren, twins] = cardExtras();
         setNodes(
@@ -669,9 +680,11 @@ function Graph({
               },
             ],
             position: positions.get(p.id) || { x: 0, y: 0 },
+            ...arrival?.(p.id),
             data: cardData(p, latest.current, withChildren, twins),
           })),
         );
+        setSettling(!!arrival);
         setLayoutBusy(false);
         setLayoutVersion((version) => version + 1);
       })
@@ -702,6 +715,38 @@ function Graph({
       }),
     );
   }, [drawn, reference, selected, path, opened]);
+  useEffect(() => {
+    if (!settling) return;
+    // Cards leave the page when panned out of sight; without this they would arrive again.
+    const timer = setTimeout(() => {
+      setSettling(false);
+      setNodes((ns) => ns.map((n) => ({ ...n, className: undefined, style: undefined })));
+    }, SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [settling, layoutVersion, setNodes]);
+  /**
+   * After opening or closing a card, how each card reaches its new place: known ones
+   * slide from where they were on screen, new ones fade in. The card itself stays put.
+   */
+  function arrivals(positions: Map<string, Point>) {
+    const id = anchor.current;
+    const before = id && flow.getNode(id)?.position,
+      after = id && positions.get(id);
+    if (!before || !after) return null;
+    const old = new Map(flow.getNodes().map((node) => [node.id, node.position]));
+    return (card: string): Pick<Node, 'className' | 'style'> => {
+      const from = old.get(card),
+        to = positions.get(card);
+      if (!from || !to) return { className: 'card-new' };
+      const x = from.x - to.x - (before.x - after.x),
+        y = from.y - to.y - (before.y - after.y);
+      if (!x && !y) return {};
+      return {
+        className: 'card-moved',
+        style: { '--from-x': `${x}px`, '--from-y': `${y}px` } as React.CSSProperties,
+      };
+    };
+  }
   /** Phones lose the lower edge of the canvas to the zoom bar. */
   const visibleHeight = canvasHeight - (canvasWidth <= 760 ? 72 : 0);
   /** After opening a card, hold it still and then bring the new relatives into view. */
@@ -856,10 +901,29 @@ function Graph({
     });
     return () => cancelAnimationFrame(frame);
   }, [focus, centerRequest, layoutBusy, layoutVersion, flow, canvasWidth, canvasHeight, fitFamily]);
-  const pan = (x: number, y: number) => {
-    const viewport = flow.getViewport();
-    flow.setViewport({ ...viewport, x: viewport.x + x, y: viewport.y + y });
+  /** Where the last button press is heading, so quick presses add up instead of being cut short. */
+  const heading = useRef({ viewport: { x: 0, y: 0, zoom: 1 }, until: 0 });
+  const step = (change: (from: Viewport) => Viewport) => {
+    const now = performance.now();
+    const viewport = change(
+      now < heading.current.until ? heading.current.viewport : flow.getViewport(),
+    );
+    const duration = motion(STEP_MS);
+    heading.current = { viewport, until: now + duration };
+    flow.setViewport(viewport, { duration, interpolate: 'linear' });
   };
+  const pan = (x: number, y: number) => step((from) => ({ ...from, x: from.x + x, y: from.y + y }));
+  /** Zooms around the middle of the canvas. */
+  const zoomBy = (factor: number) =>
+    step((from) => {
+      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, from.zoom * factor));
+      const ratio = zoom / from.zoom;
+      return {
+        x: canvasWidth / 2 - (canvasWidth / 2 - from.x) * ratio,
+        y: canvasHeight / 2 - (canvasHeight / 2 - from.y) * ratio,
+        zoom,
+      };
+    });
   return (
     <div
       ref={canvas}
@@ -875,7 +939,7 @@ function Graph({
           '--graph-partner-dash': `${6 / zoom} ${5 / zoom}`,
         } as React.CSSProperties
       }
-      className={`graph-area ${connector ? 'relation-dragging' : ''} ${zoom < SMALL_ZOOM ? 'zoomed-out' : ''}`}
+      className={`graph-area ${connector ? 'relation-dragging' : ''} ${zoom < SMALL_ZOOM ? 'zoomed-out' : ''} ${settling ? 'settling' : ''}`}
       data-target={focus}
       data-layout-version={layoutVersion}
     >
@@ -897,9 +961,9 @@ function Graph({
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable
-        minZoom={0.00001}
+        minZoom={MIN_ZOOM}
         onlyRenderVisibleElements
-        maxZoom={1.6}
+        maxZoom={MAX_ZOOM}
         defaultViewport={{ x: 0, y: 0, zoom: 1 }}
         proOptions={{ hideAttribution: false }}
         aria-label={t('Graf silsilah keluarga interaktif')}
@@ -946,7 +1010,7 @@ function Graph({
               size="icon"
               aria-label={t('Perbesar silsilah')}
               title={t('Perbesar')}
-              onClick={() => flow.zoomIn()}
+              onClick={() => zoomBy(1.2)}
             >
               <Plus size={21} />
             </Button>
@@ -955,7 +1019,7 @@ function Graph({
               size="icon"
               aria-label={t('Perkecil silsilah')}
               title={t('Perkecil')}
-              onClick={() => flow.zoomOut()}
+              onClick={() => zoomBy(1 / 1.2)}
             >
               <Minus size={21} />
             </Button>
@@ -975,7 +1039,7 @@ function Graph({
                     1,
                     0.15,
                   ),
-                  { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250 },
+                  { duration: motion() },
                 )
               }
             >

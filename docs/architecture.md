@@ -56,8 +56,10 @@ DD/MM/YYYY text entry. Display dates use full month names in the selected langua
 Photo cropping uses a shadcn Dialog and keyboard-accessible Sliders for zoom and
 position, preserving the square preview and explicit apply/cancel actions.
 
-Dialogs, popovers and the mobile sidebar use brief transitions. These respect the operating system's reduced-motion
-preference.
+Motion is brief (150–250 ms) and only used where it explains a change: cards slide to their new places when relatives are
+opened or closed, the zoom and pan buttons glide, the profile panel and phone sidebar move from their edge, and buttons
+give slightly when pressed. Loading indicators appear after 150 ms, so quick answers do not flash. All of it respects the
+operating system's reduced-motion preference.
 
 Common in-laws and step-relatives have named relationships rather than arrow-only labels. Names follow the target member’s gender; nieces and nephews appear as **Keponakan perempuan / Keponakan laki-laki** in Indonesian and **Niece / Nephew** in English. Unknown gender retains a neutral label. Former partners and guardian links do not imply current in-law relationships, and affinity paths do not invent a generation level.
 
