@@ -4,11 +4,20 @@ A private family tree for one extended Indonesian family, made to be easy for ev
 
 The interface is in Indonesian, with English available, and works on phones and computers in light and dark mode.
 
-![The family tree on a computer, centred on one member with parents, siblings, partner and children](docs/images/tree.png)
+![The family tree on a computer, centred on one member with parents, siblings, partner and children](docs/images/tree-dark.png)
 
-|                        Tree                        |                           List                            |                                How are we related?                                |
-| :------------------------------------------------: | :-------------------------------------------------------: | :-------------------------------------------------------------------------------: |
-| ![The tree on a phone](docs/images/phone-tree.png) | ![The family list on a phone](docs/images/phone-list.png) | ![The answer "first cousin" with a small drawing](docs/images/phone-relation.png) |
+<table>
+  <tr>
+    <th width="33%">Tree</th>
+    <th width="33%">List</th>
+    <th width="33%">How are we related?</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/phone-tree-dark.png" width="240" alt="The tree on a phone"></td>
+    <td align="center"><img src="docs/images/phone-list-dark.png" width="240" alt="The family list on a phone"></td>
+    <td align="center"><img src="docs/images/phone-relation-dark.png" width="240" alt="The answer &quot;first cousin&quot; with a small drawing"></td>
+  </tr>
+</table>
 
 <sub>Everyone in these pictures is fictional.</sub>
 
