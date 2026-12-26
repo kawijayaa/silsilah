@@ -192,6 +192,12 @@ export async function remove(table: string, column: string, value: string) {
   await local((db) => db.prepare(`DELETE FROM ${table} WHERE ${column} = ?`).run(value));
 }
 
+/** Invites made by a helper are marked so that using one can name them. */
+const HELPER_PREFIX = 'helper:';
+export const helperCreator = (username: string) => HELPER_PREFIX + username;
+export const invitedByHelper = (createdBy: string) =>
+  createdBy.startsWith(HELPER_PREFIX) ? createdBy.slice(HELPER_PREFIX.length) : null;
+
 export async function createInvite(accountId: string, createdBy: string, ttl = INVITE_MS) {
   const token = newToken(),
     now = Date.now();
@@ -384,8 +390,15 @@ export async function deletePasskey(id: string, accountId: string) {
   await remove('passkeys', 'id', id);
   return true;
 }
-/** Remove every way an account could sign in without a password. */
-export async function forgetAccount(accountId: string) {
+/**
+ * Remove every way an account could sign in without a password, and the unused links it
+ * made for relatives it was trusted to help.
+ */
+export async function forgetAccount({ id: accountId, username }: { id: string; username: string }) {
+  for (const helped of await select<{ account_id: string }>('helpers', 'helper_id', accountId))
+    for (const invite of await select<Invite>('invites', 'account_id', helped.account_id))
+      if (!invite.used_at && invite.created_by === helperCreator(username))
+        await remove('invites', 'id', invite.id);
   await cancelInvites(accountId);
   await revokeAccountDevices(accountId);
   await remove('passkeys', 'account_id', accountId);

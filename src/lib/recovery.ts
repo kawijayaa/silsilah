@@ -54,12 +54,6 @@ export async function setHelpers(accountId: string, helperIds: string[]) {
   return dropped.length > 0;
 }
 
-/** Invites made by a helper are marked so that using one can name them. */
-const HELPER_PREFIX = 'helper:';
-export const helperCreator = (username: string) => HELPER_PREFIX + username;
-export const invitedByHelper = (createdBy: string) =>
-  createdBy.startsWith(HELPER_PREFIX) ? createdBy.slice(HELPER_PREFIX.length) : null;
-
 // Crockford base32: no I, L, O or U, so a code read from paper is hard to mistype.
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const CODE_LENGTH = 16;
@@ -143,8 +137,14 @@ export async function listAccess(accountId: string) {
   const events = await select<AccessEvent>('access_events', 'account_id', accountId);
   return events.sort((a, b) => b.created_at - a.created_at);
 }
-export async function markAccessSeen(accountId: string) {
-  await update('access_events', { seen_at: Date.now() }, { account_id: accountId, seen_at: null });
+/** Only the events a person was shown: other devices may still have to ask about the rest. */
+export async function markAccessSeen(accountId: string, ids: string[]) {
+  for (const id of ids)
+    await update(
+      'access_events',
+      { seen_at: Date.now() },
+      { id, account_id: accountId, seen_at: null },
+    );
 }
 /** Account changes appear in the admin history; a busy family record must not undo them. */
 export async function auditAccess(actor: string, action: string) {

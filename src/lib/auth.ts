@@ -286,11 +286,16 @@ export function sameOrigin(request: NextRequest) {
     // Next.js can build nextUrl with its internal bind hostname (0.0.0.0).
     // The actual Host header represents the browser-facing origin, including port.
     const parsed = new URL(origin);
+    if (parsed.origin !== origin) return false;
+    // A proxy may rewrite Host, so the configured public address counts as well.
+    const configured = process.env.APP_ORIGIN?.trim();
+    if (configured && URL.canParse(configured) && new URL(configured).origin === origin)
+      return true;
     const host = request.headers.get('host');
     const protocol =
       request.headers.get('x-forwarded-proto')?.split(',')[0].trim() ||
       request.nextUrl.protocol.replace(':', '');
-    return parsed.origin === origin && parsed.host === host && parsed.protocol === `${protocol}:`;
+    return parsed.host === host && parsed.protocol === `${protocol}:`;
   } catch {
     return false;
   }

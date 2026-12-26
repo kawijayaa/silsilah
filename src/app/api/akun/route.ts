@@ -102,12 +102,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
     if (input.role === 'family') {
       // Existing accounts that break these rules can still be disabled or have a password reset.
       const before = input.id ? (await findAccount(input.id))?.member_ids || [] : [];
-      if (
-        input.action === 'create'
-          ? !input.memberIds
-          : // A disabled account may be unlinked, for example after its member is archived.
-            input.memberIds === null && input.active
-      )
+      if (input.action === 'create' && !input.memberIds)
         throw new HttpError(400, 'Tautkan akun keluarga ke setidaknya satu anggota.');
       if (
         (input.memberIds?.length || 0) > MAX_ACCOUNT_MEMBERS &&
@@ -146,6 +141,17 @@ export const POST = withRequestData(async (req: NextRequest) => {
       );
     const assigned = input.memberIds === undefined ? previous.member_ids : input.memberIds;
     const memberIds = assigned?.length ? assigned : null;
+    // A disabled account may be unlinked, for example after its member is archived. An active
+    // one that never had a member can still have its password reset.
+    const alreadyUnlinked =
+      previous.role === 'family' && previous.active && !previous.member_ids?.length;
+    if (
+      input.role === 'family' &&
+      input.active &&
+      !memberIds &&
+      !(alreadyUnlinked && input.memberIds === undefined)
+    )
+      throw new HttpError(400, 'Tautkan akun keluarga ke setidaknya satu anggota.');
     // The identity chosen last stays only while it is still one of the assigned members.
     const chosen =
       memberIds?.length === 1
@@ -161,7 +167,7 @@ export const POST = withRequestData(async (req: NextRequest) => {
       ...(input.password ? { password_hash: await passwordHash(input.password) } : {}),
     });
     // A role change or deactivation drops devices and passkeys; they were set up for the old role.
-    if (input.role !== previous.role || !input.active) await forgetAccount(previous.id);
+    if (input.role !== previous.role || !input.active) await forgetAccount(previous);
     // A reset often follows a lost phone, so devices signed in earlier must sign in again.
     else if (input.password) await revokeAccountDevices(previous.id);
     await auditAccess(
@@ -217,7 +223,7 @@ export const DELETE = withRequestData(async (req: NextRequest) => {
     if (!account) throw new HttpError(404, 'Akun tidak ditemukan.');
     if (account.version !== input.version)
       throw new HttpError(409, 'Akun telah berubah. Muat ulang daftar akun.');
-    await forgetAccount(account.id);
+    await forgetAccount(account);
     await deleteAccount(account);
     await auditAccess(session.username, `Menghapus akun ${account.username}`);
     return json({ ok: true });

@@ -100,7 +100,7 @@ it('device sessions slide while used, stop when idle or past the cap, and can be
   expect(await revokeDevice(device.id, 'account-1')).toBe(true);
   expect(deviceActive((await findDevice(device.id))!)).toBe(false);
   expect((await listDevices('account-1')).map((d) => d.id)).toEqual([other.device.id]);
-  await forgetAccount('account-1');
+  await forgetAccount({ id: 'account-1', username: 'relative' });
   expect(await listDevices('account-1')).toEqual([]);
 });
 

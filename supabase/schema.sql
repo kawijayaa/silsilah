@@ -43,3 +43,5 @@ begin
 end $$;
 alter table public.family_users enable row level security;
 revoke all on public.family_users from anon, authenticated;
+-- Supabase no longer grants this automatically on new projects.
+grant select, insert, update, delete on public.family_data, public.family_users to service_role;

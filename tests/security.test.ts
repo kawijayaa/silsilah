@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   equalUsername,
   decodeSession,
@@ -77,6 +77,20 @@ describe('authoritative relationship and profile validation', () => {
 });
 
 describe('origin checks behind a local Docker bind hostname', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it('accepts only the configured public address when a proxy rewrites Host', () => {
+    const request = (origin: string) =>
+      new NextRequest('http://app:3000/api/sesi', { headers: { host: 'app:3000', origin } });
+    expect(sameOrigin(request('https://silsilah.example'))).toBe(false);
+    vi.stubEnv('APP_ORIGIN', 'https://silsilah.example/');
+    expect(sameOrigin(request('https://silsilah.example'))).toBe(true);
+    expect(sameOrigin(request('http://silsilah.example'))).toBe(false);
+    expect(sameOrigin(request('https://evil.example'))).toBe(false);
+    // An address without https:// has no usable origin and must not match "null".
+    vi.stubEnv('APP_ORIGIN', 'silsilah.example:443');
+    expect(sameOrigin(request('null'))).toBe(false);
+    expect(sameOrigin(request('http://app:3000'))).toBe(true);
+  });
   it('accepts the browser-facing origin and rejects foreign origins or ports', () => {
     const request = (origin?: string) =>
       new NextRequest('http://0.0.0.0:3000/api/sesi', {

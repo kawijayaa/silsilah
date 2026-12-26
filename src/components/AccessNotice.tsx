@@ -70,7 +70,7 @@ export default function AccessNotice() {
             setEvents([]);
             api('/api/akses-saya', {
               method: 'POST',
-              body: JSON.stringify({ action: 'seen' }),
+              body: JSON.stringify({ action: 'seen', ids: events.map((event) => event.id) }),
               silent: true,
             }).catch(() => {});
           }}

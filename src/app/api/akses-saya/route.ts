@@ -8,6 +8,7 @@ import {
   createInvite,
   deletePasskey,
   HELPER_INVITE_MS,
+  helperCreator,
   listDevices,
   listPasskeys,
   revokeDevice,
@@ -18,7 +19,6 @@ import {
   auditAccess,
   createRecoveryCode,
   helpedBy,
-  helperCreator,
   helpersOf,
   isHelper,
   listAccess,
@@ -105,10 +105,11 @@ export const POST = withRequestData(async (req: NextRequest) => {
       .object({
         action: z.enum(['seen', 'revoke', 'delete-passkey', 'create-code', 'help']),
         id: z.string().min(1).max(1000).optional(),
+        ids: z.array(z.uuid()).max(5).default([]),
       })
       .parse(await body(req, 3000));
     if (input.action === 'seen') {
-      await markAccessSeen(account.id);
+      await markAccessSeen(account.id, input.ids);
       return json({ ok: true });
     }
     // Signing out a stranger's device must work at once, even from a phone without a passkey.

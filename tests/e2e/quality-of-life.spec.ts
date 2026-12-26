@@ -148,6 +148,46 @@ test('removed relationships can be restored from the relationship editor', async
   });
 });
 
+test('an unfinished wedding date is never saved as an empty or older one', async ({ page }) => {
+  await admin(page);
+  await page.goto('/');
+  await withRestoredFamily(page, async () => {
+    let saves = 0;
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/api/anggota')) saves++;
+    });
+    await openProfile(page, 'Siti Nurhaliza');
+    await page.getByRole('button', { name: 'Edit hubungan', exact: true }).click();
+    const editor = page.locator('.link-form');
+    await editor.locator('.recorded-relations summary').click();
+    await editor
+      .getByRole('button', { name: /^Tanggal menikah: / })
+      .first()
+      .click();
+    const recorded = editor.locator('.married-form');
+    await recorded.getByLabel('Tanggal menikah', { exact: true }).fill('31/02/1990');
+    await recorded.getByRole('button', { name: 'Simpan tanggal' }).click();
+    await expect(recorded.getByLabel('Tanggal menikah', { exact: true })).toBeFocused();
+    expect(saves).toBe(0);
+    await recorded.getByLabel('Tanggal menikah', { exact: true }).fill('12/05/1990');
+    await recorded.getByRole('button', { name: 'Simpan tanggal' }).click();
+    await expect(recorded).toHaveCount(0);
+    await expect(editor.locator('.recorded-relations')).toContainText('1990');
+    expect(saves).toBe(1);
+
+    await editor.getByRole('combobox', { name: 'Cari nama atau nama panggilan…' }).fill('Naufal');
+    await editor.getByRole('option', { name: /Naufal/ }).click();
+    await editor
+      .getByRole('combobox', { name: 'Jenis hubungan', exact: true })
+      .selectOption('partner');
+    const added = editor.getByLabel('Tanggal menikah', { exact: true });
+    await added.fill('31/02/1990');
+    await editor.getByRole('button', { name: 'Simpan hubungan' }).click();
+    await expect(added).toBeFocused();
+    expect(saves).toBe(1);
+  });
+});
+
 test('relationship paths explain each step in plain words', async ({ page }) => {
   await admin(page);
   await page.goto('/?halaman=hubungan');

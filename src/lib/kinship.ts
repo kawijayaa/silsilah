@@ -446,22 +446,29 @@ export function visiblePeople(
   const active = new Set(f.people.filter((p) => !p.archived).map((p) => p.id)),
     maxDepth = depth || Infinity,
     ids = new Set<string>(),
+    reached = new Set([focus]),
     queue = [{ id: focus, depth: 0 }];
   if (mode === 'all') return { ids: active, truncated: false };
   if (!active.has(focus)) return { ids, truncated: false };
   ids.add(focus);
   let truncated = false;
-  const insert = (id: string, d: number) => {
-    if (!active.has(id) || ids.has(id)) return;
-    if (ids.size >= limit) {
+  const show = (id: string) => {
+    if (!active.has(id)) return false;
+    if (!ids.has(id) && ids.size >= limit) {
       truncated = true;
-      return;
+      return false;
     }
     ids.add(id);
+    return true;
+  };
+  const insert = (id: string, d: number) => {
+    if (reached.has(id) || !show(id)) return;
+    reached.add(id);
     queue.push({ id, depth: d });
   };
-  // Preserve relationship witness nodes before filling neighborhood.
-  for (const id of extra) insert(id, depth);
+  // Relationship witnesses get their place first, but the view is not explored from them:
+  // only from those it reaches by itself.
+  extra.forEach(show);
   const adj = new Map<string, string[]>();
   const connect = (a: string, b: string) => adj.set(a, [...(adj.get(a) || []), b]);
   for (const e of f.parents) {

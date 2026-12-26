@@ -257,6 +257,7 @@ test('an admin account adds its own passkey and signs in with it to a short admi
         id: account.id,
         version: (await edited.json()).account.version,
         role: 'family',
+        memberIds: ['siti'],
       },
     });
     expect(demoted.ok()).toBe(true);

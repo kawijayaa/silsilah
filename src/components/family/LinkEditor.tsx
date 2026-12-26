@@ -1,10 +1,10 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Link2, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import type { Person, Summary } from '@/lib/types';
-import DateField from '../DateField';
+import DateField, { dateIsValid } from '../DateField';
 import { formatDisplayDate } from '@/lib/dates';
 import { usePreferences } from '../Preferences';
 import { useProgress } from '../progress';
@@ -34,6 +34,8 @@ export default function LinkEditor({
     [editingDate, setEditingDate] = useState<{ id: string; value: string } | null>(null),
     [dirty, setDirty] = useState(false),
     [removed, setRemoved] = useState<{ name: string; body: Record<string, string> } | null>(null);
+  const marriedInput = useRef<HTMLInputElement>(null),
+    editedInput = useRef<HTMLInputElement>(null);
   const load = () =>
     api<Profile>(`/api/keluarga?jenis=profil&id=${encodeURIComponent(person.id)}`)
       .then(setProfile)
@@ -42,7 +44,7 @@ export default function LinkEditor({
     load();
   }, [person.id]);
   async function save() {
-    if (!other || !choice || other.id === person.id) return;
+    if (!other || !choice || other.id === person.id || !dateIsValid(marriedInput)) return;
     setBusy(true);
     setError('');
     try {
@@ -100,7 +102,7 @@ export default function LinkEditor({
     setBusy(false);
   }
   async function saveDate() {
-    if (!editingDate) return;
+    if (!editingDate || !dateIsValid(editedInput)) return;
     setBusy(true);
     setError('');
     try {
@@ -232,7 +234,12 @@ export default function LinkEditor({
           </Field>
         )}
         {(choice === 'partner' || choice === 'former') && (
-          <DateField label="Tanggal menikah" value={married} onChange={setMarried} />
+          <DateField
+            label="Tanggal menikah"
+            value={married}
+            onChange={setMarried}
+            inputRef={marriedInput}
+          />
         )}
         {other && choice && (
           <p className="link-sentence">
@@ -322,6 +329,7 @@ export default function LinkEditor({
                 label="Tanggal menikah"
                 value={editingDate.value}
                 onChange={(value) => setEditingDate({ ...editingDate, value })}
+                inputRef={editedInput}
               />
               <Button disabled={busy} onClick={saveDate}>
                 {t('Simpan tanggal')}

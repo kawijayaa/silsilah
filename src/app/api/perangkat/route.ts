@@ -13,6 +13,7 @@ import {
   listPasskeys,
   revokeAccountDevices,
   revokeDevice,
+  invitedByHelper,
 } from '@/lib/devices';
 import {
   activeRecoveryCode,
@@ -20,7 +21,6 @@ import {
   createRecoveryCode,
   deleteRecoveryCodes,
   helpersOf,
-  invitedByHelper,
   MAX_HELPERS,
   recordAccess,
   setHelpers,

@@ -9,10 +9,14 @@ const jar = vi.hoisted(() => ({ value: '' }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: jar.value }) }) }));
 import { COOKIE, decodeSession, deviceSession, newSession, signSession } from '../src/lib/auth';
 import { createAccount, findAccount, updateAccount } from '../src/lib/accounts';
-import { createDevice, listDevices } from '../src/lib/devices';
-import { normalizeRecoveryCode } from '../src/lib/recovery';
+import { createDevice, createInvite, listDevices } from '../src/lib/devices';
+import { normalizeRecoveryCode, recordAccess } from '../src/lib/recovery';
 import { mutateFamily, readFamily } from '../src/lib/store';
-import { POST as accounts, GET as accountList } from '../src/app/api/akun/route';
+import {
+  DELETE as accountDelete,
+  POST as accounts,
+  GET as accountList,
+} from '../src/app/api/akun/route';
 import { GET as family } from '../src/app/api/keluarga/route';
 import { POST as devices } from '../src/app/api/perangkat/route';
 import { POST as invites } from '../src/app/api/undangan/route';
@@ -136,6 +140,91 @@ test('only a chosen helper with a fresh check can let a relative in', async () =
   const mine = await (await myAccessGet(new NextRequest(`${origin}/api`))).json();
   expect(mine.events[0]).toMatchObject({ kind: 'device-helper', actor: 'helper' });
   expect(mine.helpers).toEqual([{ accountId: helper.account.id, name: 'Aditya Pratama' }]);
+});
+test('a helper who loses access leaves no working link behind', async () => {
+  const elder = await relative('elder', ['siti']);
+  for (const how of ['disable', 'promote', 'delete']) {
+    const helper = await relative(`helper-${how}`, ['adi'], 'some-hash');
+    asAdmin();
+    await post(devices, {
+      action: 'set-helpers',
+      accountId: elder.account.id,
+      helperIds: [helper.account.id],
+    });
+    signIn(helper.session);
+    const { token } = await (await post(myAccess, { action: 'help', id: elder.account.id })).json();
+    asAdmin();
+    const { id, version } = helper.account;
+    const response = await (how === 'delete'
+      ? post(accountDelete, { id, version })
+      : post(accounts, {
+          action: 'update',
+          id,
+          version,
+          role: how === 'promote' ? 'admin' : 'family',
+          active: how !== 'disable',
+        }));
+    expect(response.status).toBe(200);
+    jar.value = '';
+    expect((await post(invites, { action: 'accept', token })).status).toBe(410);
+  }
+  // An admin's own invite for the relative is not the helper's to lose.
+  const helper = await relative('last', ['adi']);
+  asAdmin();
+  await post(devices, {
+    action: 'set-helpers',
+    accountId: elder.account.id,
+    helperIds: [helper.account.id],
+  });
+  const { token } = await createInvite(elder.account.id, 'admin');
+  await post(accountDelete, { id: helper.account.id, version: helper.account.version });
+  jar.value = '';
+  expect((await post(invites, { action: 'accept', token })).status).toBe(200);
+});
+test('answering a sign-in notice settles only the events it showed', async () => {
+  const elder = await relative('elder', ['siti']);
+  const second = await createDevice(elder.account.id, 'invite', 'Second');
+  const other = deviceSession(elder.account, second.device, second.token, 1, 'siti');
+  await recordAccess(elder.account.id, 'device-invite', 'admin', 'Second', second.device.id);
+  for (let i = 0; i < 6; i++) await recordAccess(elder.account.id, 'code', 'admin', '');
+  const waiting = async (session: Session): Promise<string[]> => {
+    signIn(session);
+    const { events } = await (await myAccessGet(new NextRequest(`${origin}/api?baru=1`))).json();
+    return events.map((event: { id: string }) => event.id);
+  };
+  const shown = await waiting(other);
+  expect(shown).toHaveLength(5);
+  expect((await post(myAccess, { action: 'seen', ids: shown })).status).toBe(200);
+  expect(await waiting(other)).toHaveLength(1);
+  // The first phone is still asked about the second one's sign-in.
+  expect(await waiting(elder.session)).toHaveLength(2);
+  const stranger = await relative('stranger', ['adi']);
+  const left = await waiting(elder.session);
+  signIn(stranger.session);
+  await post(myAccess, { action: 'seen', ids: left });
+  expect(await waiting(elder.session)).toEqual(left);
+});
+test('an account cannot become an active family account without a member', async () => {
+  const admin = await createAccount({
+    username: 'second-admin',
+    password_hash: 'hash',
+    role: 'admin',
+    member_id: null,
+  });
+  asAdmin();
+  const change = async (values: object) => {
+    const { id, version } = (await findAccount(admin.id))!;
+    return (await post(accounts, { action: 'update', id, version, role: 'family', ...values }))
+      .status;
+  };
+  expect(await change({})).toBe(400);
+  expect((await findAccount(admin.id))!.role).toBe('admin');
+  expect(await change({ active: false })).toBe(200);
+  expect(await change({ active: true })).toBe(400);
+  expect(await change({ active: true, memberIds: ['siti'] })).toBe(200);
+  // An active account from before this rule can still get a new password.
+  await updateAccount((await findAccount(admin.id))!, { member_ids: null, member_id: null });
+  expect(await change({ password: 'a-new-password' })).toBe(200);
 });
 test('people can only sign out their own devices', async () => {
   const elder = await relative('elder', ['siti']);

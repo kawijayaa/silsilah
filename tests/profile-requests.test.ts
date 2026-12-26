@@ -3,6 +3,7 @@ import { seedFamily } from '../src/lib/seed';
 import type { Session } from '../src/lib/types';
 import {
   autoApproveRequest,
+  connectMembers,
   editRequest,
   MAX_PENDING_MEMBER_REQUESTS,
   reviewProfileRequest,
@@ -372,4 +373,14 @@ it('records the couple when a second parent joins the first', () => {
   });
   reviewProfileRequest(f, admin, r.id, 'approve');
   expect(f.partners.at(-1)).toMatchObject({ a: 'ayah', b: r.personId });
+});
+it("adds a second parent who is already recorded as the first one's partner", () => {
+  const f = seedFamily(0);
+  for (const id of ['anak', 'ayah', 'ibu']) f.people.push({ ...f.people[0], id, name: id });
+  f.parents.push({ id: 'x', parent: 'ayah', child: 'anak', type: 'biological' });
+  f.partners.push({ id: 'y', a: 'ibu', b: 'ayah', former: false, married: '1990' });
+  const couples = structuredClone(f.partners);
+  connectMembers(f, 'ibu', { as: 'parent', of: 'anak', partner: 'ayah', type: 'biological' });
+  expect(f.parents.at(-1)).toMatchObject({ parent: 'ibu', child: 'anak' });
+  expect(f.partners).toEqual(couples);
 });

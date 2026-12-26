@@ -153,12 +153,13 @@ export function assertMemberLink(f: Family, link: MemberLink) {
   if (link.coParent === link.of) throw new HttpError(400, 'Pilih dua orang tua yang berbeda.');
   if (!active(link.coParent)) throw new HttpError(404, 'Anggota tidak ditemukan.');
 }
+const arePartners = (f: Family, a: string, b: string) =>
+  f.partners.some((e) => [e.a, e.b].includes(a) && [e.a, e.b].includes(b));
 export function addPartner(f: Family, a: string, b: string, former: boolean, married = '') {
   if (a === b) throw new HttpError(400, 'Pilih dua anggota berbeda.');
   if (![a, b].every((id) => f.people.some((p) => p.id === id && !p.archived)))
     throw new HttpError(400, 'Anggota tidak ditemukan.');
-  if (f.partners.some((e) => [e.a, e.b].includes(a) && [e.a, e.b].includes(b)))
-    throw new HttpError(409, 'Hubungan pasangan sudah ada.');
+  if (arePartners(f, a, b)) throw new HttpError(409, 'Hubungan pasangan sudah ada.');
   f.partners.push({ id: randomUUID(), a, b, former, ...(married ? { married } : {}) });
 }
 /** Connects a member already in `f.people` to the existing members named by the link. */
@@ -177,7 +178,9 @@ export function linkNewMember(f: Family, personId: string, link: MemberLink) {
       f.parents.push({ id: randomUUID(), parent: coParent.id, child: personId, type: link.type });
     }
   }
-  if (link.partner) addPartner(f, link.partner, personId, false, link.married);
+  // The two parents may be recorded as a couple already.
+  if (link.partner && !arePartners(f, link.partner, personId))
+    addPartner(f, link.partner, personId, false, link.married);
   return coParent ? [other, coParent] : [other];
 }
 /** Archived parents do not count: the link of a hidden duplicate cannot be removed in the app. */

@@ -3,9 +3,9 @@ import { withRequestData } from '@/lib/request-data';
 import { accountIdentity, deviceSession, setSessionCookie } from '@/lib/auth';
 import { body, errorResponse, HttpError, json, originCheck } from '@/lib/http';
 import { findAccount } from '@/lib/accounts';
-import { acceptInvite, deviceLabel, findInvite } from '@/lib/devices';
+import { acceptInvite, deviceLabel, findInvite, invitedByHelper } from '@/lib/devices';
 import { isHousehold } from '@/lib/member-access';
-import { invitedByHelper, recordAccess } from '@/lib/recovery';
+import { recordAccess } from '@/lib/recovery';
 import { readFamily } from '@/lib/store';
 export const runtime = 'nodejs';
 const invalid = () =>

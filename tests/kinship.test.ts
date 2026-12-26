@@ -129,6 +129,17 @@ describe('whole-family discovery and bounded graph', () => {
     expect(r.path.at(-1)).toBe(target);
     expect(performance.now() - start).toBeLessThan(1000);
   });
+  it('a traced path adds only its own people and hides nobody', () => {
+    const f = seedFamily(0),
+      path = new Kinship(f).relate('siti', 'hasan').path;
+    for (const mode of ['nearby', 'ancestors', 'descendants'])
+      for (const depth of [0, 1, 2, 3]) {
+        const plain = visiblePeople(f, 'siti', mode, depth).ids;
+        expect(visiblePeople(f, 'siti', mode, depth, path).ids).toEqual(
+          new Set([...plain, ...path]),
+        );
+      }
+  });
   it('retains every requested witness node and does not change relationship results on collapse', () => {
     const f = seedFamily(),
       k = new Kinship(f),

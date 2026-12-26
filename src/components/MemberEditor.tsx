@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ImagePlus, Plus, Trash2 } from 'lucide-react';
 import { educationLevels, sortEducation } from '@/lib/profile-fields';
 import { beginActivity } from './activity';
-import DateField from './DateField';
+import DateField, { dateIsValid } from './DateField';
 import ImageCropper from './ImageCropper';
 import { usePreferences } from './Preferences';
 import { confirmDiscard, useProgress } from './progress';
@@ -135,6 +135,7 @@ export default function MemberEditor({
   const [sharedParents, setSharedParents] = useState<string[]>([]);
   const [couple, setCouple] = useState(true);
   const [married, setMarried] = useState('');
+  const marriedInput = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState('');
   const [joining, setJoining] = useState<Match | null>(null);
   const [more, setMore] = useState(!!person && !suggest);
@@ -500,7 +501,7 @@ export default function MemberEditor({
                 onClick={() => {
                   if (linking) {
                     setError('');
-                    setJoining(match);
+                    if (dateIsValid(marriedInput)) setJoining(match);
                   } else {
                     setDirty(false);
                     onExisting?.(match.person.id);
@@ -855,7 +856,12 @@ export default function MemberEditor({
               </Field>
             )}
             {linking && as === 'partner' && (
-              <DateField label="Tanggal menikah" value={married} onChange={setMarried} />
+              <DateField
+                label="Tanggal menikah"
+                value={married}
+                onChange={setMarried}
+                inputRef={marriedInput}
+              />
             )}
             <div className="form-grid">
               {nicknameText.includes(',') && (

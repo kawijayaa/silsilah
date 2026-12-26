@@ -1,5 +1,5 @@
 'use client';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type RefObject } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { id as indonesian, enUS } from 'date-fns/locale';
@@ -12,6 +12,9 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Calendar } from './ui/calendar';
 import { Popover, PopoverTrigger, PopoverContent } from './ui/popover';
+/** An unfinished date never reaches onChange, so saving without this check would lose it. */
+export const dateIsValid = (input: RefObject<HTMLInputElement | null>) =>
+  input.current?.reportValidity() ?? true;
 export default function DateField({
   value,
   onChange,
@@ -19,6 +22,7 @@ export default function DateField({
   error,
   approx,
   onApprox,
+  inputRef,
 }: {
   label?: string;
   error?: string;
@@ -27,10 +31,13 @@ export default function DateField({
   /** Offers to mark the date as a guess. */
   approx?: boolean;
   onApprox?: (approx: boolean) => void;
+  /** Lets a caller that saves without submitting a form check the date with dateIsValid. */
+  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const { t, locale } = usePreferences();
   const fieldId = useId();
-  const input = useRef<HTMLInputElement>(null);
+  const ownRef = useRef<HTMLInputElement>(null);
+  const input = inputRef || ownRef;
   const [text, setText] = useState(formatDate(value));
   // Invalid/incomplete typing is still progress, even before a valid date can
   // be committed to the parent form.
